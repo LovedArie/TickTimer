@@ -66,6 +66,13 @@ lines below.*
 
 *Found in use. One line: what you did, what you expected, what you saw.*
 
+- **B10** **The iPhone web app has no way back.** A home-screen Safari app
+  has no hardware Back, so a screen Android leaves with the phone's back
+  gesture is a dead end there — the only exit is closing the app. Found on the
+  iPhone at 31.2.0; it is also why testing that build stalls.
+- **B11** **The iPhone web app feels slow.** Unmeasured — the first job is to
+  learn WHAT is slow (first paint, switching pages, or scrolling), on the
+  page, since a browser console is not reachable on that phone.
 - **B9** **Changing a block's recurrence destroys a rule with no confirmation
   and no scope question.** Even by deliberate click, picking "Does not repeat"
   removes the whole Schedule instantly. This is the same missing question as
@@ -143,6 +150,18 @@ write when you pick it up — never here.*
   stay the unit of tracking with the tasks recording only intent? (Splitting
   invents minutes nobody measured, which is the thing "derive, don't store"
   exists to prevent.)
+- **F18** **The week agenda should stay put on the phone** — it moves around
+  under the finger instead of staying anchored on screen (iPhone, 31.2.0).
+  Establish first which part moves: the day headers scrolling away, or the
+  whole grid panning.
+- **F19** Pinch to zoom the calendar's time scale with two fingers, the way
+  Google Calendar does. Note `AgendaWidget` already runs one set of gesture
+  functions from both the touch and mouse routes (§M.8a), and the page's
+  `QScroller` sees every touch first — that is the seam a pinch has to fit.
+- **F20** **A visible grab band at a block's bottom edge, dragged with a
+  finger to change its duration** — the touch door onto the resize path
+  `AgendaWidget::edgeAt`/`eventResized` already serves by mouse, which draws
+  no band and cannot be hit on a phone.
 - **F13** **Make the day summary drillable.** The glance panel says you spent
   time in a life area; clicking one should open what you actually worked on
   inside it. The data is already there and already derived — Segments carry
@@ -173,10 +192,6 @@ write when you pick it up — never here.*
   F6 there is no domain door yet, and it has to answer what happens to the
   occurrence's `scheduleId` — a moved lecture is still that lecture, but the
   rule must not re-materialise the slot it left.
-- **F8** The scope question F6 and F7 both need: **"only this occurrence" or
-  "this and all future ones"**, asked once and answered the same way by both.
-  Every calendar app has this; the reason it is its own item is that answering
-  it twice, differently, is how the two verbs drift apart.
 - **F9** When picking what to put in an open block, show **only activities** —
   a task gets linked onto the activity afterwards instead of appearing as a
   peer. **Reverses a deliberate decision**: `PickActivityDialog::
