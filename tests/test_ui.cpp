@@ -46,6 +46,7 @@
 #include "ChatClient.h"
 #include "AppData.h"
 #include "Schedule.h" // v31 -- the recurring plan behind the combo
+#include "ScopePrompt.h" // 31.3.0 -- "only this one, or this and all following?"
 #include "Recurrence.h" // recur::problemWith -- the one definition of legal
 #include "CompareDialog.h"
 #include "EventDialog.h"
@@ -2547,10 +2548,228 @@ private slots:
         QVERIFY(dates.contains(QDate(2026, 7, 27)));
         QVERIFY(dates.contains(QDate(2026, 8, 3)));
 
-        // And back to "does not repeat" stops the rule, leaving the blocks
-        // that have nothing on them withdrawn with it.
+        // And back to "does not repeat" ASKS (31.3.0): "this and all
+        // following" from the rule's first occurrence leaves nothing of the
+        // rule, so it goes - and the block you were looking at stays, as a
+        // standalone block, because "does not repeat" is not "delete".
+        scopeprompt::setAskerForTests(
+            {[](occurrence::Verb, const QString&) {
+                 return std::optional<occurrence::Scope>(
+                     occurrence::Scope::ThisAndFollowing);
+             },
+             [](int) {
+                 return std::optional<occurrence::MovedOnes>(
+                     occurrence::MovedOnes::Remove);
+             }});
         repeat->setCurrentIndex(int(Task::Repeat::None));
+        scopeprompt::setAskerForTests({});
         QVERIFY(data.schedules().isEmpty());
+        QVERIFY(data.eventById(ev));
+        QVERIFY(data.eventById(ev)->scheduleId.isEmpty());
+    }
+
+    // ---- "only this one, or this and all following?" (31.3.0) ------------
+
+    void deletingAnOccurrenceAsksAndHonoursTheAnswer()
+    {
+        AppData data;
+        const QString cat  = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act  = data.addActivity("Lecture", cat);
+        const QString rule = weeklyRule(data, act);
+        TrackerService tracker(&data);
+        QCOMPARE(data.events().size(), 8);
+
+        int asked = 0;
+        std::optional<occurrence::Scope> answer;
+        occurrence::Verb verbAsked = occurrence::Verb::Move;
+        scopeprompt::setAskerForTests(
+            {[&](occurrence::Verb v, const QString&) {
+                 ++asked;
+                 verbAsked = v;
+                 return answer;
+             },
+             {}});
+
+        // Cancel: nothing happens, and the dialog stays.
+        {
+            const QString jul14 = eventOn(data, QDate(2026, 7, 14));
+            EventDialog dialog(&data, &tracker, jul14);
+            QPushButton* del = buttonNamed(dialog, QStringLiteral("Delete this block"));
+            QVERIFY(del);
+            answer.reset();
+            del->click();
+            QCOMPARE(asked, 1);
+            QCOMPARE(verbAsked, occurrence::Verb::Delete);
+            QCOMPARE(data.events().size(), 8);
+            QVERIFY(data.eventById(jul14));
+
+            // Only this one: the rule skips the date, the rest stand.
+            answer = occurrence::Scope::ThisOnly;
+            del->click();
+            QCOMPARE(data.events().size(), 7);
+            QCOMPARE(data.scheduleById(rule)->skipDates,
+                     QStringList({QStringLiteral("2026-07-14")}));
+        }
+        // This and all following: the rule ends the day before.
+        {
+            const QString jul21 = eventOn(data, QDate(2026, 7, 21));
+            EventDialog dialog(&data, &tracker, jul21);
+            answer = occurrence::Scope::ThisAndFollowing;
+            buttonNamed(dialog, QStringLiteral("Delete this block"))->click();
+            QCOMPARE(data.events().size(), 1); // Jul 7 alone
+            QCOMPARE(data.scheduleById(rule)->endDate, QDate(2026, 7, 20));
+        }
+        // A hand-placed block is not asked anything.
+        {
+            const QString plain = data.addAdHocEvent(QDate(2026, 9, 1), 600, 660, "Once");
+            EventDialog dialog(&data, &tracker, plain);
+            const int before = asked;
+            buttonNamed(dialog, QStringLiteral("Delete this block"))->click();
+            QCOMPARE(asked, before);
+            QVERIFY(!data.eventById(plain));
+        }
+        scopeprompt::setAskerForTests({});
+    }
+
+    void doesNotRepeatAsksAndACancelPutsTheComboBack()
+    {
+        AppData data;
+        const QString cat  = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act  = data.addActivity("Lecture", cat);
+        const QString rule = weeklyRule(data, act);
+        TrackerService tracker(&data);
+        const QString jul14 = eventOn(data, QDate(2026, 7, 14));
+        EventDialog dialog(&data, &tracker, jul14);
+        auto* combo = dialog.findChild<QComboBox*>(QStringLiteral("blockRepeatCombo"));
+        QVERIFY(combo);
+        QCOMPARE(combo->currentIndex(), int(Task::Repeat::Weekly));
+
+        int asked = 0;
+        std::optional<occurrence::Scope> answer;
+        scopeprompt::setAskerForTests(
+            {[&](occurrence::Verb v, const QString&) {
+                 ++asked;
+                 if (v != occurrence::Verb::StopRepeating)
+                     answer.reset();
+                 return answer;
+             },
+             {}});
+
+        // Cancel: the combo shows Weekly again, and nothing was asked twice
+        // on the way back (the guard on its signal).
+        combo->setCurrentIndex(int(Task::Repeat::None));
+        QCOMPARE(asked, 1);
+        QCOMPARE(combo->currentIndex(), int(Task::Repeat::Weekly));
+        QCOMPARE(data.schedules().size(), 1);
+        QCOMPARE(data.eventById(jul14)->scheduleId, rule);
+
+        // Only this one: detached, the date skipped, the rule intact.
+        answer = occurrence::Scope::ThisOnly;
+        combo->setCurrentIndex(int(Task::Repeat::None));
+        QCOMPARE(asked, 2);
+        QVERIFY(data.eventById(jul14)->scheduleId.isEmpty());
+        QCOMPARE(data.scheduleById(rule)->skipDates,
+                 QStringList({QStringLiteral("2026-07-14")}));
+        QCOMPARE(data.scheduleById(rule)->endDate, QDate(2026, 8, 25));
+        QCOMPARE(data.events().size(), 8);
+        scopeprompt::setAskerForTests({});
+    }
+
+    void movingAnOccurrenceAndFollowingSplitsAndOffersNoUndo()
+    {
+        AppData data;
+        TrackerService tracker(&data);
+        // The planner opens on today, so the rule starts tomorrow and "now"
+        // is pinned to this morning: every occurrence is in the future.
+        const QDate today = QDate::currentDate();
+        tracker.nowProvider = [] {
+            return QDateTime(QDate::currentDate(), QTime(6, 0));
+        };
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Lecture", cat);
+        Schedule s;
+        s.activityId   = act;
+        s.startDate    = today.addDays(1);
+        s.endDate      = today.addDays(1 + 7 * 5);
+        s.startMinutes = 10 * 60;
+        s.endMinutes   = 12 * 60;
+        s.repeat       = Task::Repeat::Weekly;
+        const QString rule = data.addSchedule(s);
+        data.syncSchedules(today, 120);
+        QCOMPARE(data.events().size(), 6);
+        const QString first = eventOn(data, today.addDays(1));
+        PlannerPage page(&data, &tracker);
+
+        struct Offer
+        {
+            QString    text;
+            UndoAction onUndo;
+        };
+        Offer offered;
+        int   offers = 0;
+        QObject::connect(&page, &PlannerPage::undoBarRequested, &page,
+                         [&](const QString& text, const UndoAction& onUndo) {
+                             offered = {text, onUndo};
+                             ++offers;
+                         });
+        int asked = 0;
+        std::optional<occurrence::Scope> answer;
+        scopeprompt::setAskerForTests(
+            {[&](occurrence::Verb, const QString&) {
+                 ++asked;
+                 return answer;
+             },
+             {}});
+
+        // Cancel: the block stays, and nothing is offered.
+        answer.reset();
+        QVERIFY(QMetaObject::invokeMethod(&page, "onEventMoveRequested",
+                                          Q_ARG(QString, first),
+                                          Q_ARG(QDate, today.addDays(2)),
+                                          Q_ARG(int, 14 * 60)));
+        QCOMPARE(asked, 1);
+        QCOMPARE(offers, 0);
+        QCOMPARE(data.eventById(first)->date, today.addDays(1));
+
+        // This and all following: a split, said on the bar, nothing to undo.
+        answer = occurrence::Scope::ThisAndFollowing;
+        QVERIFY(QMetaObject::invokeMethod(&page, "onEventMoveRequested",
+                                          Q_ARG(QString, first),
+                                          Q_ARG(QDate, today.addDays(2)),
+                                          Q_ARG(int, 14 * 60)));
+        QCOMPARE(offers, 1);
+        QVERIFY(offered.text.contains(QStringLiteral("every later one")));
+        QVERIFY(!bool(offered.onUndo));
+        // Split on its first occurrence: nothing is left of the old rule, so
+        // the new rule simply replaces it.
+        QCOMPARE(data.schedules().size(), 1);
+        QVERIFY(!data.scheduleById(rule));
+        QCOMPARE(data.schedules().first().startDate, today.addDays(2));
+        QCOMPARE(data.eventById(first)->date, today.addDays(2));
+        QCOMPARE(data.eventById(first)->plannedStartMinutes, 14 * 60);
+        QCOMPARE(data.events().size(), 5); // the new weekday, to the same end
+
+        // Only this one: the ordinary move, undoable as before.
+        answer = occurrence::Scope::ThisOnly;
+        QVERIFY(QMetaObject::invokeMethod(&page, "onEventMoveRequested",
+                                          Q_ARG(QString, first),
+                                          Q_ARG(QDate, today.addDays(3)),
+                                          Q_ARG(int, 14 * 60)));
+        QCOMPARE(offers, 2);
+        QVERIFY(bool(offered.onUndo));
+        QCOMPARE(data.schedules().size(), 1);
+        offered.onUndo();
+        QCOMPARE(data.eventById(first)->date, today.addDays(2));
+
+        // A hand-placed block is never asked.
+        const QString plain = data.addAdHocEvent(today.addDays(1), 600, 660, "Once");
+        const int before = asked;
+        QVERIFY(QMetaObject::invokeMethod(&page, "onEventMoveRequested",
+                                          Q_ARG(QString, plain),
+                                          Q_ARG(QDate, today.addDays(1)),
+                                          Q_ARG(int, 16 * 60)));
+        QCOMPARE(asked, before);
+        scopeprompt::setAskerForTests({});
     }
 
     void settingsDialogWritesPrefsOnlyOnOk()
@@ -7040,6 +7259,37 @@ private slots:
                          1.0, 96.0, /*compactVerdict=*/true, QSize(1180, 800))
                 .join(QLatin1Char('\n'));
         QVERIFY(forced.contains(QStringLiteral("FORCED by TICKTIMER_COMPACT")));
+    }
+
+private:
+    // A weekly rule from a fixed Tuesday, materialised from the week before.
+    // Returns the rule id; `on(date)` finds the occurrence.
+    static QString weeklyRule(AppData& data, const QString& act)
+    {
+        Schedule s;
+        s.activityId   = act;
+        s.startDate    = QDate(2026, 7, 7);
+        s.endDate      = QDate(2026, 8, 25);
+        s.startMinutes = 10 * 60;
+        s.endMinutes   = 12 * 60;
+        s.repeat       = Task::Repeat::Weekly;
+        const QString id = data.addSchedule(s);
+        data.syncSchedules(QDate(2026, 7, 1), 120);
+        return id;
+    }
+    static QString eventOn(const AppData& data, QDate d)
+    {
+        for (const Event& e : data.events())
+            if (e.date == d)
+                return e.id;
+        return {};
+    }
+    static QPushButton* buttonNamed(QWidget& w, const QString& text)
+    {
+        for (auto* b : w.findChildren<QPushButton*>())
+            if (b->text() == text)
+                return b;
+        return nullptr;
     }
 };
 

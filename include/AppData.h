@@ -33,6 +33,7 @@
 #include "Schedule.h"
 #include "SpecialDay.h"
 #include "Mood.h"
+#include "OccurrenceScope.h" // occurrence::MovedOnes — the delete doors' answer
 #include "Task.h"
 #include "TaskCoverage.h" // coverage:: — the needs-a-block pure brain
 
@@ -538,12 +539,48 @@ public:
     bool    updateSchedule(const Schedule& s, QDate today); // matched by s.id
     bool    removeSchedule(const QString& id, QDate today);
 
-    // "Not this week." Records the date on the rule so materialisation will
-    // not make it again, and deletes the occurrence if it is still there.
-    // Called by removeEvent for any block carrying a scheduleId, so deleting
-    // a lecture from the agenda does the obvious thing without the agenda
-    // knowing schedules exist.
-    bool skipOccurrence(const QString& scheduleId, QDate date);
+    // ---- "this and all following" (31.3.0, occurrence-scope addendum) ----
+    //
+    // "Only this one" needs no door of its own: removeEvent already makes
+    // the rule skip the date (§M.4), and moveEventTo already moves one
+    // occurrence and reconciles the skips. These are the OTHER answer.
+    //
+    // "No more of these from `cut` on." Withdraws this rule's occurrences on
+    // or after `cut` and ends the rule the day before. If that leaves a rule
+    // that produces nothing at all, the rule is removed and its survivors
+    // downgraded, exactly as removeSchedule does. `moved` says what happens
+    // to a later occurrence the user moved by hand: Keep leaves it (it has
+    // "broken away"), Remove takes it too. A block with tracked time, a
+    // catch-up verdict, or the running timer is never removed by either.
+    // Skips on or after `cut` are pruned - the rule no longer makes those
+    // dates, and a stale date in that list is a fact a later reader trusts.
+    //
+    // No `today`: what counts as "following" is decided by the occurrence
+    // the user is looking at, not by the clock.
+    bool endScheduleBefore(const QString& scheduleId, QDate cut,
+                           occurrence::MovedOnes moved);
+    // "Delete this block and every later one." endScheduleBefore from the
+    // block's own date, then the block itself if it survived (it may be a
+    // moved-by-hand block the user chose to Keep - but not THIS one).
+    bool removeOccurrenceAndFollowing(const QString& eventId,
+                                      occurrence::MovedOnes moved);
+    // "This block does not repeat." The block stays, as a standalone block;
+    // the rule skips its date. The Repeats combo's "only this one".
+    bool detachOccurrence(const QString& eventId);
+    // "Move this block and every later one." The rule is SPLIT at the
+    // block's date: the old rule ends the day before, a new rule starts on
+    // `date` at the new times (a weekly rule's day set has the origin
+    // weekday replaced by the destination's), the block joins the new rule,
+    // the old rule's untouched future is withdrawn and the new rule fills
+    // forward. Same refusals as moveEventTo; a missed block is not moved
+    // this way at all (§M.11). Skips after the cut are dropped: a skip
+    // names a date, not a week.
+    bool moveOccurrenceAndFollowing(const QString& eventId, QDate date,
+                                    int startMin, const QDateTime& now);
+    // The blocks a "this and all following" would have to ask about: this
+    // rule's occurrences on or after `cut` that were moved by hand and hold
+    // nothing. Empty means the glass asks nothing.
+    QStringList movedByHandAfter(const QString& scheduleId, QDate cut) const;
 
     // "This block IS the rule's first occurrence." Used when a rule is born
     // FROM an existing block (EventDialog's Repeats combo): without it the
@@ -827,6 +864,17 @@ private:
     // (move-and-swap addendum §M.5).
     bool occurrenceIsUntouched(const Event& e,
                                const Schedule& ruleAsItWas) const;
+    // The half of "untouched" that is about the block itself: tracked
+    // segments, a catch-up verdict, or the running timer. Split out (31.3.0)
+    // rather than re-pointed because it answers a DIFFERENT question -
+    // "may this be deleted?" - from "may this be withdrawn and re-made?",
+    // which also cares whether the block was moved by hand.
+    bool occurrenceHasHistory(const Event& e) const;
+    // End a rule the day before `cut` in place, or erase it when nothing
+    // would be left, downgrading survivors. The shared tail of
+    // endScheduleBefore and moveOccurrenceAndFollowing; both have already
+    // withdrawn what they mean to withdraw. Prunes skips on or after `cut`.
+    void trimScheduleBefore(const QString& scheduleId, QDate cut);
     // Withdraw this rule's future, untouched occurrences so they can be
     // regenerated. Private because it leaves the plan momentarily short of
     // blocks the rule still implies; only a caller that immediately re-syncs

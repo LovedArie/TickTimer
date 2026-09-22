@@ -2246,6 +2246,288 @@ private slots:
         QCOMPARE(data.events().size(), 5);
     }
 
+    // ---- "only this one, or this and all following?" (31.3.0) ------------
+    //
+    // Fixture shared by the tests below: a Tuesday lecture, Jul 7 .. Aug 25
+    // 2026 (eight occurrences), materialised from Jul 1. `on(date)` finds
+    // the block on a date; `addSegment(id)` gives a block history.
+
+    void endingARuleBeforeADateKeepsThePastAndTrimsTheRule()
+    {
+        OccurrenceFixture f;
+        tuesdayLecture(f);
+        QCOMPARE(f.data.events().size(), 8);
+        f.addSegment(f.on(QDate(2026, 7, 7)));
+        // A deleted later week leaves a skip the trim must not keep.
+        QVERIFY(f.data.removeEvent(f.on(QDate(2026, 8, 11))));
+        QCOMPARE(f.data.scheduleById(f.rule)->skipDates,
+                 QStringList({QStringLiteral("2026-08-11")}));
+
+        QVERIFY(f.data.endScheduleBefore(f.rule, QDate(2026, 7, 21),
+                                         occurrence::MovedOnes::Keep));
+        const Schedule* s = f.data.scheduleById(f.rule);
+        QVERIFY(s);
+        QCOMPARE(s->endDate, QDate(2026, 7, 20));
+        QVERIFY(s->skipDates.isEmpty()); // pruned: the rule no longer makes Aug 11
+        QCOMPARE(f.data.events().size(), 2); // Jul 7 (with history), Jul 14
+        QVERIFY(f.on(QDate(2026, 7, 21)).isEmpty());
+        QCOMPARE(f.data.eventById(f.on(QDate(2026, 7, 7)))->scheduleId, f.rule);
+        QCOMPARE(f.data.syncSchedules(QDate(2026, 7, 1), 120), 0); // nothing comes back
+    }
+
+    void endingARuleOnItsFirstOccurrenceRemovesItAndDowngradesSurvivors()
+    {
+        OccurrenceFixture f;
+        tuesdayLecture(f);
+        const QString jul7 = f.on(QDate(2026, 7, 7));
+        f.addSegment(jul7);
+        QVERIFY(f.data.endScheduleBefore(f.rule, QDate(2026, 7, 7),
+                                         occurrence::MovedOnes::Keep));
+        QVERIFY(f.data.schedules().isEmpty()); // a rule with no window is no rule
+        QCOMPARE(f.data.events().size(), 1);
+        QVERIFY(f.data.eventById(jul7)->scheduleId.isEmpty()); // history, downgraded
+    }
+
+    void endingARuleDoesWhatItIsToldWithBlocksMovedByHand()
+    {
+        // Keep: a block moved by hand has broken away and stays.
+        {
+            OccurrenceFixture f;
+        tuesdayLecture(f);
+            const QString jul21 = f.on(QDate(2026, 7, 21));
+            QVERIFY(f.data.moveEventTo(jul21, QDate(2026, 7, 22), 600, f.now));
+            // ...and a moved block WITH history is never even in question.
+            const QString jul28 = f.on(QDate(2026, 7, 28));
+            QVERIFY(f.data.moveEventTo(jul28, QDate(2026, 7, 29), 600, f.now));
+            f.addSegment(jul28);
+            QCOMPARE(f.data.movedByHandAfter(f.rule, QDate(2026, 7, 14)),
+                     QStringList({jul21}));
+            QVERIFY(f.data.movedByHandAfter(f.rule, QDate(2026, 7, 23)).isEmpty());
+
+            QVERIFY(f.data.endScheduleBefore(f.rule, QDate(2026, 7, 14),
+                                             occurrence::MovedOnes::Keep));
+            QCOMPARE(f.data.events().size(), 3); // Jul 7, the two moved ones
+            QCOMPARE(f.data.eventById(jul21)->scheduleId, f.rule); // still linked
+            QCOMPARE(f.data.scheduleById(f.rule)->endDate, QDate(2026, 7, 13));
+        }
+        // Remove: the moved block goes too - but never the one with history.
+        {
+            OccurrenceFixture f;
+        tuesdayLecture(f);
+            const QString jul21 = f.on(QDate(2026, 7, 21));
+            QVERIFY(f.data.moveEventTo(jul21, QDate(2026, 7, 22), 600, f.now));
+            const QString jul28 = f.on(QDate(2026, 7, 28));
+            QVERIFY(f.data.moveEventTo(jul28, QDate(2026, 7, 29), 600, f.now));
+            f.addSegment(jul28);
+            QVERIFY(f.data.endScheduleBefore(f.rule, QDate(2026, 7, 14),
+                                             occurrence::MovedOnes::Remove));
+            QCOMPARE(f.data.events().size(), 2); // Jul 7, and Jul 29 with its time
+            QVERIFY(!f.data.eventById(jul21));
+            QVERIFY(f.data.eventById(jul28));
+        }
+    }
+
+    void removingAnOccurrenceAndFollowingTakesTheBlockItselfEvenWhenKept()
+    {
+        OccurrenceFixture f;
+        tuesdayLecture(f);
+        const QString jul14 = f.on(QDate(2026, 7, 14));
+        QVERIFY(f.data.moveEventTo(jul14, QDate(2026, 7, 15), 600, f.now));
+        // The block is on Jul 15 now, so "following" is from Jul 15: Jul 7
+        // stays, Jul 21 on go, and THIS block goes although it was moved by
+        // hand and the answer was Keep - the user is deleting it.
+        QVERIFY(f.data.removeOccurrenceAndFollowing(jul14,
+                                                    occurrence::MovedOnes::Keep));
+        QVERIFY(!f.data.eventById(jul14));
+        QCOMPARE(f.data.events().size(), 1);
+        const Schedule* s = f.data.scheduleById(f.rule);
+        QVERIFY(s);
+        QCOMPARE(s->endDate, QDate(2026, 7, 14));
+        // The skip the move wrote is before the cut, so it stays - and it is
+        // true: that Tuesday's lecture was moved away.
+        QCOMPARE(s->skipDates, QStringList({QStringLiteral("2026-07-14")}));
+        QCOMPARE(f.data.syncSchedules(QDate(2026, 7, 1), 120), 0);
+    }
+
+    void detachingAnOccurrenceKeepsTheBlockAndSkipsItsDate()
+    {
+        OccurrenceFixture f;
+        tuesdayLecture(f);
+        const QString jul14 = f.on(QDate(2026, 7, 14));
+        QVERIFY(f.data.detachOccurrence(jul14));
+        QVERIFY(f.data.eventById(jul14)); // still there, a standalone block
+        QVERIFY(f.data.eventById(jul14)->scheduleId.isEmpty());
+        QCOMPARE(f.data.scheduleById(f.rule)->skipDates,
+                 QStringList({QStringLiteral("2026-07-14")}));
+        QCOMPARE(f.data.syncSchedules(QDate(2026, 7, 1), 120), 0); // no twin
+        QCOMPARE(f.data.events().size(), 8);
+        QVERIFY(!f.data.detachOccurrence(jul14)); // already standalone
+    }
+
+    void movingAnOccurrenceAndFollowingSplitsTheRuleAtThatDate()
+    {
+        OccurrenceFixture f;
+        tuesdayLecture(f);
+        f.addSegment(f.on(QDate(2026, 7, 7)));
+        const QString jul21 = f.on(QDate(2026, 7, 21));
+
+        // Tuesday Jul 21 10:00 -> Wednesday Jul 22 14:00, and every later one.
+        QVERIFY(f.data.moveOccurrenceAndFollowing(jul21, QDate(2026, 7, 22),
+                                                  14 * 60, f.now));
+        QCOMPARE(f.data.schedules().size(), 2);
+        const Schedule* old = f.data.scheduleById(f.rule);
+        QVERIFY(old);
+        QCOMPARE(old->endDate, QDate(2026, 7, 20)); // ended the day before
+        QCOMPARE(old->startMinutes, 10 * 60);        // as it was
+        const Schedule* fresh = nullptr;
+        for (const Schedule& s : f.data.schedules())
+            if (s.id != f.rule)
+                fresh = &s;
+        QVERIFY(fresh);
+        QCOMPARE(fresh->startDate, QDate(2026, 7, 22));
+        QCOMPARE(fresh->endDate, QDate(2026, 8, 25)); // the old end, kept
+        QCOMPARE(fresh->weekdays, QList<int>({3}));   // Wednesdays now
+        QCOMPARE(fresh->startMinutes, 14 * 60);
+        QCOMPARE(fresh->endMinutes, 16 * 60);          // the length travelled
+        QCOMPARE(fresh->reminderMinutes, 15);          // everything else copied
+        QCOMPARE(fresh->activityId, f.act);
+        QVERIFY(fresh->skipDates.isEmpty());
+
+        // The block itself: moved, and the new rule's first occurrence.
+        const Event* moved = f.data.eventById(jul21);
+        QVERIFY(moved);
+        QCOMPARE(moved->date, QDate(2026, 7, 22));
+        QCOMPARE(moved->plannedStartMinutes, 14 * 60);
+        QCOMPARE(moved->scheduleId, fresh->id);
+
+        // The past is untouched; the old future is gone; the new one exists.
+        QCOMPARE(f.data.eventById(f.on(QDate(2026, 7, 7)))->scheduleId, f.rule);
+        QCOMPARE(f.data.eventById(f.on(QDate(2026, 7, 14)))->scheduleId, f.rule);
+        for (int d : {28})
+            QVERIFY(f.on(QDate(2026, 7, d)).isEmpty());
+        for (int d : {4, 11, 18, 25})
+            QVERIFY(f.on(QDate(2026, 8, d)).isEmpty());
+        for (QDate d : {QDate(2026, 7, 29), QDate(2026, 8, 5), QDate(2026, 8, 12),
+                        QDate(2026, 8, 19)}) {
+            QVERIFY(!f.on(d).isEmpty());
+            QCOMPARE(f.data.eventById(f.on(d))->scheduleId, fresh->id);
+            QCOMPARE(f.data.eventById(f.on(d))->plannedStartMinutes, 14 * 60);
+        }
+        QCOMPARE(f.data.events().size(), 7);
+        QCOMPARE(f.data.syncSchedules(QDate(2026, 7, 1), 120), 0); // settled
+    }
+
+    void aSplitAdoptsAMovedBlockOnItsOwnDayAndDropsSkipsAfterTheCut()
+    {
+        OccurrenceFixture f;
+        tuesdayLecture(f);
+        // A deleted week after the cut, and a block moved by hand onto a
+        // Wednesday - the day the new rule is about to own.
+        QVERIFY(f.data.removeEvent(f.on(QDate(2026, 8, 11))));
+        const QString aug4 = f.on(QDate(2026, 8, 4));
+        QVERIFY(f.data.moveEventTo(aug4, QDate(2026, 8, 5), 600, f.now));
+        QCOMPARE(f.data.scheduleById(f.rule)->skipDates.size(), 2);
+
+        const QString jul21 = f.on(QDate(2026, 7, 21));
+        QVERIFY(f.data.moveOccurrenceAndFollowing(jul21, QDate(2026, 7, 22),
+                                                  10 * 60, f.now));
+        const Schedule* fresh = nullptr;
+        for (const Schedule& s : f.data.schedules())
+            if (s.id != f.rule)
+                fresh = &s;
+        QVERIFY(fresh);
+        // Adopted: it IS Wednesday Aug 5's occurrence, so no twin beside it.
+        QCOMPARE(f.data.eventById(aug4)->scheduleId, fresh->id);
+        QCOMPARE(f.countOn(QDate(2026, 8, 5)), 1);
+        // Dropped, not shifted: the Aug 11 skip says nothing about Aug 12.
+        QVERIFY(!f.on(QDate(2026, 8, 12)).isEmpty());
+        QVERIFY(fresh->skipDates.isEmpty());
+        QVERIFY(f.data.scheduleById(f.rule)->skipDates.isEmpty()); // both were after the cut
+    }
+
+    void aSplitOfATwoDayRuleMovesOnlyTheDayThatMoved()
+    {
+        OccurrenceFixture f;
+        tuesdayLecture(f, QDate(2026, 7, 30), {2, 4});
+        QCOMPARE(f.data.events().size(), 8); // Tue+Thu, four weeks
+        const QString jul14 = f.on(QDate(2026, 7, 14));
+
+        // Onto its own rule's Thursday: refused, and nothing has changed.
+        QVERIFY(!f.data.moveOccurrenceAndFollowing(jul14, QDate(2026, 7, 16),
+                                                   10 * 60, f.now));
+        QCOMPARE(f.data.schedules().size(), 1);
+        QCOMPARE(f.data.eventById(jul14)->date, QDate(2026, 7, 14));
+
+        // Onto Wednesday: Tuesday becomes Wednesday, Thursday stays.
+        QVERIFY(f.data.moveOccurrenceAndFollowing(jul14, QDate(2026, 7, 15),
+                                                  10 * 60, f.now));
+        const Schedule* fresh = nullptr;
+        for (const Schedule& s : f.data.schedules())
+            if (s.id != f.rule)
+                fresh = &s;
+        QVERIFY(fresh);
+        QCOMPARE(fresh->weekdays, QList<int>({3, 4}));
+        QCOMPARE(f.data.scheduleById(f.rule)->weekdays, QList<int>({2, 4}));
+        QVERIFY(!f.on(QDate(2026, 7, 16)).isEmpty()); // Thu, re-made by the new rule
+        QCOMPARE(f.data.eventById(f.on(QDate(2026, 7, 16)))->scheduleId, fresh->id);
+        QVERIFY(f.on(QDate(2026, 7, 21)).isEmpty());   // no Tuesday after the cut
+    }
+
+    void aSplitAtTheEdgesOfARule()
+    {
+        // On the FIRST occurrence: nothing is left of the old rule, so it goes.
+        {
+            OccurrenceFixture f;
+        tuesdayLecture(f);
+            const QString jul7 = f.on(QDate(2026, 7, 7));
+            QVERIFY(f.data.moveOccurrenceAndFollowing(jul7, QDate(2026, 7, 8),
+                                                      10 * 60, f.now));
+            QCOMPARE(f.data.schedules().size(), 1);
+            QVERIFY(!f.data.scheduleById(f.rule));
+            QCOMPARE(f.data.schedules().first().startDate, QDate(2026, 7, 8));
+            QCOMPARE(f.data.events().size(), 7); // Wednesdays to Aug 19; the
+                                                 // 26th is past the end
+        }
+        // On the LAST occurrence, moved past the end: the end follows it.
+        {
+            OccurrenceFixture f;
+            tuesdayLecture(f, QDate(2026, 7, 28));
+            const QString jul28 = f.on(QDate(2026, 7, 28));
+            QVERIFY(f.data.moveOccurrenceAndFollowing(jul28, QDate(2026, 7, 30),
+                                                      10 * 60, f.now));
+            const Schedule* fresh = nullptr;
+            for (const Schedule& s : f.data.schedules())
+                if (s.id != f.rule)
+                    fresh = &s;
+            QVERIFY(fresh);
+            QCOMPARE(fresh->startDate, QDate(2026, 7, 30));
+            QCOMPARE(fresh->endDate, QDate(2026, 7, 30)); // clamped: one block
+            QCOMPARE(f.data.events().size(), 4);
+        }
+        // A block whose time has passed is not split - it is missed (§M.11).
+        {
+            OccurrenceFixture f;
+        tuesdayLecture(f);
+            const QString jul7 = f.on(QDate(2026, 7, 7));
+            const QDateTime later(QDate(2026, 7, 8), QTime(9, 0));
+            QVERIFY(!f.data.moveOccurrenceAndFollowing(jul7, QDate(2026, 7, 9),
+                                                       10 * 60, later));
+            QCOMPARE(f.data.schedules().size(), 1);
+        }
+    }
+
+    void occurrenceScopeSentencesNameTheBlock()
+    {
+        using namespace occurrence;
+        for (Verb v : {Verb::Delete, Verb::Move, Verb::StopRepeating})
+            QVERIFY(question(v, QStringLiteral("LOG635 TP"))
+                        .contains(QStringLiteral("LOG635 TP")));
+        QVERIFY(question(Verb::Delete, "x").contains(QStringLiteral("Delete")));
+        QVERIFY(question(Verb::Move, "x").contains(QStringLiteral("Move")));
+        QVERIFY(movedOnesQuestion(3).contains(QStringLiteral("3")));
+        QVERIFY(thisOnlyLabel() != followingLabel());
+    }
+
     void scheduleBirthRulesRefuseTheStatesThatCannotWork()
     {
         AppData data;
@@ -2308,8 +2590,8 @@ private slots:
         s.repeat          = Task::Repeat::Weekly;
         s.reminderMinutes = 15;
         s.weekdays        = {3};
+        s.skipDates       = {QStringLiteral("2026-09-01")}; // a deleted week
         const QString id = data.addSchedule(s);
-        data.skipOccurrence(id, QDate(2026, 9, 1));
 
         AppData copy;
         QVERIFY(JsonStore::applyJsonObject(copy, JsonStore::toJsonObject(data), false));
@@ -7443,6 +7725,57 @@ private slots:
         const QFileInfo mem(upper);
         const QFileInfo planner(JsonStore::filePathForUser(QStringLiteral("alice")));
         QCOMPARE(mem.absolutePath(), planner.absolutePath());
+    }
+
+private:
+    struct OccurrenceFixture
+    {
+        AppData data;
+        QString act, rule;
+        QDateTime now{QDate(2026, 7, 1), QTime(9, 30)};
+        QString on(QDate d) const
+        {
+            for (const Event& e : data.events())
+                if (e.date == d)
+                    return e.id;
+            return {};
+        }
+        int countOn(QDate d) const
+        {
+            int n = 0;
+            for (const Event& e : data.events())
+                if (e.date == d)
+                    ++n;
+            return n;
+        }
+        void addSegment(const QString& id)
+        {
+            const Event* e = data.eventById(id);
+            Segment seg;
+            seg.kind  = SegmentKind::Focus;
+            seg.start = QDateTime(e->date, QTime(10, 0));
+            seg.end   = QDateTime(e->date, QTime(10, 30));
+            data.appendSegment(id, seg);
+        }
+    };
+
+    static void tuesdayLecture(OccurrenceFixture& f,
+                               QDate end = QDate(2026, 8, 25),
+                               QList<int> weekdays = {})
+    {
+        const QString cat = f.data.addCategory("School", QColor("#4C6FE0"));
+        f.act = f.data.addActivity("Lecture", cat);
+        Schedule s;
+        s.activityId      = f.act;
+        s.startDate       = QDate(2026, 7, 7); // a Tuesday
+        s.endDate         = end;
+        s.startMinutes    = 10 * 60;
+        s.endMinutes      = 12 * 60;
+        s.repeat          = Task::Repeat::Weekly;
+        s.weekdays        = weekdays;
+        s.reminderMinutes = 15;
+        f.rule = f.data.addSchedule(s);
+        f.data.syncSchedules(QDate(2026, 7, 1), 120);
     }
 };
 

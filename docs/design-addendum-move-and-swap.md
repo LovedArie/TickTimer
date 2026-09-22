@@ -108,7 +108,10 @@ resizes both blocks, which nobody asked for.
 *Choice (owner, 2026-09-11):* moving or swapping one occurrence of a rule moves
 only that occurrence, with no question. The "this one, or all future ones?"
 question (backlog F8) arrives next iteration with delete-one-occurrence (F6),
-answered once for both.
+answered once for both. *(It did — 31.3.0,
+`design-addendum-occurrence-scope.md`: a move now asks, "this and all
+following" SPLITS the rule, and what follows here is the "only this one"
+answer, unchanged. A swap still never asks, §O.7.)*
 
 The bookkeeping is **one rule**, applied after every move or swap to the dates
 a block left and arrived on:

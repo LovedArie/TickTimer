@@ -335,3 +335,84 @@ framework (`QGestureRecognizer`) sits between touch events and widgets; and why
 `QPointer` works only for `QObject`s — what it would take to get the same
 guarantee for a plain C++ object (`std::weak_ptr`, and what that asks of the
 owner).
+
+## `std::optional`: "no answer" as a value, not a sentinel
+
+**Raised by:** 31.3.0, `scopeprompt::askScope` returning
+`std::optional<occurrence::Scope>` — where `std::nullopt` means Cancel.
+
+The question the box asks has three outcomes: this one, all following, or
+"never mind". The first two are the enum. The third is the ABSENCE of an
+answer, and the older ways of saying that are all worse: a third enum value
+(`Scope::Cancelled`) makes every `switch` over a real answer carry a case that
+is not an answer; a `bool` return plus an out-parameter splits one result into
+two variables that can disagree; a sentinel like `-1` works only for types
+that have a spare value.
+
+`std::optional<T>` is a `T` that may not be there, stored INLINE — no heap, no
+pointer, no null to dereference by accident without asking. Things to work
+through: the object model (a `T` plus a flag, and what `sizeof` says about
+it); `*opt` and `->` being undefined on an empty optional while `has_value()`
+and `value()` are checked; why `reset()` destroys the contained `T` (its
+destructor runs then, not at scope end); and the difference between
+`optional<T>` and `optional<T&>` (the second does not exist, and why).
+
+Compare with Qt's own idiom: `QDate().isValid()`, `QString().isEmpty()` —
+a type that carries its own "not set" state. `Schedule::endDate` does this
+(invalid = open-ended). Both approaches are honest; `optional` is the one
+that works for a type that has NO spare state, like an enum.
+
+## Function-local statics, and a test seam that is process-wide
+
+**Raised by:** 31.3.0, `scopeprompt::setAskerForTests` — the only global
+state the feature adds, and why it is a function-local `static` rather than a
+namespace-scope variable.
+
+`ScopePrompt.cpp` keeps the test override in
+
+```cpp
+Asker& override() { static Asker asker; return asker; }
+```
+
+rather than `static Asker g_asker;` at file scope. Both have static storage
+duration — they live from first construction to program exit — but they are
+CONSTRUCTED at different times. A namespace-scope object in one translation
+unit is constructed at program start in an order the language leaves
+unspecified across translation units; if another static's constructor uses it
+first, it reads an object that does not exist yet. A function-local static is
+constructed on the first call, guaranteed thread-safe since C++11, so no
+caller can observe it half-built. This is the general answer to "I need one
+of these for the whole program"; the name for the failure it avoids is the
+static initialisation order fiasco.
+
+The design question underneath: the codebase's habit is per-object injection
+(`TrackerService::nowProvider`, `TaskDetailPanel::setUnsavedPromptForTests`).
+Why break it here? Because the object that asks (`EventDialog`) is created
+INSIDE another object (`PlannerPage`) that a test holds, so an injected asker
+would have to travel through a constructor the test cannot reach. GRASP calls
+the general move Indirection; the cost is that a process-wide seam is state
+two tests can leak into each other, which is why every test that installs one
+uninstalls it before returning. Worth working through: what `static` means in
+each of its four positions (namespace scope, function scope, class member,
+inside a lambda), and which of them affect linkage versus lifetime.
+
+## A member function body sees the whole class
+
+**Raised by:** 31.3.0, the test fixtures. `test_domain.cpp` uses
+`OccurrenceFixture` and `tuesdayLecture()` inside test slots that appear
+ABOVE the `private:` section where they are declared, and it compiles.
+
+Inside a class, a member function body (and a default argument, and a
+`noexcept` specifier) is a *complete-class context*: the compiler treats the
+class as fully declared when it reads it, so a name declared lower down is
+visible. The rule exists so that member functions can call each other in any
+order. It applies only to those contexts — a member's TYPE, or a base class,
+must still be declared before use — which is why the struct could be used in
+a body but could not have been used as the type of a data member above it.
+
+Two other things met in the same file: `AppData` is a `QObject`, and a
+`QObject` can be neither copied nor moved (its identity is its address, and
+its children point at it), so a fixture holding one cannot be returned by
+value — it is built in place and filled through a reference. And a `static`
+member function declared under `private slots:` would be read by moc as a
+slot and by `QTest::qExec` as a test to run; helpers belong under `private:`.

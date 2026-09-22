@@ -93,6 +93,8 @@ private:
     QPushButton* m_distractedBtn = nullptr;
     QPushButton* m_stopBtn  = nullptr;
     QPushButton* m_moveOrSwapBtn = nullptr; // hidden unless a page offers it
+    QComboBox*   m_repeatCombo   = nullptr; // a member so a cancelled "does
+                                            // not repeat" can be put back
     QVector<QPushButton*> m_moveButtons; // ▲1h ▲30m 30m▼ 1h▼
     bool m_updatingUi = false; // guards against signal feedback loops
 };

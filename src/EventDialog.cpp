@@ -3,6 +3,7 @@
 #include "Theme.h"
 #include "Widgets.h"
 #include "AppData.h"
+#include "ScopePrompt.h" // "only this one, or this and all following?" (31.3.0)
 #include "Stats.h"
 #include "TrackerService.h"
 
@@ -361,6 +362,7 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     auto* repeatCaption = new QLabel(tr("Repeats"), this);
     repeatCaption->setObjectName("sub");
     auto* repeatCombo = new QComboBox(this);
+    m_repeatCombo = repeatCombo;
     repeatCombo->setObjectName(QStringLiteral("blockRepeatCombo"));
     repeatCombo->addItem(tr("Does not repeat")); // Repeat::None   == 0
     repeatCombo->addItem(tr("Daily"));           // Repeat::Daily  == 1
@@ -377,9 +379,15 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
         tr("Fills the calendar ahead with this block, on every date the "
            "rule names, for the next few months. Set an end date, and edit "
            "or stop the rule, from the activity it belongs to. Deleting one "
-           "of the blocks skips just that date."));
+           "of the blocks asks whether to skip just that date."));
+    // Guarded: Qt emits currentIndexChanged for a programmatic
+    // setCurrentIndex too, and a cancelled "does not repeat" puts the combo
+    // back from inside applyRepeatChoice (31.3.0).
     connect(repeatCombo, &QComboBox::currentIndexChanged, this,
-            [this](int index) { applyRepeatChoice(Task::Repeat(index)); });
+            [this](int index) {
+                if (!m_updatingUi)
+                    applyRepeatChoice(Task::Repeat(index));
+            });
     repeatRow->addWidget(repeatCombo);
     repeatRow->addStretch(1);
     layout->addWidget(repeatCaption);
@@ -726,11 +734,55 @@ void EventDialog::unlinkTask()
 
 void EventDialog::deleteEvent()
 {
+    // COPIES, taken before any question is asked: a modal runs an event
+    // loop, and a sync pull inside it can reallocate the events vector
+    // under a pointer.
+    QString ruleId, label;
+    QDate   cut;
+    bool    repeats = false;
+    if (const Event* e = m_data->eventById(m_eventId)) {
+        label = m_data->eventLabel(*e);
+        cut   = e->date;
+        if (const Schedule* rule = m_data->scheduleById(e->scheduleId)) {
+            ruleId  = rule->id;
+            repeats = rule->repeat != Task::Repeat::None;
+        }
+    }
+
+    // An occurrence of a repeating rule asks "only this one, or this and all
+    // following?" (31.3.0). Asked BEFORE the timer is stopped, so a Cancel
+    // leaves everything - the running block included - exactly as it was.
+    occurrence::Scope     scope = occurrence::Scope::ThisOnly;
+    occurrence::MovedOnes moved = occurrence::MovedOnes::Keep;
+    if (repeats) {
+        const auto answer =
+            scopeprompt::askScope(this, occurrence::Verb::Delete, label);
+        if (!answer)
+            return;
+        scope = *answer;
+        if (scope == occurrence::Scope::ThisAndFollowing) {
+            // The block being deleted goes regardless; the question is about
+            // the OTHERS the user moved by hand, and only if there are any.
+            QStringList others = m_data->movedByHandAfter(ruleId, cut);
+            others.removeAll(m_eventId);
+            if (!others.isEmpty()) {
+                const auto second =
+                    scopeprompt::askAboutMovedOnes(this, others.size());
+                if (!second)
+                    return;
+                moved = *second;
+            }
+        }
+    }
+
     // Order matters: stop (and commit) the live interval BEFORE the event
     // disappears, or the segment would have nowhere to land.
     if (m_tracker->isTrackingEvent(m_eventId))
         m_tracker->stop();
-    m_data->removeEvent(m_eventId);
+    if (scope == occurrence::Scope::ThisOnly)
+        m_data->removeEvent(m_eventId); // a rule skips the date (§M.4)
+    else
+        m_data->removeOccurrenceAndFollowing(m_eventId, moved);
     // refresh() sees the event is gone and reject()s the dialog.
 }
 
@@ -867,8 +919,52 @@ void EventDialog::applyRepeatChoice(Task::Repeat repeat)
     const QString existingId = e->scheduleId;
 
     if (repeat == Task::Repeat::None) {
-        if (!existingId.isEmpty())
+        const Schedule* rule = m_data->scheduleById(existingId);
+        if (!rule)
+            return;
+        // A rule that never repeated (one dated block) has nothing
+        // following: it goes as before, and nobody is asked.
+        if (rule->repeat == Task::Repeat::None) {
             m_data->removeSchedule(existingId, QDate::currentDate());
+            return;
+        }
+        // COPIES before the question: the modal's event loop can reallocate
+        // what `e` and `rule` point at (a sync pull).
+        const QString      label    = m_data->eventLabel(*e);
+        const QDate        cut      = e->date;
+        const Task::Repeat previous = rule->repeat;
+
+        // The same question delete asks (31.3.0, §O.5). "Only this one"
+        // DETACHES: the block stays, as a standalone block, and the rule
+        // skips its date. "This and all following" detaches, then ends the
+        // rule from here - asking about later blocks moved by hand, exactly
+        // as a delete does.
+        auto scope = scopeprompt::askScope(
+            this, occurrence::Verb::StopRepeating, label);
+        occurrence::MovedOnes moved = occurrence::MovedOnes::Keep;
+        if (scope && *scope == occurrence::Scope::ThisAndFollowing) {
+            QStringList others = m_data->movedByHandAfter(existingId, cut);
+            others.removeAll(m_eventId);
+            if (!others.isEmpty()) {
+                const auto second =
+                    scopeprompt::askAboutMovedOnes(this, others.size());
+                if (second)
+                    moved = *second;
+                else
+                    scope.reset(); // a Cancel here is a Cancel of the whole
+            }
+        }
+        if (!scope) {
+            // Cancel: the combo shows the rule's answer again, and the
+            // guard on its signal keeps this from re-entering here.
+            m_updatingUi = true;
+            m_repeatCombo->setCurrentIndex(int(previous));
+            m_updatingUi = false;
+            return;
+        }
+        m_data->detachOccurrence(m_eventId);
+        if (*scope == occurrence::Scope::ThisAndFollowing)
+            m_data->endScheduleBefore(existingId, cut, moved);
         return;
     }
 

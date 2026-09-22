@@ -280,6 +280,54 @@ Every line below is a hand on the device.*
 - [ ] Edit the rule's time afterwards: the moved occurrence stays put; the
       untouched ones follow the rule.
 
+## 6. "Only this one, or this and all following?" *(31.3.0 — `design-addendum-occurrence-scope.md`)*
+
+*The suites pin every door with the question answered by a function. What
+they cannot check is the box itself: its words, its default button, and
+whether Cancel truly leaves nothing behind.*
+
+**Delete**
+
+- [ ] Open an occurrence of a weekly rule, press **Delete this block**. The
+      box names the block and offers *Only this one* / *This and all
+      following* / Cancel. Enter picks *Only this one*; Escape cancels.
+- [ ] Cancel: the dialog stays open, the block is still on the calendar, and
+      if it was being timed the timer is still running.
+- [ ] *Only this one*: that date is empty, every other week is still there,
+      and next morning the date is still empty.
+- [ ] *This and all following*: that week and every later one are gone, the
+      earlier ones stay, and the activity's rule now ends the day before
+      (open the activity to read it).
+- [ ] Move a later occurrence by hand first, then *This and all following* on
+      an earlier one: a SECOND box asks about the moved one. *Keep them*
+      leaves it; *Delete those too* takes it. A moved one with tracked time is
+      never asked about and never deleted.
+- [ ] A hand-placed block is deleted with no question at all.
+
+**Move**
+
+- [ ] Drag an occurrence to another day (or use Move or swap… on the phone).
+      The box asks. Cancel: nothing moved, no Undo bar.
+- [ ] *Only this one*: exactly 31.2.0's behaviour, Undo bar included.
+- [ ] *This and all following* to another weekday: the old rule ends the day
+      before, a NEW rule appears on the activity for the new weekday and
+      time, the later weeks are on the new day, the earlier weeks untouched.
+      The bar says what happened and has no Undo button.
+- [ ] Same day, new time, *This and all following*: every later week is at
+      the new time.
+- [ ] Dropping a block ON another block (swap) asks nothing.
+- [ ] The dialog's ▲ ▼ nudge buttons ask nothing.
+- [ ] A block whose time has passed is rescheduled as before and asks nothing.
+
+**Repeats combo**
+
+- [ ] On an occurrence, pick *Does not repeat*. The box asks. Cancel: the
+      combo reads Weekly again and the rule is intact.
+- [ ] *Only this one*: the block is still there, now a plain block (the combo
+      reads *Does not repeat*); the other weeks still repeat.
+- [ ] *This and all following*: the block stays, the later weeks are gone,
+      the rule ends the day before.
+
 ## Known and expected — not bugs
 
 - **Memory does not sync.** It stays on this machine. That is the trade the

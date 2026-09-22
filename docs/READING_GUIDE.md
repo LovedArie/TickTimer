@@ -794,6 +794,15 @@ calendar yet.'"
   cannot be switched per test that way (`test_ui.cpp`,
   `everyPageFitsAPhoneScreenInTheWebFont`).
 
+- **`QComboBox::currentIndexChanged` fires for a programmatic
+  `setCurrentIndex` too.** A handler that puts the combo BACK on a cancelled
+  change (the Repeats combo's "Does not repeat", 31.3.0) re-enters itself
+  and asks the question twice. Qt documents the signal as emitted "either
+  through user interaction or programmatically". Guard the handler with the
+  same `m_updatingUi` flag the note field uses, and set the index inside the
+  guard (`EventDialog::applyRepeatChoice`). The constructor's own
+  `setCurrentIndex` is safe only because it runs BEFORE the `connect`.
+
 ## 5. New since v13 — landmarks worth a visit
 
 - **Event's three identities** — `activityId` / `taskId` / `title`, "at
@@ -989,3 +998,13 @@ only procedural, and why serving is part of deploying. Runbooks:
 - **`WheelGuard.h`** — an app-wide event filter that fixes a CLASS of bug
   (wheel events mutating hovered controls) in one place, and the reason an
   *ignored* event keeps travelling to the scroll area (`LEARNING.md`).
+- **`OccurrenceScope.h` → `ScopePrompt` → `AppData::endScheduleBefore` /
+  `moveOccurrenceAndFollowing`** (31.3.0) — "only this one, or this and all
+  following?", the pure answer type, the one box that asks it for three
+  verbs, and the two domain doors behind "all following": a delete ENDS a
+  rule the day before, a move SPLITS it. Read `moveOccurrenceAndFollowing`
+  for the order of operations — every check before the first mutation,
+  because a `Batch` groups notifications and undoes nothing — and for the
+  re-link-before-withdraw line that a plausible-looking "it is displaced,
+  so it is safe" would have got wrong
+  (`design-addendum-occurrence-scope.md` §O.4).

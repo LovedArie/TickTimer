@@ -54,11 +54,11 @@ idea comes back on its own.
 whole section is deleted when its release ships, along with the items' own
 lines below.*
 
-**Next — delete one occurrence, asking the scope question** (owner decision
-2026-09-11, after 31.2.0 shipped move and swap).
-
-- **F6** · **F8** · **B9** (the same missing "only this one, or all?"
-  question, reached through the Repeats combo)
+**In hand — 31.3.0, "only this one, or this and all following?"** — F6 ·
+F7 · F8 · B9 landed together (`design-addendum-occurrence-scope.md`); their
+lines are gone from below. What remains is the release itself,
+`docs/GITHUB.md` — phones included, though §O.10 makes no format change, so
+an old copy is stale rather than destructive.
 
 ---
 
@@ -73,13 +73,6 @@ lines below.*
 - **B11** **The iPhone web app feels slow.** Unmeasured — the first job is to
   learn WHAT is slow (first paint, switching pages, or scrolling), on the
   page, since a browser console is not reachable on that phone.
-- **B9** **Changing a block's recurrence destroys a rule with no confirmation
-  and no scope question.** Even by deliberate click, picking "Does not repeat"
-  removes the whole Schedule instantly. This is the same missing question as
-  **F8** — "only this occurrence, or all of them?" — arriving through a
-  different door. The accident that made it bite — a mouse wheel over the
-  combo — was stopped in 31.2.0 (`WheelGuard`); this is the silent loss that
-  remains when the change is deliberate.
 - **B7** **The installer declares a version it does not verify it is shipping
   — and this is the root cause of B3.** `%LOCALAPPDATA%\Programs\TickTimer\`
   was installed on **4 Sep** by an installer stamped **31.0.0**, and the two
@@ -121,15 +114,6 @@ lines below.*
 *One line of intent only. The reasoning belongs in the design addendum you
 write when you pick it up — never here.*
 
-- **F6** Delete a single occurrence of a recurring block, leaving the rule and
-  every other date alone. **The domain already does this** —
-  `AppData::skipOccurrence(scheduleId, date)` exists and `Schedule::skipDates`
-  is persisted; `Schedule.h` calls it "the one piece of state a purely-derived
-  design would not need". This is a missing UI door, not a domain change.
-- **F8** The scope question F6 and F7 both need: **"only this occurrence" or
-  "this and all future ones"**, asked once and answered the same way by both.
-  Every calendar app has this; the reason it is its own item is that answering
-  it twice, differently, is how the two verbs drift apart.
 - **F17** **A block should be able to carry SEVERAL tasks, because "what the
   block is" and "what I plan to work on in it" are two questions the model
   currently answers with one field.** `Event.h` gives a block three possible
@@ -188,10 +172,6 @@ write when you pick it up — never here.*
   and (b) what "link multiple pieces" means: one piece shared by several
   parents, or ticking several at once. The owner should say which; guessing
   here would design the wrong feature.
-- **F7** Move a single occurrence of a recurring block to another date. Unlike
-  F6 there is no domain door yet, and it has to answer what happens to the
-  occurrence's `scheduleId` — a moved lecture is still that lecture, but the
-  rule must not re-materialise the slot it left.
 - **F9** When picking what to put in an open block, show **only activities** —
   a task gets linked onto the activity afterwards instead of appearing as a
   peer. **Reverses a deliberate decision**: `PickActivityDialog::

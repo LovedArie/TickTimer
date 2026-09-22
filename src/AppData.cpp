@@ -1601,17 +1601,132 @@ bool AppData::removeSchedule(const QString& id, QDate today)
     return true;
 }
 
-bool AppData::skipOccurrence(const QString& scheduleId, QDate date)
+// ---- "this and all following" (31.3.0) -------------------------------------
+//
+// Shared tail: end the rule the day before `cut`, or erase it when the
+// trimmed rule would produce nothing - the cut landed on its first
+// occurrence. Judged with skips cleared (blockmove::ruleProduces's reading):
+// a rule whose remaining dates were all deleted still IS a rule with a
+// window, and keeping it keeps the record of those deletions. Survivors of
+// an erased rule are downgraded, never deleted (removeSchedule's sentence:
+// history does not evaporate because you removed the rule that predicted it).
+void AppData::trimScheduleBefore(const QString& scheduleId, QDate cut)
 {
     Schedule* s = findById(m_schedules, scheduleId);
-    if (!s || !date.isValid())
+    if (!s || !cut.isValid())
+        return;
+    const QDate lastDay = cut.addDays(-1);
+
+    Schedule unskipped = *s;
+    unskipped.skipDates.clear();
+    const bool anythingLeft =
+        !recur::occurrences(unskipped, unskipped.startDate, lastDay).isEmpty();
+
+    if (!anythingLeft) {
+        for (Event& e : m_events)
+            if (e.scheduleId == scheduleId)
+                e.scheduleId.clear();
+        m_schedules.erase(
+            std::remove_if(m_schedules.begin(), m_schedules.end(),
+                           [&](const Schedule& r) { return r.id == scheduleId; }),
+            m_schedules.end());
+        notifyChanged();
+        return;
+    }
+
+    s->endDate = lastDay;
+    // The list never names a date outside the rule's window: a stale skip
+    // is a fact a later reader trusts (§M.4 found one such stray).
+    const QString cutIso = cut.toString(Qt::ISODate);
+    s->skipDates.erase(
+        std::remove_if(s->skipDates.begin(), s->skipDates.end(),
+                       [&](const QString& iso) { return iso >= cutIso; }),
+        s->skipDates.end());
+    notifyChanged();
+}
+
+bool AppData::endScheduleBefore(const QString& scheduleId, QDate cut,
+                                occurrence::MovedOnes moved)
+{
+    const Schedule* rule = scheduleById(scheduleId);
+    if (!rule || !cut.isValid())
         return false;
-    const QString iso = date.toString(Qt::ISODate);
-    if (s->skipDates.contains(iso))
-        return true;
-    s->skipDates.append(iso);
+
+    Batch batch(*this); // the withdrawal and the trim are one user action
+    // A copy: the erase below reallocates nothing in m_schedules, but the
+    // trim edits the very object `rule` points at. Judged AS IT WAS.
+    const Schedule before = *rule;
+    const bool alsoMoved = moved == occurrence::MovedOnes::Remove;
+    m_events.erase(
+        std::remove_if(m_events.begin(), m_events.end(),
+                       [&](const Event& e) {
+                           if (e.scheduleId != before.id || e.date < cut)
+                               return false;
+                           // Keep: only blocks still where the rule put them.
+                           // Remove: every block nothing has happened to,
+                           // wherever the user moved it.
+                           return alsoMoved
+                                      ? !occurrenceHasHistory(e)
+                                      : occurrenceIsUntouched(e, before);
+                       }),
+        m_events.end());
+    trimScheduleBefore(scheduleId, cut);
     notifyChanged();
     return true;
+}
+
+bool AppData::removeOccurrenceAndFollowing(const QString& eventId,
+                                           occurrence::MovedOnes moved)
+{
+    // COPIES before the door runs: the withdrawal erases from m_events.
+    QString scheduleId;
+    QDate   cut;
+    if (const Event* e = eventById(eventId)) {
+        scheduleId = e->scheduleId;
+        cut        = e->date;
+    }
+    if (scheduleId.isEmpty())
+        return false;
+
+    Batch batch(*this);
+    if (!endScheduleBefore(scheduleId, cut, moved))
+        return false;
+    // THIS block goes regardless of the answer about the others - the user
+    // is deleting it. removeEvent's reconcile writes no skip: the rule no
+    // longer produces the date (or no longer exists).
+    if (eventById(eventId))
+        removeEvent(eventId);
+    return true;
+}
+
+bool AppData::detachOccurrence(const QString& eventId)
+{
+    Event* e = mutableEventById(eventId);
+    if (!e || e->scheduleId.isEmpty())
+        return false;
+    const RuleDate left{e->scheduleId, e->date};
+
+    Batch batch(*this);
+    e->scheduleId.clear();
+    notifyChanged();
+    // The rule has no occurrence on that date any more, so §M.4's one rule
+    // makes it skipped - the same door removeEvent walks through.
+    reconcileOccurrenceSkips({left});
+    return true;
+}
+
+QStringList AppData::movedByHandAfter(const QString& scheduleId,
+                                      QDate cut) const
+{
+    QStringList out;
+    const Schedule* rule = scheduleById(scheduleId);
+    if (!rule || !cut.isValid())
+        return out;
+    for (const Event& e : m_events)
+        if (e.scheduleId == scheduleId && e.date >= cut
+            && !occurrenceHasHistory(e) && blockmove::isDisplaced(e, *rule))
+            out << e.id;
+    return out;
 }
 
 bool AppData::adoptEventIntoSchedule(const QString& eventId,
@@ -1639,13 +1754,16 @@ bool AppData::adoptEventIntoSchedule(const QString& eventId,
 bool AppData::occurrenceIsUntouched(const Event& e,
                                     const Schedule& ruleAsItWas) const
 {
+    return !occurrenceHasHistory(e) && !blockmove::isDisplaced(e, ruleAsItWas);
+}
+
+bool AppData::occurrenceHasHistory(const Event& e) const
+{
     if (!e.segments.isEmpty())
-        return false;
+        return true;
     if (e.outcome != BlockOutcome::Unset)
-        return false;
-    if (m_running && m_running->eventId == e.id)
-        return false;
-    return !blockmove::isDisplaced(e, ruleAsItWas);
+        return true;
+    return m_running && m_running->eventId == e.id;
 }
 
 int AppData::dropUntouchedFutureOccurrences(const Schedule& ruleAsItWas,
@@ -1757,6 +1875,80 @@ bool AppData::moveEventTo(const QString& id, QDate date, int startMin,
     e->plannedEndMinutes   = startMin + length;
     notifyChanged();
     reconcileOccurrenceSkips({left, {left.scheduleId, date}});
+    return true;
+}
+
+// The SPLIT (31.3.0, occurrence-scope addendum §O.4). Every check runs
+// before the first mutation, because there is no rollback: a Batch groups
+// notifications, it does not undo edits.
+bool AppData::moveOccurrenceAndFollowing(const QString& id, QDate date,
+                                         int startMin, const QDateTime& now)
+{
+    if (!whyCannotMove(id, date, startMin, now).isEmpty())
+        return false; // the same refusals as a plain move
+    const Event* current = eventById(id);
+    const Schedule* rule = scheduleById(current->scheduleId);
+    if (!rule || blockmove::movesAsReschedule(*current, now))
+        return false; // no rule to split; a missed block is rescheduled
+    const int   length = current->plannedEndMinutes - current->plannedStartMinutes;
+    const QDate cut    = current->date;
+
+    // The new rule: the old one, opening on the destination, at the new
+    // times, with an empty skip list (a skip names a date, not a week).
+    const Schedule old = *rule; // a copy - the trim below edits the original
+    Schedule fresh     = old;
+    fresh.id           = ids::newId();
+    fresh.startDate    = date;
+    fresh.startMinutes = startMin;
+    fresh.endMinutes   = startMin + length;
+    fresh.skipDates.clear();
+    if (fresh.endDate.isValid() && fresh.endDate < date)
+        fresh.endDate = date; // the last occurrence, moved later: one block
+    if (fresh.repeat == Task::Repeat::Weekly) {
+        // The weekday moves with the block; the set dedupes, so Tue+Thu
+        // moved Tue->Thu is Thu alone. Resolved through effectiveWeekdays so
+        // a pre-v31.1 rule (empty set = startDate's weekday) is read the
+        // way the walk reads it, then written out explicitly.
+        QList<int> days = recur::effectiveWeekdays(old);
+        days.removeAll(cut.dayOfWeek());
+        if (!days.contains(date.dayOfWeek()))
+            days.append(date.dayOfWeek());
+        std::sort(days.begin(), days.end());
+        fresh.weekdays = days;
+    }
+    if (!scheduleIsWellFormed(fresh))
+        return false; // nothing has changed yet
+
+    Batch batch(*this); // move, split, withdraw, refill: one change
+    m_schedules.append(fresh);
+
+    // The block is re-linked to the new rule BEFORE the old rule's future is
+    // withdrawn. The withdrawal filters on the old id, so the block is out
+    // of its reach wherever it landed - "it is displaced, so it counts as
+    // touched" is NOT enough when the destination is a date the old rule
+    // also produces at the same time (beyond the horizon, that date holds
+    // no block to refuse the move).
+    Event* e = mutableEventById(id);
+    e->date                = date;
+    e->plannedStartMinutes = startMin;
+    e->plannedEndMinutes   = startMin + length;
+    e->scheduleId          = fresh.id;
+    notifyChanged();
+
+    dropUntouchedFutureOccurrences(old, cut);
+
+    // A later occurrence the user had moved by hand keeps the old rule's id
+    // (it "broke away", §O.3) - unless it sits on a date the NEW rule
+    // produces, in which case it IS that occurrence, and without this the
+    // new rule would materialise a second block beside it (syncSchedules
+    // keys on scheduleId@date, and a slot may hold three since v31.3).
+    for (Event& other : m_events)
+        if (other.scheduleId == old.id && other.date >= cut
+            && blockmove::ruleProduces(fresh, other.date))
+            other.scheduleId = fresh.id;
+
+    trimScheduleBefore(old.id, cut);
+    syncSchedules(now.date());
     return true;
 }
 

@@ -13,7 +13,9 @@
 #include "TaskDetailDialog.h"
 #include "WeekAgendaView.h"
 #include "AppData.h"
+#include "BlockMove.h"   // movesAsReschedule — a missed block is not asked
 #include "Event.h"
+#include "ScopePrompt.h" // "only this one, or this and all following?"
 #include "Task.h"
 #include "TrackerService.h"
 #include "SlidePanel.h"
@@ -874,10 +876,44 @@ void PlannerPage::onEventMoveRequested(const QString& id, QDate date,
     const QDate   fromDate  = before->date;
     const int     fromStart = before->plannedStartMinutes;
     const QString label     = m_data->eventLabel(*before);
-
     // The same clock the drag's preview used, so the two cannot disagree
     // about what has already passed.
-    if (!m_data->moveEventTo(id, date, startMin, m_tracker->nowProvider()))
+    const QDateTime now = m_tracker->nowProvider();
+
+    // An occurrence of a repeating rule asks "only this one, or this and all
+    // following?" (31.3.0, §O.4) - for a real move that changes its date or
+    // its time. A missed block is rescheduled instead (§M.11) and has no
+    // "following"; a move the domain would refuse is refused BEFORE the
+    // question, so nobody answers it for nothing. The rule is looked up here
+    // and copied out: the modal below runs an event loop.
+    bool asks = false;
+    if (const Schedule* rule = m_data->scheduleById(before->scheduleId))
+        asks = rule->repeat != Task::Repeat::None
+               && !blockmove::movesAsReschedule(*before, now)
+               && (date != fromDate || startMin != fromStart)
+               && m_data->whyCannotMove(id, date, startMin, now).isEmpty();
+    if (asks) {
+        const auto scope =
+            scopeprompt::askScope(this, occurrence::Verb::Move, label);
+        if (!scope)
+            return; // Cancel: the block stays where it was
+        if (*scope == occurrence::Scope::ThisAndFollowing) {
+            if (!m_data->moveOccurrenceAndFollowing(id, date, startMin, now))
+                return;
+            // Asked, so not undoable (§O.6): the bar says what happened and
+            // offers nothing to press. The last drag's undo is gone too - it
+            // was about a block that may now belong to another rule.
+            m_dragUndo = DragUndo();
+            emit undoBarRequested(
+                tr("\"%1\" and every later one moved to %2, %3")
+                    .arg(label, date.toString(QStringLiteral("ddd d MMM")),
+                         timeLabel(startMin)),
+                UndoAction());
+            return;
+        }
+    }
+
+    if (!m_data->moveEventTo(id, date, startMin, now))
         return;
 
     DragUndo undo;

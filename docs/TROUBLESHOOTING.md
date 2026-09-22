@@ -3262,3 +3262,31 @@ Any number read from a hidden widget's layout may be stale. Before trusting
 one, invalidate and activate — or show the widget. The gate now names the
 widest widgets with both `minimumSizeHint` and `sizeHint`, so a row that is
 wider than its parts is visible in the failure text.
+
+### Cancelling "Does not repeat" asks the question a second time
+
+**SYMPTOM**
+On a repeating block, pick *Does not repeat* in the Repeats combo and press
+Cancel on the "only this one, or this and all following?" box. The box
+appears again at once — or, in the worst case, the handler runs a second
+time with the combo's OLD index and edits the rule you just declined to
+touch.
+
+**CAUSE**
+`QComboBox::currentIndexChanged` is emitted for a programmatic
+`setCurrentIndex` exactly as for a click — Qt's documentation says "either
+through user interaction or programmatically". The cancel path put the combo
+back to Weekly from INSIDE the handler that the combo's signal had invoked,
+so the restore re-entered that handler.
+
+**FIX**
+The signal's lambda checks `m_updatingUi` first, and the restore sets the
+index inside `m_updatingUi = true … = false` — the same flag `saveNote` uses
+against the note field's own feedback loop (`EventDialog::applyRepeatChoice`,
+31.3.0). Pinned by `doesNotRepeatAsksAndACancelPutsTheComboBack`.
+
+**PREVENT**
+Any handler that writes back to the control that invoked it needs the
+guard, whatever the widget: combo, spin box, check box, slider. The
+constructor's own `setCurrentIndex` is safe only because it runs before the
+`connect` — keep that order, or move it under the guard too.

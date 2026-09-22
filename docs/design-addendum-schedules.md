@@ -327,6 +327,12 @@ question deserves a test that does not have to `exec()` a modal to ask it.
 
 ## Coda — what this addendum did not do
 
+* ~~**Delete or move "this and all following".**~~ **Done in 31.3.0**,
+  `design-addendum-occurrence-scope.md`: a delete ENDS the rule the day
+  before, a move SPLITS it, and the Repeats combo's "Does not repeat"
+  DETACHES the block. The `skipOccurrence` door §S.2 implied was never
+  walked through by the app and is gone; `removeEvent`'s reconcile (§M.4)
+  is what "only this one" means.
 * ~~**Weekday sets.**~~ **Done in v31.1 — and the reasoning below was
   wrong.** It answered "can one rule cover Tuesday and Thursday?" and never
   noticed the prior question: *how does a rule say which day it lands on at

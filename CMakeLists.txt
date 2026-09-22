@@ -97,6 +97,9 @@ set(DOMAIN_SOURCES
     include/DayLayout.h
     # 31.2.0 - moving and swapping planned blocks, pure and domain-only
     include/BlockMove.h
+    # 31.3.0 - "only this one, or this and all following?", the answer type
+    # and its sentences, pure and domain-only
+    include/OccurrenceScope.h
     include/Segment.h
     include/SpecialDay.h
     include/Task.h
@@ -159,6 +162,9 @@ set(UI_SOURCES
     # 31.2.0 (B8) - the wheel must not edit a control it merely hovers over
     include/WheelGuard.h
     src/WheelGuard.cpp
+    # 31.3.0 - the one box that asks "only this one, or this and all following?"
+    include/ScopePrompt.h
+    src/ScopePrompt.cpp
     include/ProbeOverlay.h
     src/ProbeOverlay.cpp
     # v30.6 — how the app SPEAKS, as an interface plus one implementation

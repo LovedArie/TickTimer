@@ -223,7 +223,10 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
 - A slot must not `delete` a widget that could be (or contain) the sender —
   rebuilds triggered by `changed()` use `deleteLater()`.
 - Guard signal feedback loops (widget edit → `changed()` → widget reset) with an
-  `m_updatingUi`-style flag; `SyncService::m_applying` is the same idea.
+  `m_updatingUi`-style flag; `SyncService::m_applying` is the same idea. The
+  loop can be one widget long: `QComboBox::currentIndexChanged` fires for a
+  programmatic `setCurrentIndex` too, so a handler that puts its own combo
+  BACK on a cancel re-enters itself (`EventDialog::applyRepeatChoice`).
 - Theme through **both** stylesheet and `QPalette` (`theme::applyTheme`).
 - QSS silently drops a `border-radius` larger than half the widget height.
 - `QScrollArea::sizeHint` is a cached guess — neutralise it on both axes.
