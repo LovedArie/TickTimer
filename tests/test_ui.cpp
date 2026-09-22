@@ -2631,6 +2631,45 @@ private slots:
         scopeprompt::setAskerForTests({});
     }
 
+    void theBlockDialogReportsWhatItDeletedForTheUndoBar()
+    {
+        AppData data;
+        const QString cat  = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act  = data.addActivity("Lecture", cat);
+        const QString rule = weeklyRule(data, act);
+        TrackerService tracker(&data);
+        const QString jul14 = eventOn(data, QDate(2026, 7, 14));
+        data.setEventNote(jul14, QStringLiteral("room B-2020"));
+
+        std::optional<occurrence::Scope> answer;
+        scopeprompt::setAskerForTests(
+            {[&](occurrence::Verb, const QString&) { return answer; }, {}});
+
+        EventDialog dialog(&data, &tracker, jul14);
+        QPushButton* del = buttonNamed(dialog, QStringLiteral("Delete this block"));
+        QVERIFY(del);
+
+        // Cancel: nothing was deleted, so there is nothing to report.
+        answer.reset();
+        del->click();
+        QVERIFY(!dialog.removal());
+
+        // Only this one: the dialog kept the block as it was, rule and all,
+        // and the domain can put it back from that alone.
+        answer = occurrence::Scope::ThisOnly;
+        del->click();
+        QVERIFY(dialog.removal());
+        QCOMPARE(dialog.removal()->events.size(), 1);
+        QVERIFY(dialog.removal()->hasRule);
+        QVERIFY(!data.eventById(jul14));
+        QVERIFY(data.reinstateOccurrences(*dialog.removal()));
+        QVERIFY(data.eventById(jul14));
+        QCOMPARE(data.eventById(jul14)->note, QStringLiteral("room B-2020"));
+        QVERIFY(data.scheduleById(rule)->skipDates.isEmpty());
+        QCOMPARE(data.events().size(), 8);
+        scopeprompt::setAskerForTests({});
+    }
+
     void doesNotRepeatAsksAndACancelPutsTheComboBack()
     {
         AppData data;

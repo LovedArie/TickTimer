@@ -1729,6 +1729,60 @@ QStringList AppData::movedByHandAfter(const QString& scheduleId,
     return out;
 }
 
+occurrence::Removal AppData::removalSnapshot(const QString& eventId,
+                                             occurrence::Scope scope) const
+{
+    occurrence::Removal out;
+    const Event* e = eventById(eventId);
+    if (!e)
+        return out;
+    out.events.append(*e);
+    const Schedule* rule = scheduleById(e->scheduleId);
+    if (!rule)
+        return out;
+    out.rule    = *rule;
+    out.hasRule = true;
+    if (scope == occurrence::Scope::ThisAndFollowing)
+        for (const Event& other : m_events)
+            if (other.id != e->id && other.scheduleId == rule->id
+                && other.date >= e->date)
+                out.events.append(other);
+    return out;
+}
+
+bool AppData::reinstateOccurrences(const occurrence::Removal& removal)
+{
+    // Every check before the first mutation: a Batch groups notifications,
+    // it undoes nothing. A block that is gone needs room where it was.
+    for (const Event& was : removal.events)
+        if (!eventById(was.id)
+            && !hasRoomFor(was.date, was.plannedStartMinutes,
+                           was.plannedEndMinutes))
+            return false;
+
+    Batch batch(*this);
+    if (removal.hasRule) {
+        if (Schedule* s = findById(m_schedules, removal.rule.id)) {
+            s->endDate   = removal.rule.endDate;   // the trim, undone
+            s->skipDates = removal.rule.skipDates; // the skip, undone
+        } else {
+            m_schedules.append(removal.rule);      // the erase, undone
+        }
+    }
+    for (const Event& was : removal.events) {
+        if (Event* still = mutableEventById(was.id)) {
+            // A survivor: downgraded when its rule was erased, so only its
+            // link is restored - anything else on it is as the user left it.
+            if (still->scheduleId.isEmpty() && !was.scheduleId.isEmpty())
+                still->scheduleId = was.scheduleId;
+            continue;
+        }
+        m_events.append(was); // verbatim: id, note, label, task, segments
+    }
+    notifyChanged();
+    return true;
+}
+
 bool AppData::adoptEventIntoSchedule(const QString& eventId,
                                      const QString& scheduleId)
 {

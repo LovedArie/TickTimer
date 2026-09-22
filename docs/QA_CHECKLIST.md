@@ -303,6 +303,10 @@ whether Cancel truly leaves nothing behind.*
       leaves it; *Delete those too* takes it. A moved one with tracked time is
       never asked about and never deleted.
 - [ ] A hand-placed block is deleted with no question at all.
+- [ ] After ANY delete the corner bar offers Undo. Press it: the block is
+      back with its note and label, the rule no longer skips the date (or
+      its end date is back where it was), and next morning it is still
+      there. After "this and all following", every later one is back too.
 
 **Move**
 

@@ -16,11 +16,28 @@
 // See docs/design-addendum-occurrence-scope.md.
 // ---------------------------------------------------------------------------
 
+#include "Event.h"
+#include "Schedule.h"
+
 #include <QObject> // tr()
 #include <QString>
+#include <QVector>
 
 namespace occurrence
 {
+
+// What a delete is about to remove, kept so the Undo bar can put it back
+// VERBATIM (§O.6, revised): the blocks as they were - note, label, task
+// link, tracked time, id - and the rule as it was, end date and skips
+// included. Re-materialising from the rule after un-skipping would bring a
+// block back, but not the block you had. PAGE memory, like DragUndo: never
+// saved, never synced.
+struct Removal
+{
+    QVector<Event> events;     // every block the delete may take, as it was
+    Schedule       rule;       // the rule as it was; meaningful iff hasRule
+    bool           hasRule = false;
+};
 
 // Two answers, never three. "All occurrences" would include the past, and a
 // past occurrence may hold tracked time - the one thing a schedule edit may

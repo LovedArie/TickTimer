@@ -852,6 +852,22 @@ void PlannerPage::onEventClicked(const QString& eventId)
     // AppData/TrackerService and reached us via changed().
     if (answer == EventDialog::MoveOrSwap)
         startMoving(eventId);
+
+    // A delete is undoable whatever the question box said (31.3.0, §O.6
+    // revised): the dialog kept what it removed, the bar offers it back.
+    if (const auto& removal = dialog.removal()) {
+        DragUndo undo;
+        undo.kind    = DragUndo::Kind::Delete;
+        undo.serial  = ++m_dragSerial;
+        undo.removal = *removal;
+        m_dragUndo   = undo;
+        const QString label = removal->events.isEmpty()
+                                  ? QString()
+                                  : m_data->eventLabel(removal->events.first());
+        offerUndo(removal->events.size() > 1
+                      ? tr("\"%1\" and every later one deleted").arg(label)
+                      : tr("\"%1\" deleted").arg(label));
+    }
 }
 
 void PlannerPage::onEventResized(const QString& id, int startMin, int endMin)
@@ -1020,6 +1036,12 @@ void PlannerPage::undoLastDrag()
             m_data->swapEvents(undo.eventId, undo.otherId, now);
         break;
     }
+    case DragUndo::Kind::Delete:
+        // The blocks come back as they were, the rule's end and skips too.
+        // Refused only when a slot has since filled up.
+        if (!m_data->reinstateOccurrences(undo.removal))
+            refusal = tr("There is no room where a block used to be.");
+        break;
     }
 
     if (!refusal.isEmpty())

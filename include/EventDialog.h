@@ -15,9 +15,11 @@
 
 #include "Task.h" // Task::Repeat — applyRepeatChoice speaks the app-wide
                   // recurrence vocabulary, not one of its own
+#include "OccurrenceScope.h" // occurrence::Removal — what a delete took
 
 #include <QDialog>
 #include <QVBoxLayout>
+#include <optional>
 
 class AppData;
 class TrackerService;
@@ -47,6 +49,14 @@ public:
     // this dialog too, and there is no moving mode there - a button that did
     // nothing would be worse than no button.
     void setOffersMove(bool on);
+
+    // What "Delete this block" removed, if it was pressed and answered
+    // (31.3.0, §O.6 revised): the page reads this after exec() and offers
+    // the Undo bar. The dialog cannot offer it itself - the bar belongs to
+    // the window and outlives this modal - and the result code cannot carry
+    // it, because refresh() has already reject()ed the dialog by the time
+    // the delete returns.
+    const std::optional<occurrence::Removal>& removal() const { return m_removal; }
 
 private slots:
     void refresh();       // re-read the event and repaint everything
@@ -95,6 +105,7 @@ private:
     QPushButton* m_moveOrSwapBtn = nullptr; // hidden unless a page offers it
     QComboBox*   m_repeatCombo   = nullptr; // a member so a cancelled "does
                                             // not repeat" can be put back
+    std::optional<occurrence::Removal> m_removal; // set by deleteEvent
     QVector<QPushButton*> m_moveButtons; // ▲1h ▲30m 30m▼ 1h▼
     bool m_updatingUi = false; // guards against signal feedback loops
 };

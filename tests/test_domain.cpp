@@ -2516,6 +2516,91 @@ private slots:
         }
     }
 
+    void aDeleteCanBeUndoneVerbatimAtEitherScope()
+    {
+        // Only this one: the block comes back as it was, the skip goes.
+        {
+            OccurrenceFixture f;
+            tuesdayLecture(f);
+            const QString jul14 = f.on(QDate(2026, 7, 14));
+            f.addSegment(jul14);
+            f.data.setEventNote(jul14, QStringLiteral("bring the charger"));
+            const occurrence::Removal r =
+                f.data.removalSnapshot(jul14, occurrence::Scope::ThisOnly);
+            QCOMPARE(r.events.size(), 1);
+            QVERIFY(r.hasRule);
+            QVERIFY(f.data.removeEvent(jul14));
+            QCOMPARE(f.data.scheduleById(f.rule)->skipDates.size(), 1);
+
+            QVERIFY(f.data.reinstateOccurrences(r));
+            const Event* back = f.data.eventById(jul14); // same id
+            QVERIFY(back);
+            QCOMPARE(back->note, QStringLiteral("bring the charger"));
+            QCOMPARE(back->segments.size(), 1);
+            QCOMPARE(back->scheduleId, f.rule);
+            QVERIFY(f.data.scheduleById(f.rule)->skipDates.isEmpty());
+            QCOMPARE(f.data.syncSchedules(QDate(2026, 7, 1), 120), 0); // no twin
+            QCOMPARE(f.data.events().size(), 8);
+        }
+        // This and all following: the later ones and the rule's end return.
+        {
+            OccurrenceFixture f;
+            tuesdayLecture(f);
+            const QString jul21 = f.on(QDate(2026, 7, 21));
+            const occurrence::Removal r = f.data.removalSnapshot(
+                jul21, occurrence::Scope::ThisAndFollowing);
+            QCOMPARE(r.events.size(), 6); // Jul 21 .. Aug 25
+            QVERIFY(f.data.removeOccurrenceAndFollowing(
+                jul21, occurrence::MovedOnes::Keep));
+            QCOMPARE(f.data.events().size(), 2);
+            QCOMPARE(f.data.scheduleById(f.rule)->endDate, QDate(2026, 7, 20));
+
+            QVERIFY(f.data.reinstateOccurrences(r));
+            QCOMPARE(f.data.events().size(), 8);
+            QCOMPARE(f.data.scheduleById(f.rule)->endDate, QDate(2026, 8, 25));
+            QCOMPARE(f.data.eventById(jul21)->scheduleId, f.rule);
+            QCOMPARE(f.data.syncSchedules(QDate(2026, 7, 1), 120), 0);
+        }
+        // From the first occurrence the rule itself was erased and a block
+        // with history downgraded: both come back, and the link with them.
+        {
+            OccurrenceFixture f;
+            tuesdayLecture(f);
+            const QString jul7  = f.on(QDate(2026, 7, 7));
+            const QString jul28 = f.on(QDate(2026, 7, 28));
+            f.addSegment(jul28);
+            const occurrence::Removal r = f.data.removalSnapshot(
+                jul7, occurrence::Scope::ThisAndFollowing);
+            QVERIFY(f.data.removeOccurrenceAndFollowing(
+                jul7, occurrence::MovedOnes::Keep));
+            QVERIFY(f.data.schedules().isEmpty());
+            QVERIFY(f.data.eventById(jul28)->scheduleId.isEmpty());
+
+            QVERIFY(f.data.reinstateOccurrences(r));
+            QCOMPARE(f.data.schedules().size(), 1);
+            QCOMPARE(f.data.schedules().first().id, f.rule);
+            QCOMPARE(f.data.eventById(jul28)->scheduleId, f.rule);
+            QCOMPARE(f.data.eventById(jul28)->segments.size(), 1); // untouched
+            QCOMPARE(f.data.events().size(), 8);
+        }
+        // A slot that filled up since refuses the undo, and nothing changes.
+        {
+            OccurrenceFixture f;
+            tuesdayLecture(f);
+            const QString jul14 = f.on(QDate(2026, 7, 14));
+            const occurrence::Removal r =
+                f.data.removalSnapshot(jul14, occurrence::Scope::ThisOnly);
+            QVERIFY(f.data.removeEvent(jul14));
+            for (int i = 0; i < plan::kMaxConcurrentBlocks; ++i)
+                QVERIFY(!f.data.addAdHocEvent(QDate(2026, 7, 14), 10 * 60,
+                                              12 * 60, QStringLiteral("Other"))
+                             .isEmpty());
+            QVERIFY(!f.data.reinstateOccurrences(r));
+            QVERIFY(!f.data.eventById(jul14));
+            QCOMPARE(f.data.scheduleById(f.rule)->skipDates.size(), 1);
+        }
+    }
+
     void occurrenceScopeSentencesNameTheBlock()
     {
         using namespace occurrence;

@@ -17,6 +17,7 @@
 // ---------------------------------------------------------------------------
 
 #include "Event.h"      // BlockOutcome — the catch-up slots' vocabulary
+#include "OccurrenceScope.h" // occurrence::Removal — a delete's undo record
 #include "Reschedule.h" // reschedule::Option — the accepted proposal
 // UndoAction, a signal argument below. An include rather than a forward
 // declaration because Qt 6's moc needs every signal argument type COMPLETE.
@@ -198,8 +199,9 @@ private:
     // m_undoableMoveId.
     struct DragUndo
     {
-        enum class Kind { None, Move, Reschedule, Swap };
+        enum class Kind { None, Move, Reschedule, Swap, Delete };
         Kind    kind = Kind::None;
+        occurrence::Removal removal; // Delete (31.3.0): what to put back
         QString eventId;       // the block dragged (Reschedule: the original)
         QString otherId;       // Swap: the block it traded places with
         QDate   fromDate;      // Move: where it came from

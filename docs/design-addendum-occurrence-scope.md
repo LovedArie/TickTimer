@@ -173,18 +173,46 @@ follows it (§O.3), so the order detach-then-end leaves no stale date. A rule
 that does not repeat at all (a single dated block, `Repeat::None`) is not
 asked: there is nothing following, and the rule is removed as before.
 
-## §O.6 Asked, or undoable — never neither, and never both
+## §O.6 A delete is always undoable; a split is not (revised the same day)
 
-*Choice:* the *only this one* paths keep 31.2.0's behaviour — a drag is not
-asked and gets the Undo bar. The *this and all following* paths are asked
-and get no Undo bar: the bar shows what happened, with nothing to press.
+*As first written:* "asked, or undoable — never neither, and never both."
+The modal was to be the safeguard on the all-following paths and the Undo
+bar the safeguard on the drag. The owner, testing the first build within the
+hour: *"there should also be the undo button."* He was right, and the
+principle was wrong in the way principles usually are — tidy, and one step
+removed from the person using the thing. A confirmation and a way back are
+different safeguards: the box protects against the wrong click, the bar
+against the right click that turns out to be wrong five seconds later.
+Every calendar app offers both after a delete.
 
-*Why:* the modal IS the safeguard on one path and the bar is the safeguard on
-the other. Undoing a split would need a door that merges two rules back into
-one, and building an inverse nobody has asked for, to protect an action the
-user has just confirmed in words, is the wrong trade. §M.12 chose act-then-
-undo for drags because a drag is fast and frequent; a confirmed rule change
-is neither.
+*Choice:* every delete — *only this one* and *this and all following* — is
+undoable from the same corner bar a drag uses. The block dialog takes a
+snapshot BEFORE it deletes (`AppData::removalSnapshot`: the block, its rule's
+later occurrences, and the rule as it was) and keeps it in
+`EventDialog::removal()`; the page reads that after `exec()` returns and
+offers the bar; Undo calls `AppData::reinstateOccurrences`, which puts every
+missing block back **verbatim** — id, note, label, task link, tracked time —
+and restores the rule's end date and skips, or the whole rule if the delete
+erased it, re-linking its downgraded survivors. It refuses, changing nothing,
+if a slot has since filled up.
+
+*Why verbatim and not "un-skip and let the rule re-make it":* the rule would
+bring a block back, but not the block you had. The note, the label, the
+linked task and any tracked segment were on the row that was erased, and
+only a copy of that row can return them. The snapshot is page memory, like
+`DragUndo`: never saved, never synced.
+
+*Why the dialog carries the snapshot rather than a result code:* `refresh()`
+has already `reject()`ed the dialog by the time the delete returns, so the
+result code says Rejected; and the bar belongs to the window, which outlives
+the modal. The dialog reports, the page decides — the same division as
+"Move or swap…".
+
+*What stays without Undo:* the **split** (§O.4). Its inverse is a merge of
+two rules back into one, and the bar's "only while things are still where
+the gesture left them" rule would rarely hold — the new rule has already
+materialised a term. It is confirmed in words instead. The nudge buttons
+and the Repeats combo also stay as they are: neither deletes.
 
 ## §O.7 What stays this-only, deliberately
 

@@ -582,6 +582,18 @@ public:
     // nothing. Empty means the glass asks nothing.
     QStringList movedByHandAfter(const QString& scheduleId, QDate cut) const;
 
+    // Everything a delete of `eventId` at `scope` MAY remove, as it stands
+    // now: the block, its rule's later occurrences (following only), and
+    // the rule itself. Taken BEFORE the delete, put back by reinstate below.
+    // Over-inclusive on purpose - reinstate only re-adds what is missing.
+    occurrence::Removal removalSnapshot(const QString& eventId,
+                                        occurrence::Scope scope) const;
+    // The Undo: every snapshot block that is gone comes back verbatim (its
+    // id too), the rule's end date and skips are restored - or the rule
+    // itself, if the delete erased it, with its survivors re-linked. Refuses,
+    // changing nothing, if a block's slot no longer has room for it.
+    bool reinstateOccurrences(const occurrence::Removal& removal);
+
     // "This block IS the rule's first occurrence." Used when a rule is born
     // FROM an existing block (EventDialog's Repeats combo): without it the
     // block you were looking at would sit beside the rule rather than

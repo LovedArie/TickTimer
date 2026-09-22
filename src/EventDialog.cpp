@@ -776,14 +776,18 @@ void EventDialog::deleteEvent()
     }
 
     // Order matters: stop (and commit) the live interval BEFORE the event
-    // disappears, or the segment would have nowhere to land.
+    // disappears, or the segment would have nowhere to land - and the
+    // snapshot is taken AFTER the stop, so the undo brings that segment
+    // back with the block.
     if (m_tracker->isTrackingEvent(m_eventId))
         m_tracker->stop();
+    m_removal = m_data->removalSnapshot(m_eventId, scope);
     if (scope == occurrence::Scope::ThisOnly)
         m_data->removeEvent(m_eventId); // a rule skips the date (§M.4)
     else
         m_data->removeOccurrenceAndFollowing(m_eventId, moved);
-    // refresh() sees the event is gone and reject()s the dialog.
+    // refresh() sees the event is gone and reject()s the dialog; the page
+    // reads removal() afterwards and offers the Undo bar.
 }
 
 // ---- PvaBar ------------------------------------------------------------------
