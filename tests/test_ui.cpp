@@ -38,6 +38,8 @@
 #include "UndoBar.h"    // 31.2.0 -- the corner Undo after a drag
 #include "NavStack.h"   // UX-3 -- the one Back stack
 #include "Features.h"   // UX-1 -- the Features registry
+#include "NowCard.h"      // UX-4 -- the live block, one button
+#include "TrackingPill.h" // UX-4 -- the running tracker on every page
 #include "NeedsBlockCard.h"
 #include "Version.h"
 #include "WheelGuard.h" // 31.2.0 (B8) -- the wheel guard under test
@@ -7401,6 +7403,86 @@ private slots:
         QSignalSpy asked(&dialog, &SettingsDialog::signOutRequested);
         out->click();
         QCOMPARE(asked.count(), 1); // the dialog relays; the window acts
+    }
+
+    // ======================================================================
+    // UX-4 (slice 4) — the Now card and the tracking pill.
+    // ======================================================================
+    void theNowCardOffersStartForTheLiveBlockAndStopWhileTracking()
+    {
+        AppData data;
+        const QString cat = data.addCategory("Work", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QDate day(2026, 7, 2);
+        const QString live  = data.addEvent(day, 10 * 60, 11 * 60, act);
+        const QString later = data.addEvent(day, 14 * 60, 15 * 60, act);
+        TrackerService tracker(&data);
+        tracker.nowProvider = [day] { return QDateTime(day, QTime(10, 20)); };
+
+        NowCard card(&data, &tracker);
+        card.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&card));
+        card.refresh();
+        auto* action = card.findChild<QPushButton*>();
+        QVERIFY(action);
+        QCOMPARE(card.shownEventId(), live);
+        QCOMPARE(action->text(), QStringLiteral("Start"));
+        QVERIFY(action->isVisible());
+
+        action->click(); // ONE tap from the day to tracking
+        QCOMPARE(tracker.state(), TrackerService::State::Focusing);
+        QCOMPARE(tracker.trackedEventId(), live);
+        QCOMPARE(action->text(), QStringLiteral("Stop"));
+
+        action->click();
+        QCOMPARE(tracker.state(), TrackerService::State::Idle);
+        QCOMPARE(action->text(), QStringLiteral("Start"));
+
+        // Between blocks: the next one, and nothing to press.
+        tracker.nowProvider = [day] { return QDateTime(day, QTime(12, 0)); };
+        card.refresh();
+        QCOMPARE(card.shownEventId(), later);
+        QVERIFY(!action->isVisible());
+
+        // Nothing left today: the card owes the screen nothing.
+        tracker.nowProvider = [day] { return QDateTime(day, QTime(16, 0)); };
+        card.refresh();
+        QVERIFY(!card.isVisible());
+    }
+
+    void theTrackingPillShowsOnOtherPagesWhileTracking()
+    {
+        AppData data;
+        const QString cat = data.addCategory("Work", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QDate day(2026, 7, 2);
+        const QString live = data.addEvent(day, 10 * 60, 11 * 60, act);
+        TrackerService tracker(&data);
+        tracker.nowProvider = [day] { return QDateTime(day, QTime(10, 20)); };
+
+        QWidget host;
+        host.resize(400, 200);
+        auto* pill = new TrackingPill(&data, &tracker, &host);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        QVERIFY(!pill->isVisible()); // idle: nothing to say
+
+        tracker.startFocus(live);
+        QVERIFY(pill->isVisible());
+        auto* text = pill->findChild<QLabel*>();
+        QVERIFY(text && text->text().contains(QStringLiteral("Study"))
+                && text->text().contains(QStringLiteral("Focusing")));
+
+        pill->setPageSuppressed(true); // the calendar has the Now card
+        QVERIFY(!pill->isVisible());
+        pill->setPageSuppressed(false);
+        QVERIFY(pill->isVisible());
+
+        auto* stop = pill->findChild<QPushButton*>();
+        QVERIFY(stop);
+        stop->click();
+        QCOMPARE(tracker.state(), TrackerService::State::Idle);
+        QVERIFY(!pill->isVisible());
     }
 };
 

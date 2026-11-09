@@ -804,3 +804,53 @@ relaunch) is a QA row.
 
 **Backlog.** F22 shipped, H3 answered (About and Sign out exist), B13 closed;
 lines deleted.
+
+---
+
+## Slice 4 — shipped 2026-11-09: the Now card and the tracking pill (UX-4)
+
+**Built.**
+- `NowCard` (`include/NowCard.h`, `src/NowCard.cpp`): in the planner's banner
+  slot above the timeline on every shell. Derived on each refresh from the
+  tracker, the data and the tracker's clock: while tracking, the state, the
+  block's label, the live clock and **Stop**; while a block is live and
+  nothing is tracked, "Now", the block and **Start** (one tap, through
+  `TrackerService::startFocus`, which keeps the window guard); otherwise the
+  next block today with no button; nothing today, hidden. A tap on the body
+  opens the block. Refreshes on the tracker's `stateChanged`/`tick`, on
+  `AppData::changed`, and every 30 s for block boundaries.
+- `TrackingPill` (`include/TrackingPill.h`, `src/TrackingPill.cpp`): a layout
+  child between the pages and the phone's tab bar, shown while the tracker
+  is not idle on every page except the calendar (`setPageSuppressed`, set
+  from `reflectCurrentPage`). State · label · clock · **Stop**; a tap goes to
+  the calendar and opens the block (`PlannerPage::openBlock`).
+- `PomodoroEngine` measures elapsed time: each tick subtracts the seconds
+  that passed since the last one (never less than one), measured against an
+  injectable `nowProvider`; `start()` restamps so paused time never counts.
+  A phone that suspended the app resumes with the right number.
+
+**Deviations from the plan, and why.**
+- The Now card sits in the agenda's banner slot on the desktop too, not at
+  the top of the glance column: the column is hidden below 840 px and when
+  the Day summary feature is off, and the one place that is always there
+  when the day is on screen is above the day.
+- The desktop's existing mini timer stays as it is; the pill is the one new
+  global surface on every shell. "+5 / +15 / to block end" and a pause on
+  the pill are not built: the tracker has no pause (stop and start again is
+  the honest verb), and extending belongs with the Pomodoro's own controls.
+- No Live Activity / ongoing notification: Qt cannot reach the former and
+  the web has neither; the Android notification can join the pill later.
+
+**Tests added.** `test_domain`: the engine measures elapsed time (a tick
+with no time behind it still counts one second; a ten-second gap is caught
+up in one tick; paused time never counts). `test_ui`: the Now card offers
+Start for the live block and tracking begins with one click, offers Stop
+while tracking, shows the next block with no button between blocks, and
+hides when nothing is left; the pill is hidden when idle, visible while
+tracking with the state and label, steps aside when suppressed, and Stop
+ends tracking.
+
+**Not verified.** The card's height on a 360 px phone with a long label
+(the width gate test runs on the pages; the card wraps nothing yet).
+
+**Backlog.** F23 shipped; line deleted.

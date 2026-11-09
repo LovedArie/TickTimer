@@ -7537,6 +7537,36 @@ private slots:
         QVERIFY(features::info(Feature::CatchUp).defaultOn);
         QVERIFY(features::info(Feature::Glance).defaultOn);
     }
+
+    // ======================================================================
+    // UX-4 (slice 4) — the Pomodoro measures elapsed time, it does not count
+    // ticks. A suspended phone resumes with the right number on the clock.
+    // ======================================================================
+    void pomodoroMeasuresElapsedTimeRatherThanCountingTicks()
+    {
+        PomodoroEngine engine;
+        engine.setDurations(25, 5, 15);
+        QDateTime clock(QDate(2026, 7, 2), QTime(9, 0));
+        engine.nowProvider = [&clock] { return clock; };
+        engine.start();
+
+        // No measurable time behind the tick: it still stands for one second,
+        // which is what every existing tick-sixty-times test relies on.
+        engine.tickOneSecond();
+        QCOMPARE(engine.remaining(), 25 * 60 - 1);
+
+        // The app was suspended for ten seconds: one tick catches up.
+        clock = clock.addSecs(10);
+        engine.tickOneSecond();
+        QCOMPARE(engine.remaining(), 25 * 60 - 11);
+
+        // Paused time never counts: measuring restarts from the resume.
+        engine.pause();
+        clock = clock.addSecs(600);
+        engine.start();
+        engine.tickOneSecond();
+        QCOMPARE(engine.remaining(), 25 * 60 - 12);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDomain)

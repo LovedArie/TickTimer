@@ -21,8 +21,11 @@
 // not a merge. Each machine stays whole.
 // ---------------------------------------------------------------------------
 
+#include <QDateTime>
 #include <QObject>
 #include <QTimer>
+
+#include <functional>
 
 class PomodoroEngine : public QObject
 {
@@ -39,6 +42,16 @@ public:
     bool  running() const   { return m_running; }
     int   remaining() const { return m_remaining; }
     int   round() const     { return m_round; }
+
+    // UX-4: the clock the countdown measures against. The engine used to
+    // COUNT ticks - one second off per timer event - which is only true while
+    // the timer fires: a phone that suspends the app for ten minutes resumed
+    // with ten minutes still on the clock. Now each tick subtracts the time
+    // that actually passed since the last one (never less than the second
+    // it stands for, so a test that ticks sixty times still sees sixty
+    // seconds). Replaceable for tests, like TrackerService::nowProvider.
+    std::function<QDateTime()> nowProvider =
+        [] { return QDateTime::currentDateTime(); };
     int   phaseTotalSeconds() const;
 
     // Engaged = a cycle is in progress (started and not reset). The
@@ -91,5 +104,6 @@ private:
     int m_shortBreakMinutes = 5;
     int m_longBreakMinutes  = 15;
 
-    QTimer m_timer;
+    QTimer    m_timer;
+    QDateTime m_lastTick; // when remaining() was last brought up to date
 };

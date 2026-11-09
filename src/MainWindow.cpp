@@ -2,6 +2,7 @@
 
 #include "NavStack.h" // UX-3 - the one Back stack
 #include "Features.h" // UX-1 - the Features registry
+#include "TrackingPill.h" // UX-4 - the running tracker on every page
 
 #include "ActivitiesPage.h"
 #include "ArchivePage.h"
@@ -750,6 +751,19 @@ MainWindow::MainWindow(const QString& username)
     rootLayout->addWidget(header);
     rootLayout->addWidget(body, 1);
 
+    // ---- the running tracker, on every page (UX-4) -------------------------
+    // A layout child between the pages and the phone's tab bar: it RESERVES
+    // its strip, so no page paints under it. Hidden while idle, and on the
+    // calendar, where the Now card is already the same sentence.
+    m_pill = new TrackingPill(&m_data, &m_tracker, central);
+    connect(m_pill, &TrackingPill::openRequested, this,
+            [this](const QString& eventId) {
+                showPage(0);
+                if (m_planner)
+                    m_planner->openBlock(eventId);
+            });
+    rootLayout->addWidget(m_pill);
+
     // ---- the phone's navigation -------------------------------------------
     // A LAYOUT child, below the body, so it reserves its height and no page
     // ever paints underneath it. (The capture FAB is the opposite: it floats,
@@ -1477,6 +1491,8 @@ void MainWindow::reflectCurrentPage(int index)
         m_backBtn->setVisible(pushed);
         m_profileBtn->setVisible(!pushed);
     }
+    if (m_pill)
+        m_pill->setPageSuppressed(index == 0); // the Now card has the calendar
     if (index >= 0 && index < m_navButtons.size())
         m_navButtons[index]->setChecked(true); // autoExclusive clears the rest
     if (m_mobileNav)

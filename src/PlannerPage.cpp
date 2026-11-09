@@ -1,5 +1,7 @@
 #include "PlannerPage.h"
 
+#include "NowCard.h" // UX-4: the block that is live, one button
+
 #include "Features.h" // UX-1: the Day summary and the needs-a-block strip are switches
 
 #include "Stats.h"
@@ -298,6 +300,15 @@ PlannerPage::PlannerPage(AppData* data, TrackerService* tracker,
     }
     m_movingBanner->hide();
     agendaLayout->addWidget(m_movingBanner);
+
+    // ---- the Now card (UX-4) -------------------------------------------------
+    // In the banner slot above the timeline on every shell: the block that
+    // is live (Start / Stop) or the next one. A layout child that pushes the
+    // day down, like the banners beside it, never an overlay.
+    m_nowCard = new NowCard(m_data, m_tracker, agendaPanel);
+    connect(m_nowCard, &NowCard::openRequested,
+            this, &PlannerPage::onEventClicked);
+    agendaLayout->addWidget(m_nowCard);
     agendaLayout->addWidget(m_duePanel);
     // ---- the strip that SHRINKS the day --------------------------------------
     // Deliberately a layout child in the banner slot beside m_placingBanner
@@ -839,6 +850,11 @@ void PlannerPage::planAt(QDate date, int slotIndex)
         }
     });
     dialog->open();
+}
+
+void PlannerPage::openBlock(const QString& eventId)
+{
+    onEventClicked(eventId);
 }
 
 void PlannerPage::onEventClicked(const QString& eventId)

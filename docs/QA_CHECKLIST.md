@@ -108,6 +108,14 @@ screenshot if it is a looks thing), and put a one-line entry in
       it returns, data intact.
 - [ ] **Sign out** (Settings → About): TickTimer closes; the next launch
       shows the login form, not the remembered device.
+- [ ] **One tap to track** (UX-4): with a block planned for right now, the
+      Now card above the day says "Now" and Start; one tap and the block
+      is Focusing; the card says Stop. Leave the calendar: the green pill
+      below the pages shows the state, the block and the clock on every
+      page; tapping it returns to the block. Stop from the pill ends it.
+- [ ] **The Pomodoro survives a suspension** (phones): start a 25-minute
+      focus, lock the phone for five minutes, unlock: the clock reads about
+      20:00, not 25:00.
 - [ ] **Back closes exactly the top thing, on both phones** (UX-3): open a
       block, Sync, Share, Compare, the Glance drawer, and Special days from
       Upcoming. Android's Back gesture and the header's ‹ each close one

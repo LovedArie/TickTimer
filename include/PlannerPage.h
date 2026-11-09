@@ -61,6 +61,10 @@ public:
     // so nothing is lost and the Week/Month reviews still compute them.
     void setGlanceEnabled(bool on);
 
+    // UX-4: open a block's dialog from outside the page (the tracking pill
+    // on another page taps "go to the block"). The same door a click uses.
+    void openBlock(const QString& eventId);
+
     PlannerPage(AppData* data, TrackerService* tracker,
                 QWidget* parent = nullptr);
 
@@ -201,6 +205,7 @@ private:
     class SlidePanel*  m_glanceDrawer = nullptr;
     class QPushButton* m_attentionStrip = nullptr; // shrinks the day, never
                                                    // covers it
+    class NowCard*     m_nowCard        = nullptr; // UX-4: the live block
     void refreshAttentionStrip();
     WeekReviewPage* m_week        = nullptr;
     MonthReviewPage* m_month      = nullptr;

@@ -330,6 +330,26 @@ inline QString appStyleSheet(bool compact = false)
         }
         QPushButton#attentionStrip:pressed { background: #F6E9CF; }
 
+        /* The Now card (UX-4): the block that is live, and one button. A
+           quiet surface until something is tracking, then the focus wash. */
+        QFrame#nowCard {
+            background: #FFFFFF; border: 1px solid #E2E6E0; border-radius: 10px;
+        }
+        QFrame#nowCard[tracking="true"] { background: #E3EFEB; border-color: #CBDFD8; }
+        QLabel#nowKicker { color: #2F7E6E; font-weight: 700; }
+        QLabel#nowTitle  { font-weight: 600; }
+
+        /* The tracking pill (UX-4): the running tracker on every other page.
+           Solid focus green - it is the one thing in the app that is
+           happening right now. */
+        QFrame#trackingPill { background: #2F7E6E; border: none; }
+        QLabel#trackingPillText { color: #FFFFFF; font-weight: 600; }
+        QPushButton#trackingPillStop {
+            background: rgba(255,255,255,0.18); color: #FFFFFF; border: none;
+            border-radius: 8px; padding: 5px 12px; font-weight: 600;
+        }
+        QPushButton#trackingPillStop:pressed { background: rgba(255,255,255,0.30); }
+
         /* Flat, not a pill. A #EEF2F0 lozenge on a white header is so close
            to the background that only its bottom curve reads — which looks
            like a rendering fault rather than a button. The green word is the

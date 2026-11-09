@@ -276,6 +276,9 @@ private:
     // The corner "... · Undo" bar after a drag on the calendar (31.2.0). It
     // places itself; the window only creates it and passes offers along.
     class UndoBar* m_undoBar = nullptr;
+    // UX-4: the running tracker, below the pages, on every page but the
+    // calendar (whose Now card says the same thing).
+    class TrackingPill* m_pill = nullptr;
     void updateCaptureFabVisibility();
     // Two independent reasons the + can be absent, tracked separately so
     // neither can clobber the other's decision.

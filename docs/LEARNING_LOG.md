@@ -350,3 +350,79 @@ key when on.
 **What is not verified here.** How the Features page reads on a phone (the
 dialog fills the screen there and the rows wrap), and the sign-out flow end
 to end, which quits and relaunches. Both are QA rows.
+
+---
+
+## 4 · Slice 4 — one tap to track, and a timer you can see from anywhere
+
+**The tap count it cuts.** Starting the block that is live cost two clicks
+on the desktop and three taps on the phone, through a dialog that filled the
+screen, and the shortest path (the Pomodoro tab, whose link adopts the live
+block) was one no screen explained. Every planner with a timer starts it
+from the item; a separate timer page that makes you re-pick the item is the
+shape of apps that have no plan.
+
+**What was built.**
+
+- **The Now card** (`include/NowCard.h`): above the timeline on every
+  shell. Tracking: the state, the block, the live clock, Stop. A live block
+  and nothing tracked: "Now", the block, Start. Otherwise the next block
+  today, with no button. Nothing today: hidden. A tap on the body opens the
+  block.
+- **The tracking pill** (`include/TrackingPill.h`): a strip between the
+  pages and the phone's tab bar, shown while something is tracking on every
+  page except the calendar, where the Now card already says it. State,
+  block, clock, Stop; a tap goes back to the block.
+- **A Pomodoro that measures time** (`src/PomodoroEngine.cpp`): each tick
+  now subtracts the seconds that actually passed since the last one, so a
+  phone that suspended the app for ten minutes resumes with ten minutes
+  gone from the clock.
+
+**The C++ and Qt ideas this slice leans on.**
+
+- **Derive, don't store, applied to a widget.** The card holds no state
+  about the day. Every refresh re-asks the tracker (state, tracked block,
+  live seconds), the data (the blocks of today, in start order) and the
+  tracker's clock, and redraws. It refreshes on the tracker's signals, on
+  `AppData::changed`, and on a 30-second timer, because a block boundary
+  is the one event nothing signals. The same rule that keeps `Stats` honest
+  keeps this card from ever showing yesterday's block.
+- **Glass decides nothing.** The one real decision, "may this block be
+  tracked now?", lives in `TrackerService::canTrackNow()` and is enforced
+  inside `startFocus()`. The card does not duplicate it; it simply has no
+  Start button when `liveEventNow()` is empty. If the rule changes, one
+  place changes.
+- **A layout child versus a floater.** The pill is added to the window's
+  root layout, between the pages and the tab bar, so it *reserves* its
+  strip and no page can paint under it. The capture FAB is the opposite
+  case (positioned by geometry so it can hover). `MobileNavBar.h` records
+  that distinction; the pill is its second instance. (`src/MainWindow.cpp`)
+- **Suppression as state the owner sets.** The pill does not know which
+  page is current; `MainWindow::reflectCurrentPage()` tells it
+  `setPageSuppressed(index == 0)`. The widget reports and obeys; the window
+  decides, exactly as with the capture button's per-page visibility.
+- **Measure elapsed time, never count ticks.** A `QTimer` promises to fire
+  about every second; it does not promise that one second passed. The old
+  engine did `--m_remaining` per tick, which is only true while the timer
+  fires, and a suspended phone stops firing. Now each tick asks a clock
+  (`nowProvider`, replaceable in tests) for the time since the last tick
+  and subtracts that, never less than one second so a test that ticks sixty
+  times still sees sixty seconds. `start()` restamps the clock so paused
+  time never counts. This is the same lesson the tracker learned in v1
+  ("timestamps, not counters", `Segment.h`): the clock is the truth, the
+  tick is a hint.
+- **QSS re-polish.** The card changes its look through a dynamic property
+  (`tracking`) and the button changes its stylesheet rule through its
+  object name. A style sheet selector is evaluated when a widget is
+  polished, not on every property change, so after flipping either the
+  code calls `unpolish()` then `polish()` on the widget. Forget that and
+  the widget silently keeps its old look, a trap `ResponsiveWatcher.h`
+  already names. (`src/NowCard.cpp`)
+- **Testing a widget's visibility honestly.** `show()` on a hidden child
+  would override the widget's own decision to hide, so the pill test parents
+  it to a host, shows the host, and asserts the child stayed hidden; the
+  card test shows the card as a window and lets `refresh()` hide it. A test
+  that forces the state it means to observe proves nothing.
+
+**What is not verified here.** The card's height on a 360 px phone with a
+long block label; the pill on the real phones. Both are QA rows.

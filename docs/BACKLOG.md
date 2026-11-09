@@ -121,7 +121,6 @@ lines below.*
 *One line of intent only. The reasoning belongs in the design addendum you
 write when you pick it up — never here.*
 
-- **F23** **Now card and tracking pill** — one tap from the home screen to tracking; the running tracker visible on every page; `PomodoroEngine` stores the end instant. Slice 4 (UX-4).
 - **F24** **Small-surface pass** — capture gets Add/Done and removable chips; undo on every delete; one painted icon set, labelled phone tabs, 48 dp floors, a copy pass. Slice 5 (UX-9, UX-12, UX-13); closes B12, B13.
 - **F25** **Calendar legibility** — inline block creation + a block sheet (absorbs F10, settles F9 halfway, opens F20), Today + `T`, a direct view picker, a three-day phone week with tappable headers, a density setting before F19. Slice 6 (UX-5, UX-6, UX-14); closes B14.
 - **F26** **Cards as per-item triage, and manners for the assistant** — gate default off, Today/Later/Done/Skip with undo, nudge/check-in budget + snooze + inline off. Slice 7 (UX-7, UX-8).

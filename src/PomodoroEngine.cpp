@@ -40,6 +40,7 @@ void PomodoroEngine::start()
         return;
     m_running = true;
     m_engaged = true;
+    m_lastTick = nowProvider(); // paused time never counts: measure from now
     m_timer.start();
     emit modeChanged();
     emit changed();
@@ -93,7 +94,17 @@ void PomodoroEngine::setDurations(int focusMin, int shortBreakMin,
 
 void PomodoroEngine::tickOneSecond()
 {
-    if (--m_remaining > 0) {
+    // Subtract the time that PASSED, not the tick that fired (UX-4, header).
+    // A tick with no measurable time behind it still counts as one second:
+    // that is what the timer scheduled, and what a test that calls this in
+    // a loop means by it.
+    const QDateTime now = nowProvider();
+    qint64 elapsed = m_lastTick.isValid() ? m_lastTick.secsTo(now) : 1;
+    m_lastTick = now;
+    if (elapsed < 1)
+        elapsed = 1;
+    m_remaining -= int(qMin<qint64>(elapsed, m_remaining));
+    if (m_remaining > 0) {
         emit changed();
         return;
     }
