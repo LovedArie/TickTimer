@@ -81,6 +81,17 @@ signal callbacks, including restructuring startup, since `main()` blocks on
 would make the DESKTOP code worse to suit a secondary platform, and it is
 all-or-nothing: miss one and the app dies when somebody opens Settings.*
 
+> **That rewrite has now been done — for a different reason (UX-3, slice 1,
+> 2026-11-09).** The iPhone had no way back out of a dialog, and a back stack
+> cannot reach a dialog running its own nested loop; so every `exec()` became
+> `open()` plus signals (dialogs, message boxes, input and colour dialogs,
+> context menus, and `main()`'s login gate), with `NavStack` as the one Back.
+> "All-or-nothing" is now a grep: `grep -rn "exec()" src/ | grep -v app.exec`
+> must match comments only. The asyncify kit is still what `build-wasm.bat`
+> targets; **slice 9 builds against the stock `wasm_singlethread` kit and
+> verifies it on the phone** — when that passes, this whole section is
+> rewritten and the 40-minute kit build below retires.
+
 ### Building the Qt kit (once, ~40 minutes)
 
 Only **qtbase** is needed — the app uses Widgets, Core, Gui and Network, all of

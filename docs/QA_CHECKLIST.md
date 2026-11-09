@@ -100,6 +100,14 @@ screenshot if it is a looks thing), and put a one-line entry in
       nobody had looked at a phone. Reuse a codepoint the app already draws.
 - [ ] `/app/` (the WebAssembly build) has been redeployed, not just
       `server/version.json`. Nothing hard-fails on this seam.
+- [ ] **Back closes exactly the top thing, on both phones** (UX-3): open a
+      block, Sync, Share, Compare, the Glance drawer, and Special days from
+      Upcoming. Android's Back gesture and the header's ‹ each close one
+      level; on the iPhone the edge swipe does the same and never leaves the
+      app. Every dialog has its own Done/Close too.
+- [ ] On the iPhone, after each open and close the probe HUD's stack depth
+      and `history.length` agree (once slice 2 lands); until then, note any
+      swipe that skips a level — that is a `pushState` made outside a tap.
 
 ## G. Leave no debug state behind
 

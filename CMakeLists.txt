@@ -124,6 +124,8 @@ set(DOMAIN_SOURCES
     src/Stats.cpp
     src/DayBriefing.cpp
     src/TrackerService.cpp
+    include/NavStack.h     # UX-3: the one Back stack (pure, Core-only)
+    src/NavStack.cpp
 )
 
 set(UI_SOURCES
@@ -282,6 +284,8 @@ set(UI_SOURCES
     include/UpdateBanner.h
     include/ArchivePage.h
     include/Version.h
+    include/WebNav.h       # UX-3: the web build's popstate door onto NavStack
+    src/WebNav.cpp
 )
 
 qt_add_executable(ticktimer

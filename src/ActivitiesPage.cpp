@@ -166,12 +166,16 @@ ActivitiesPage::ActivitiesPage(AppData* data, QWidget* parent)
     connect(addFolderBtn, &QPushButton::clicked, this, [this]() {
         // QInputDialog: the one-question dialog Qt ships, for when a whole
         // custom dialog class would be ceremony.
-        bool ok = false;
-        const QString name = QInputDialog::getText(
-            this, tr("New folder"), tr("Folder name:"),
-            QLineEdit::Normal, QString(), &ok);
-        if (ok)
-            m_data->addFolder(name);
+        // open(), not getText() (UX-3): the static helper ran a nested
+        // event loop; the answer now arrives through textValueSelected.
+        auto* ask = new QInputDialog(this);
+        ask->setAttribute(Qt::WA_DeleteOnClose);
+        ask->setWindowTitle(tr("New folder"));
+        ask->setLabelText(tr("Folder name:"));
+        ask->setInputMode(QInputDialog::TextInput);
+        connect(ask, &QInputDialog::textValueSelected, this,
+                [this](const QString& name) { m_data->addFolder(name); });
+        ask->open();
     });
     railHead->addWidget(railTitle);
     railHead->addStretch(1);
@@ -257,12 +261,15 @@ ActivitiesPage::ActivitiesPage(AppData* data, QWidget* parent)
     };
     paintSwatch(m_newCategoryColor);
     connect(colorBtn, &QPushButton::clicked, this, [this, paintSwatch]() {
-        const QColor picked = QColorDialog::getColor(
-            m_newCategoryColor, this, tr("Life area colour"));
-        if (picked.isValid()) {
-            m_newCategoryColor = picked;
-            paintSwatch(picked);
-        }
+        auto* picker = new QColorDialog(m_newCategoryColor, this);
+        picker->setAttribute(Qt::WA_DeleteOnClose); // open(), not getColor()
+        picker->setWindowTitle(tr("Life area colour"));
+        connect(picker, &QColorDialog::colorSelected, this,
+                [this, paintSwatch](const QColor& picked) {
+                    m_newCategoryColor = picked;
+                    paintSwatch(picked);
+                });
+        picker->open();
     });
     auto* addCatBtn = new QPushButton(tr("Add"), railPanel);
     addCatBtn->setObjectName("primary");
@@ -529,7 +536,11 @@ void ActivitiesPage::onRailContextMenu(const QPoint& pos)
     const QString categoryId = item->data(0, acts::kCategoryIdRole).toString();
     const QString folderId   = item->data(0, acts::kFolderIdRole).toString();
 
-    QMenu menu(this);
+    // popup(), not exec() (UX-3): no nested event loop. Heap + self-delete
+    // on hide; the alias keeps the lines below unchanged.
+    auto* menuPtr = new QMenu(this);
+    QMenu& menu = *menuPtr;
+    connect(menuPtr, &QMenu::aboutToHide, menuPtr, &QObject::deleteLater);
 
     if (!categoryId.isEmpty()) {
         QMenu* move = menu.addMenu(tr("Move to folder"));
@@ -551,13 +562,18 @@ void ActivitiesPage::onRailContextMenu(const QPoint& pos)
     } else if (!folderId.isEmpty()) {
         QAction* rename = menu.addAction(tr("Rename…"));
         connect(rename, &QAction::triggered, this, [this, folderId]() {
-            bool ok = false;
             const Folder* folder = m_data->folderById(folderId);
-            const QString name = QInputDialog::getText(
-                this, tr("Rename folder"), tr("Folder name:"),
-                QLineEdit::Normal, folder ? folder->name : QString(), &ok);
-            if (ok)
-                m_data->renameFolder(folderId, name);
+            auto* ask = new QInputDialog(this);
+            ask->setAttribute(Qt::WA_DeleteOnClose); // open(), not getText()
+            ask->setWindowTitle(tr("Rename folder"));
+            ask->setLabelText(tr("Folder name:"));
+            ask->setInputMode(QInputDialog::TextInput);
+            ask->setTextValue(folder ? folder->name : QString());
+            connect(ask, &QInputDialog::textValueSelected, this,
+                    [this, folderId](const QString& name) {
+                        m_data->renameFolder(folderId, name);
+                    });
+            ask->open();
         });
         // ---- retire the whole semester (v31) ------------------------------
         // The action a non-empty folder actually needs. Before this, the only
@@ -594,8 +610,11 @@ void ActivitiesPage::onRailContextMenu(const QPoint& pos)
         });
     }
 
-    if (!menu.isEmpty())
-        menu.exec(m_rail->viewport()->mapToGlobal(pos));
+    if (menu.isEmpty()) {
+        menuPtr->deleteLater(); // never shown, so never hidden: free it here
+        return;
+    }
+    menu.popup(m_rail->viewport()->mapToGlobal(pos));
 }
 
 void ActivitiesPage::buildDetailPane()
@@ -1029,7 +1048,11 @@ void ActivitiesPage::showTaskRowMenu(const QString& id, const QPoint& globalPos)
 {
     if (!m_data->taskById(id))
         return;
-    QMenu menu(m_taskView);
+    // popup(), not exec() (UX-3): no nested event loop. Heap + self-delete
+    // on hide; the alias keeps the lines below unchanged.
+    auto* menuPtr = new QMenu(m_taskView);
+    QMenu& menu = *menuPtr;
+    connect(menuPtr, &QMenu::aboutToHide, menuPtr, &QObject::deleteLater);
 
     // v28.7 — the TickTick door for pieces. Offered only for parents (one
     // level — the domain guard in addSubtask is the real wall, this is just
@@ -1044,7 +1067,7 @@ void ActivitiesPage::showTaskRowMenu(const QString& id, const QPoint& globalPos)
 
     const QStringList order = displayedTaskIds();
     addMoveActions(menu, order, id);
-    menu.exec(globalPos);
+    menu.popup(globalPos);
 }
 
 void ActivitiesPage::showActivityRowMenu(const QString& id,
@@ -1052,13 +1075,17 @@ void ActivitiesPage::showActivityRowMenu(const QString& id,
 {
     if (!m_data->activityById(id))
         return;
-    QMenu menu(m_actView);
+    // popup(), not exec() (UX-3): no nested event loop. Heap + self-delete
+    // on hide; the alias keeps the lines below unchanged.
+    auto* menuPtr = new QMenu(m_actView);
+    QMenu& menu = *menuPtr;
+    connect(menuPtr, &QMenu::aboutToHide, menuPtr, &QObject::deleteLater);
     QAction* edit = menu.addAction(tr("Edit…"));
     connect(edit, &QAction::triggered, this,
             [this, id]() { runActivityDetail(*m_data, id, window()); });
     menu.addSeparator();
     addMoveActions(menu, displayedActivityIds(), id);
-    menu.exec(globalPos);
+    menu.popup(globalPos);
 }
 
 // Move up / Move down, disabled at the ends. Shared so the two lists cannot
@@ -1236,9 +1263,13 @@ void ActivitiesPage::chooseDueDate(const QString& taskId)
     const Task* task = m_data->taskById(taskId);
     if (!task)
         return;
-    DueDateDialog dialog(task->dueDate, task->dueTime, window());
-    if (dialog.exec() == QDialog::Accepted)
-        m_data->setTaskDueDate(taskId, dialog.chosenDate(), dialog.chosenTime());
+    auto* dialog = new DueDateDialog(task->dueDate, task->dueTime, window());
+    dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec() (UX-3)
+    connect(dialog, &QDialog::accepted, this, [this, dialog, taskId]() {
+        m_data->setTaskDueDate(taskId, dialog->chosenDate(),
+                               dialog->chosenTime());
+    });
+    dialog->open();
 }
 
 QString ActivitiesPage::resolveCategoryHint(const QString& hint) const

@@ -837,7 +837,12 @@ void ChatPage::applyLayoutMode(responsive::Mode mode)
 
 void ChatPage::showContextDialog()
 {
-    QDialog dialog(this);
+    // open(), not exec() (UX-3). Heap + WA_DeleteOnClose, with a reference
+    // alias so the dozen lines below read as they did: `&dialog` is still a
+    // valid parent and `dialog.` still addresses the same object.
+    auto* dialogPtr = new QDialog(this);
+    QDialog& dialog = *dialogPtr;
+    dialog.setAttribute(Qt::WA_DeleteOnClose);
     dialog.setWindowTitle(tr("What the assistant can see"));
     dialog.resize(620, 520);
 
@@ -881,5 +886,5 @@ void ChatPage::showContextDialog()
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     layout->addWidget(buttons);
 
-    dialog.exec();
+    dialog.open();
 }

@@ -79,6 +79,13 @@ CompareDialog::CompareDialog(AppData* mine, TrackerService* tracker,
     navRow->addWidget(prev);
     navRow->addWidget(m_dayLabel, 1);
     navRow->addWidget(next);
+    // CLOSE (UX-3, B10): in the nav row, which stays pinned above the
+    // scrolling agendas - the one place a Close is reachable on a phone
+    // without scrolling past two columns of blocks.
+    auto* closeBtn = new QPushButton(tr("Close"), this);
+    closeBtn->setObjectName(QStringLiteral("closeButton"));
+    connect(closeBtn, &QPushButton::clicked, this, &QDialog::reject);
+    navRow->addWidget(closeBtn);
 
     // ---- the two agendas, ONE scroll ---------------------------------------
     // One QScrollArea holding both columns: they scroll together, and since
@@ -222,8 +229,9 @@ CompareDialog::CompareDialog(AppData* mine, TrackerService* tracker,
             [this](int slotIndex) { planAt(m_day, slotIndex); });
     connect(m_myAgenda, &AgendaWidget::eventClicked, this,
             [this](const QString& eventId) {
-                EventDialog dialog(m_mine, m_tracker, eventId, this);
-                dialog.exec();
+                auto* dialog = new EventDialog(m_mine, m_tracker, eventId, this);
+                dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec()
+                dialog->open();
                 // Nothing afterwards: the dialog's changes went through
                 // AppData/TrackerService and come back via changed().
             });
@@ -251,26 +259,27 @@ void CompareDialog::planAt(QDate date, int slotIndex)
     // UC1's four lines, third home (PlannerPage day view, week view, now
     // here): ask, and if confirmed, tell the domain through the same three
     // doors — which re-check isFree and can refuse. Nothing new to test.
-    PickActivityDialog dialog(m_mine, date, slotIndex, this);
-    if (dialog.exec() != QDialog::Accepted)
-        return;
-
-    const int start = dialog.chosenStartMinutes();
-    const int end   = dialog.chosenEndMinutes();
-    switch (dialog.chosenKind()) {
-    case PickActivityDialog::Kind::Activity:
-        m_mine->addEvent(date, start, end, dialog.chosenActivityId(),
-                         dialog.enteredTitle());
-        break;
-    case PickActivityDialog::Kind::Task:
-        m_mine->addTaskEvent(date, start, end, dialog.chosenTaskId());
-        break;
-    case PickActivityDialog::Kind::AdHoc:
-        m_mine->addAdHocEvent(date, start, end, dialog.enteredTitle());
-        break;
-    case PickActivityDialog::Kind::None:
-        break;
-    }
+    auto* dialog = new PickActivityDialog(m_mine, date, slotIndex, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec() (UX-3)
+    connect(dialog, &QDialog::accepted, this, [this, dialog, date]() {
+        const int start = dialog->chosenStartMinutes();
+        const int end   = dialog->chosenEndMinutes();
+        switch (dialog->chosenKind()) {
+        case PickActivityDialog::Kind::Activity:
+            m_mine->addEvent(date, start, end, dialog->chosenActivityId(),
+                             dialog->enteredTitle());
+            break;
+        case PickActivityDialog::Kind::Task:
+            m_mine->addTaskEvent(date, start, end, dialog->chosenTaskId());
+            break;
+        case PickActivityDialog::Kind::AdHoc:
+            m_mine->addAdHocEvent(date, start, end, dialog->enteredTitle());
+            break;
+        case PickActivityDialog::Kind::None:
+            break;
+        }
+    });
+    dialog->open();
 }
 
 void CompareDialog::refresh()

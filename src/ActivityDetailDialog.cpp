@@ -217,8 +217,13 @@ ScheduleEditDialog::ScheduleEditDialog(const Schedule& seed, QWidget* parent)
             accept();
             return;
         }
-        QMessageBox::warning(const_cast<ScheduleEditDialog*>(this),
-                             tr("That rule cannot work"), why);
+        // open(), not QMessageBox::warning() (UX-3): no nested event loop.
+        auto* box = new QMessageBox(QMessageBox::Warning,
+                                    tr("That rule cannot work"), why,
+                                    QMessageBox::Ok,
+                                    const_cast<ScheduleEditDialog*>(this));
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
     });
 }
 
@@ -451,15 +456,16 @@ void ActivityDetailDialog::editScheduleAt(int index)
                               : newScheduleSeed(m_activityId,
                                                 QDate::currentDate());
 
-    ScheduleEditDialog dialog(seed, this);
-    if (dialog.exec() != QDialog::Accepted)
-        return;
-
-    if (index >= 0 && index < m_schedules.size())
-        m_schedules[index] = dialog.chosen();
-    else
-        m_schedules.append(dialog.chosen()); // empty id == new
-    rebuildScheduleRows();
+    auto* dialog = new ScheduleEditDialog(seed, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec() (UX-3)
+    connect(dialog, &QDialog::accepted, this, [this, dialog, index]() {
+        if (index >= 0 && index < m_schedules.size())
+            m_schedules[index] = dialog->chosen();
+        else
+            m_schedules.append(dialog->chosen()); // empty id == new
+        rebuildScheduleRows();
+    });
+    dialog->open();
 }
 
 QString ActivityDetailDialog::chosenName() const { return m_name->text(); }
@@ -536,14 +542,21 @@ void runActivityDetail(AppData& data, const QString& activityId,
     // mutation (AppData's lifetime rule), and exec() below runs an event
     // loop in which anything — a sync apply, an assistant write — may
     // mutate. Copy what we need out now and let the pointer go.
-    ActivityDetailDialog dialog(activityId, activity->name,
-                                activity->description, windowParent);
+    auto* dialog = new ActivityDetailDialog(activityId, activity->name,
+                                            activity->description,
+                                            windowParent);
+    dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec() (UX-3)
     QVector<Schedule> seeds;
     for (const Schedule* s : data.schedulesFor(activityId))
         seeds.append(*s);
-    dialog.seedSchedules(seeds);
+    dialog->seedSchedules(seeds);
 
-    if (dialog.exec() == QDialog::Accepted)
-        applyActivityDetailAnswers(data, activityId, dialog,
-                                   QDate::currentDate());
+    // `data` by reference: the aggregate outlives every window it is shown
+    // in (MainWindow owns it by value and the dialog is window-parented).
+    QObject::connect(dialog, &QDialog::accepted, dialog,
+                     [&data, activityId, dialog]() {
+                         applyActivityDetailAnswers(data, activityId, *dialog,
+                                                    QDate::currentDate());
+                     });
+    dialog->open();
 }

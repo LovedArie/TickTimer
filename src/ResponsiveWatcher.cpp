@@ -1,6 +1,7 @@
 #include "ResponsiveWatcher.h"
 
 #include "Widgets.h"
+#include "NavStack.h" // UX-3 - one Back for every surface
 
 #include <QApplication> // topLevelWidgets, focusChanged
 #include <QCoreApplication>
@@ -306,6 +307,40 @@ void fitToRoom(QDialog* dialog, const QRect& room)
                         qMin(needed, room.height()));
 }
 
+// ---- every dialog is a surface Back can close (UX-3, slice 1) --------------
+// Registered from the SHOW event rather than from each dialog's constructor,
+// for the same reason the fitter itself is an application filter: a dialog
+// written next year is covered without anyone remembering to call anything.
+// The token rides on the dialog as a dynamic property so Hide can find it,
+// and destroyed() is connected so a dialog deleted while visible cannot leave
+// a stale entry behind. The closer captures a QPointer, never the raw dialog.
+namespace {
+const char kNavTokenProperty[] = "navStackToken";
+
+void registerWithNavStack(QDialog* dialog)
+{
+    if (dialog->property(kNavTokenProperty).isValid())
+        return; // shown again without a hide in between (a re-fit, a raise)
+    QPointer<QDialog> guarded(dialog);
+    const int token = NavStack::app().push(dialog->windowTitle(), [guarded]() {
+        if (guarded)
+            guarded->reject();
+    });
+    dialog->setProperty(kNavTokenProperty, token);
+    QObject::connect(dialog, &QObject::destroyed,
+                     [token]() { NavStack::app().remove(token); });
+}
+
+void unregisterFromNavStack(QDialog* dialog)
+{
+    const QVariant token = dialog->property(kNavTokenProperty);
+    if (!token.isValid())
+        return;
+    NavStack::app().remove(token.toInt());
+    dialog->setProperty(kNavTokenProperty, QVariant());
+}
+} // namespace
+
 class CompactDialogFitter : public QObject
 {
 public:
@@ -314,9 +349,31 @@ public:
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override
     {
+        // ---- ONE Back for everything (UX-3) ----------------------------
+        // Android delivers its Back gesture as Qt::Key_Back, to whichever
+        // widget has focus. This used to reject() the dialog it landed on
+        // and nothing else; SlidePanel caught its own; a pushed page had no
+        // back at all. Now the key asks the stack, which knows what is on
+        // top. Consumed only when something was open: at the root the key
+        // falls through and the platform does what it always did.
+        if (event->type() == QEvent::KeyPress
+            && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Back) {
+            if (NavStack::app().back())
+                return true; // something was open; it is closing
+            return QObject::eventFilter(watched, event);
+        }
+
         auto* dialog = qobject_cast<QDialog*>(watched);
         if (!dialog || !dialog->isWindow())
             return QObject::eventFilter(watched, event);
+
+        // Every top-level dialog, on every shell: a QMessageBox, a colour
+        // picker, the login gate. On the web this is also what gives the
+        // dialog a history entry to swipe back from (WebNav.cpp).
+        if (event->type() == QEvent::Show)
+            registerWithNavStack(dialog);
+        else if (event->type() == QEvent::Hide)
+            unregisterFromNavStack(dialog);
 
         // ONE property, named values, at most one answer (v30.7). This used
         // to be two independent booleans — noCompactFit and compactTopSheet —
@@ -329,15 +386,8 @@ protected:
         if (fit == QLatin1String("none"))
             return QObject::eventFilter(watched, event);
 
-        // Android delivers its Back gesture as Qt::Key_Back. QDialog maps only
-        // Qt::Key_Escape to reject(), so without this a phone has no way out
-        // of a modal at all — the SyncDialog soft-lock. Handled before the fit
-        // so it works even for dialogs that opt out of resizing.
-        if (event->type() == QEvent::KeyPress
-            && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Back) {
-            dialog->reject();
-            return true; // consumed: do not also let it close the activity
-        }
+        // (Key_Back used to be answered here with dialog->reject(). It is
+        // answered above, for every surface at once, through NavStack.)
 
         if (event->type() == QEvent::Show && isCompactScreen()) {
             // QUEUED — the third time this project has learned the same rule.

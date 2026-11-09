@@ -214,6 +214,49 @@ void runTaskDetailNaming(AppData& data, const QString& taskId,
     runTaskDetail(data, taskId, windowParent);
 }
 
+namespace {
+// One hop of the modal session: open the dialog for `taskId`, and when it is
+// accepted, apply its answers and - if it asked to navigate - open the next
+// hop from inside this one's accepted() slot. That slot is the same moment
+// the old while-loop used to spin round, so the behaviour is unchanged; what
+// changed is that no frame waits on the stack while the dialog is up.
+void openTaskDetailModal(AppData& data, const QString& taskId,
+                         QWidget* windowParent)
+{
+    const Task* task = data.taskById(taskId);
+    if (!task)
+        return; // navigated to a task that vanished — stop quietly
+    const Task snapshot = *task; // by value: updateTask may move the vector
+
+    auto* dialog = new TaskDetailDialog(
+        snapshot.title, snapshot.description, snapshot.dueDate,
+        snapshot.dueTime, snapshot.repeat, snapshot.priority,
+        snapshot.estimateMinutes, snapshot.chunkable, windowParent);
+    dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec() (UX-3)
+
+    dialog->form().seedRepeatUntil(snapshot.repeatUntil); // v31
+
+    // A piece gets the way back up. Guarded twice on purpose: isPiece()
+    // says there SHOULD be a parent, taskById says there IS.
+    if (snapshot.isPiece())
+        if (const Task* parent = data.taskById(snapshot.parentId))
+            dialog->setBreadcrumb(parent->id, parent->title);
+
+    seedTaskDetailPieces(*dialog, data, taskId); // no-op for a piece
+
+    // Cancel means "discard AND stay" — both, always: nothing is connected
+    // to rejected(). `data` by reference: the aggregate outlives the window.
+    QObject::connect(dialog, &QDialog::accepted, dialog,
+                     [&data, dialog, taskId, windowParent]() {
+                         applyTaskDetailAnswers(data, taskId, *dialog);
+                         const QString next = dialog->navigationTarget();
+                         if (!next.isEmpty()) // empty = a plain save = done
+                             openTaskDetailModal(data, next, windowParent);
+                     });
+    dialog->open();
+}
+} // namespace
+
 void runTaskDetail(AppData& data, QString taskId, QWidget* windowParent)
 {
     // v28.6: the docked panel is the preferred container. Found by
@@ -228,35 +271,8 @@ void runTaskDetail(AppData& data, QString taskId, QWidget* windowParent)
                 // navigation is swap-in-place, not close-and-reopen
     }
 
-    // ---- the modal fallback: the v28.5 loop, verbatim ----------------------
+    // ---- the modal fallback: v28.5's loop, now a chain of open() calls ---
     // Each hop re-reads the task FRESH from AppData rather than trusting a
-    // snapshot across iterations.
-    while (!taskId.isEmpty()) {
-        const Task* task = data.taskById(taskId);
-        if (!task)
-            return; // navigated to a task that vanished — stop quietly
-        const Task snapshot = *task; // by value: updateTask may move the vector
-
-        TaskDetailDialog dialog(snapshot.title, snapshot.description,
-                                snapshot.dueDate, snapshot.dueTime,
-                                snapshot.repeat, snapshot.priority,
-                                snapshot.estimateMinutes, snapshot.chunkable,
-                                windowParent);
-
-        dialog.form().seedRepeatUntil(snapshot.repeatUntil); // v31
-
-        // A piece gets the way back up. Guarded twice on purpose: isPiece()
-        // says there SHOULD be a parent, taskById says there IS.
-        if (snapshot.isPiece())
-            if (const Task* parent = data.taskById(snapshot.parentId))
-                dialog.setBreadcrumb(parent->id, parent->title);
-
-        seedTaskDetailPieces(dialog, data, taskId); // no-op for a piece
-
-        if (dialog.exec() != QDialog::Accepted)
-            return; // Cancel means "discard AND stay" — both, always
-
-        applyTaskDetailAnswers(data, taskId, dialog);
-        taskId = dialog.navigationTarget(); // empty = a plain save = done
-    }
+    // snapshot across hops (openTaskDetailModal, above).
+    openTaskDetailModal(data, taskId, windowParent);
 }

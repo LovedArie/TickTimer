@@ -158,6 +158,16 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     headRow->setSpacing(9);
     headRow->addWidget(m_swatch);
     headRow->addWidget(m_title, 1);
+    // DONE (UX-3, B10). This dialog fills a phone's screen and is frameless
+    // on the web, so without a button of its own the only way out was a Back
+    // key the iPhone does not have. Trailing, in the header row, where a
+    // sheet's Done lives on iOS - and at the TOP, because the content below
+    // is taller than the screen and scrolls.
+    auto* doneBtn = new QPushButton(tr("Done"), this);
+    doneBtn->setObjectName(QStringLiteral("doneButton"));
+    doneBtn->setCursor(Qt::PointingHandCursor);
+    connect(doneBtn, &QPushButton::clicked, this, &QDialog::accept);
+    headRow->addWidget(doneBtn);
 
     m_plannedLine = new QLabel(this);
     m_plannedLine->setObjectName("sub");

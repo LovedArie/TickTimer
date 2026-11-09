@@ -247,6 +247,58 @@
           followVisibleArea();
         }
 
+        // ---- Back on the web (UX-3, slice 1) -----------------------------
+        //
+        // A home-screen web app has no Back key. It has the browser's history
+        // and the edge swipe that pops it. So the app's own Back stack
+        // (NavStack, C++) is mirrored here: one history entry per open
+        // surface. C++ reports its depth through window.ttNavSync (called
+        // synchronously from the tap that opened the surface - WebKit skips
+        // entries pushed outside user activation, bug 248303); the browser's
+        // popstate is turned back into Module._ticktimer_back_to(depth),
+        // which closes surfaces until the app is no deeper than the entry
+        // the browser landed on.
+        //
+        // history.go(-n) traverses n entries and fires ONE popstate, which
+        // is why `suppress` counts calls, not steps.
+        let navDepth = 0;   // the depth the browser's history mirrors
+        let suppress = 0;   // popstates we caused ourselves
+        history.replaceState({ tt: 0 }, '');
+        window.ttNavSync = (depth) => {
+          if (depth > navDepth) {
+            for (let d = navDepth + 1; d <= depth; d++)
+              history.pushState({ tt: d }, '');
+          } else if (depth < navDepth) {
+            suppress += 1;
+            history.go(depth - navDepth);
+          }
+          navDepth = depth;
+        };
+        window.addEventListener('popstate', (e) => {
+          if (suppress > 0) { suppress -= 1; return; }
+          const target = (e.state && typeof e.state.tt === 'number')
+                           ? e.state.tt : 0;
+          if (target > navDepth) {
+            // "Forward" into an entry whose surface is already closed:
+            // nothing to reopen, so step back out of it quietly.
+            suppress += 1;
+            history.go(navDepth - target);
+            return;
+          }
+          navDepth = target; // set BEFORE closing: the closes report depths
+                             // >= target and must not push them back
+          if (mod && mod._ticktimer_back_to) {
+            const left = mod._ticktimer_back_to(target);
+            if (left > navDepth) {
+              // The app could not close down to the entry (it never should
+              // refuse; this keeps the mirror honest if it ever does).
+              for (let d = navDepth + 1; d <= left; d++)
+                history.pushState({ tt: d }, '');
+              navDepth = left;
+            }
+          }
+        });
+
         const persist = () => {
           if (!mod || !mod.FS || syncing) return;
           syncing = true;

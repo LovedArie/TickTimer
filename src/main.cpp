@@ -12,6 +12,7 @@
 #include "ResponsiveWatcher.h"
 #include "SessionStore.h"
 #include "WheelGuard.h"
+#include "WebNav.h" // UX-3: the web build's Back
 #include "MainWindow.h"
 
 #include <QMessageBox>
@@ -20,6 +21,8 @@
 
 #include <QApplication>
 #include <QSettings>
+
+#include <memory>
 
 int main(int argc, char* argv[])
 {
@@ -73,6 +76,12 @@ int main(int argc, char* argv[])
     // ...and the field you tapped stays above the keyboard that tap opened.
     responsive::installCompactFocusKeeper(&app);
 
+    // ONE Back (UX-3). The fitter above answers Android's Back key through
+    // NavStack; on the web, this mirrors the stack into the browser's history
+    // so an edge swipe closes the top surface instead of leaving the app.
+    // Empty everywhere else.
+    webnav::install();
+
     // B8 (31.2.0): a control that mutates data must not act on a wheel event
     // it merely happens to sit under. One filter covers every combo, spin box
     // and date/time edit in the app - including the ones written next year.
@@ -88,7 +97,7 @@ int main(int argc, char* argv[])
     // the isCompactScreen() verdict — are what decide the layout, and someone
     // holding a borrowed phone must be able to read them without an account,
     // a password or a reachable server. It is also the only moment guaranteed
-    // to happen: login.exec() below can return without ever building a
+    // to happen: the login below can finish without ever building a
     // window. See ProbeOverlay.h for why a console cannot do this job.
     ProbeOverlay::showIfRequested();
 
@@ -112,51 +121,86 @@ int main(int argc, char* argv[])
                   .toString();
 
     // Login is a GATE: show the dialog first, and only build the app if it's
-    // accepted. QDialog::exec() blocks in its own event loop until accept()
-    // or reject() — the one place blocking is correct, because there's
-    // genuinely nothing else for the app to do until someone logs in.
+    // accepted.
+    //
+    // open(), NOT exec() (UX-3, slice 1). exec() ran a NESTED event loop:
+    // this frame sat suspended on the stack while the whole app ran inside
+    // the call, and nothing outside it could reach the dialog - no back
+    // stack, no second door. On the web it was also the single reason the
+    // kit needed asyncify, which Emscripten prices at roughly half again in
+    // size and speed. open() shows the dialog and returns at once; what
+    // happens next is a reaction to its finished() signal, like everything
+    // else in a Qt program.
+    //
+    // Two consequences a reader should see coming:
+    //   * The window is created INSIDE the slot, so it must live somewhere
+    //     that outlives the slot. A std::unique_ptr declared here does that:
+    //     it is empty until login succeeds, owns the window afterwards, and
+    //     destroys it when main() returns - the same lifetime the old stack
+    //     object had, with the ownership written down.
+    //   * The gate closes BEFORE the window opens, and "last window closed"
+    //     would quit the app in between. quitOnLastWindowClosed is therefore
+    //     off during login and switched on once the window is up.
+    app.setQuitOnLastWindowClosed(false);
+
     LoginDialog login(serverUrl, fixedServer.isEmpty()
                                      ? LoginDialog::ServerField::Editable
                                      : LoginDialog::ServerField::Fixed);
-    if (login.exec() != QDialog::Accepted)
-        return 0; // user closed the dialog without logging in — clean exit
+    std::unique_ptr<MainWindow> window;
 
-    // v30.2 — remember who got in, and (only if they asked) what proves it.
-    // Written HERE rather than inside the dialog because this is the moment
-    // the gate is known to have opened: a dialog that stored on success would
-    // also store on a success the user then cancelled out of.
-    session::setLastUser(login.loggedInUser());
-    if (!login.deviceToken().isEmpty())
-        session::setDeviceToken(login.loggedInUser(), login.deviceToken());
+    QObject::connect(&login, &QDialog::finished, &app, [&](int result) {
+        if (result != QDialog::Accepted) {
+            app.quit(); // closed the gate without logging in - clean exit
+            return;
+        }
 
-    MainWindow window(login.loggedInUser());
+        // v30.2 — remember who got in, and (only if they asked) what proves
+        // it. Written HERE rather than inside the dialog because this is the
+        // moment the gate is known to have opened: a dialog that stored on
+        // success would also store on a success the user then cancelled out
+        // of.
+        session::setLastUser(login.loggedInUser());
+        if (!login.deviceToken().isEmpty())
+            session::setDeviceToken(login.loggedInUser(), login.deviceToken());
 
-    // THE FORMAT FLOOR (design-addendum-format-floor.md). Checked before any
-    // of the sync wiring below and before show(): a planner written by a
-    // newer TickTimer was NOT opened, so this window holds nothing the user
-    // should see, let alone edit. Refusing here rather than inside the window
-    // keeps the decision where the app's lifetime is decided.
-    if (window.plannerRefused()) {
-        QMessageBox::critical(nullptr,
-                              QObject::tr("TickTimer cannot open this planner"),
-                              window.plannerError());
-        return 1;
-    }
-    // Sync needs two things login just produced: where the server is, and
-    // the session token proving who we are. Handed over once, here — the
-    // window never sees a password. Note we ask the DIALOG for the URL, not
-    // the settings value read earlier: the person may have edited the
-    // address on the login screen, and the dialog owns that decision now.
-    if (login.offline()) {
-        // No session, so nothing to sync WITH yet. The window runs on this
-        // machine's planner and keeps trying to reach the server in the
-        // background; the moment it answers, sync switches itself on without
-        // anyone being asked to do anything.
-        window.beginOffline(login.serverUrl(), login.serverField());
-    } else {
-        window.enableSync(login.serverUrl(), login.authToken());
-    }
-    window.show();
+        window = std::make_unique<MainWindow>(login.loggedInUser());
+
+        // THE FORMAT FLOOR (design-addendum-format-floor.md). Checked before
+        // any of the sync wiring below and before show(): a planner written
+        // by a newer TickTimer was NOT opened, so this window holds nothing
+        // the user should see, let alone edit. Refusing here rather than
+        // inside the window keeps the decision where the app's lifetime is
+        // decided.
+        if (window->plannerRefused()) {
+            auto* box = new QMessageBox(
+                QMessageBox::Critical,
+                QObject::tr("TickTimer cannot open this planner"),
+                window->plannerError(), QMessageBox::Ok);
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            QObject::connect(box, &QDialog::finished, &app,
+                             [&app]() { app.exit(1); });
+            box->open();
+            return;
+        }
+        // Sync needs two things login just produced: where the server is,
+        // and the session token proving who we are. Handed over once, here
+        // — the window never sees a password. Note we ask the DIALOG for the
+        // URL, not the settings value read earlier: the person may have
+        // edited the address on the login screen, and the dialog owns that
+        // decision now.
+        if (login.offline()) {
+            // No session, so nothing to sync WITH yet. The window runs on
+            // this machine's planner and keeps trying to reach the server in
+            // the background; the moment it answers, sync switches itself on
+            // without anyone being asked to do anything.
+            window->beginOffline(login.serverUrl(), login.serverField());
+        } else {
+            window->enableSync(login.serverUrl(), login.authToken());
+        }
+        window->show();
+        app.setQuitOnLastWindowClosed(true); // from here, closing it quits
+    });
+    login.open();
 
     return app.exec(); // the Qt event loop — everything after is reactions
 }

@@ -145,8 +145,15 @@ void TaskDetailPanel::openTask(const QString& taskId)
         return;
     }
 
-    if (m_form && m_form->isDirty() && !resolveUnsavedEdits())
-        return; // Stay means the click did nothing at all
+    if (m_form && m_form->isDirty()) {
+        resolveUnsavedEdits([this, taskId](bool proceed) {
+            if (!proceed)
+                return; // Stay means the click did nothing at all
+            buildFor(taskId);
+            animateTo(true);
+        });
+        return;
+    }
 
     buildFor(taskId);
     animateTo(true);
@@ -162,8 +169,15 @@ void TaskDetailPanel::closePanel()
 {
     if (!m_open)
         return;
-    if (m_form && m_form->isDirty() && !resolveUnsavedEdits())
-        return; // Stay: the panel remains, edits intact
+    if (m_form && m_form->isDirty()) {
+        resolveUnsavedEdits([this](bool proceed) {
+            if (!proceed)
+                return; // Stay: the panel remains, edits intact
+            m_taskId.clear();
+            animateTo(false);
+        });
+        return;
+    }
 
     m_taskId.clear();
     animateTo(false);
@@ -272,35 +286,49 @@ void TaskDetailPanel::saveNow()
     QTimer::singleShot(1500, m_savedFlash, &QLabel::hide);
 }
 
-bool TaskDetailPanel::resolveUnsavedEdits()
+void TaskDetailPanel::resolveUnsavedEdits(std::function<void(bool)> then)
 {
-    UnsavedChoice choice;
+    // CONTINUATION-PASSING (UX-3). This used to RETURN a bool, which forced
+    // QMessageBox::question() - a nested event loop - so the answer could be
+    // handed back to the caller's `if`. With open() the question returns at
+    // once and the answer arrives later, so the caller hands in what it
+    // wanted to do next and this function calls it once it knows. The test
+    // override answers synchronously, which is why the existing tests pass
+    // untouched.
+    const auto settle = [this, then](UnsavedChoice choice) {
+        switch (choice) {
+        case UnsavedChoice::Save:
+            m_applying = true;
+            applyTaskDetailAnswers(*m_data, m_taskId, *m_form);
+            m_applying = false;
+            then(true);
+            return;
+        case UnsavedChoice::Discard:
+            then(true);
+            return;
+        case UnsavedChoice::Stay:
+        default:
+            then(false);
+            return;
+        }
+    };
     if (m_promptOverride) {
-        choice = m_promptOverride();
-    } else {
-        const auto pressed = QMessageBox::question(
-            this, tr("Unsaved changes"),
-            tr("Save your changes to \"%1\"?")
-                .arg(m_form->chosenTitle()),
-            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
-            QMessageBox::Save); // Save is the default: Enter never discards
-        choice = pressed == QMessageBox::Save      ? UnsavedChoice::Save
-                 : pressed == QMessageBox::Discard ? UnsavedChoice::Discard
-                                                   : UnsavedChoice::Stay;
+        settle(m_promptOverride());
+        return;
     }
-
-    switch (choice) {
-    case UnsavedChoice::Save:
-        m_applying = true;
-        applyTaskDetailAnswers(*m_data, m_taskId, *m_form);
-        m_applying = false;
-        return true;
-    case UnsavedChoice::Discard:
-        return true;
-    case UnsavedChoice::Stay:
-    default:
-        return false;
-    }
+    auto* box = new QMessageBox(
+        QMessageBox::Question, tr("Unsaved changes"),
+        tr("Save your changes to \"%1\"?").arg(m_form->chosenTitle()),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    box->setDefaultButton(QMessageBox::Save); // Enter never discards
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    connect(box, &QDialog::finished, this, [box, settle](int) {
+        const auto pressed = box->standardButton(box->clickedButton());
+        settle(pressed == QMessageBox::Save      ? UnsavedChoice::Save
+               : pressed == QMessageBox::Discard ? UnsavedChoice::Discard
+                                                 : UnsavedChoice::Stay);
+    });
+    box->open();
 }
 
 void TaskDetailPanel::updateSaveUi()

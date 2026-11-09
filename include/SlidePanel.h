@@ -38,6 +38,11 @@ class SlidePanel : public QWidget
 
 public:
     explicit SlidePanel(QWidget* host);
+    // Removes our NavStack entry if we die while open (a page rebuilt under
+    // an open drawer, a window closing). The closer holds a QPointer, so a
+    // stale entry would be harmless to run - but it would still COUNT, and
+    // Back would spend a press closing nothing.
+    ~SlidePanel() override;
 
     void setTitle(const QString& title);
 
@@ -77,6 +82,7 @@ private:
     void placeSheet(bool shown);
 
     QWidget*  m_host;
+    int       m_navToken = 0; // our entry on NavStack while open (UX-3)
     QFrame*   m_sheet   = nullptr;
     class QPushButton* m_headerBtn = nullptr;
     bool      m_headerBtnCloses = true;

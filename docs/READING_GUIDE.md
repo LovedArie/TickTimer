@@ -387,6 +387,19 @@ calendar yet.'"
   not reach it — `MainWindow`'s watcher governs `MainWindow`. Dialogs are a
   separate surface with a separate budget and a separate test
   (`installCompactDialogFitter`, `dialogsFitAPhoneScreen`).
+- **`QDialog::exec()` is a NESTED event loop, and the codebase has none left
+  (UX-3, slice 1).** The call does not return until the dialog closes, so the
+  caller's frame sits suspended while the whole app runs inside it: no back
+  stack can reach the dialog underneath, `deleteLater()` posted before it
+  waits for it, and on the web it is the one reason the kit needed asyncify.
+  Every dialog is `new`ed, `WA_DeleteOnClose`, `open()`ed, and answered
+  through `accepted()`/`finished()`; menus use `popup()`; `main()` builds the
+  window in the login's `finished()` slot and holds it in a `unique_ptr`
+  (`NavStack.h`, `main.cpp`, `TaskDetailPanel::resolveUnsavedEdits`).
+- **WebKit drops a `pushState` made outside user activation** (iOS 16+, bug
+  248303): the edge swipe skips the entry and no `popstate` fires. Qt delivers
+  a tap synchronously, so push from the opening slot, never from a timer or a
+  deferred rebuild (`WebNav.cpp`, `web/index.html`).
 - **A mode ladder must be DESCENDABLE**: the layout at one size class has to be
   able to shrink PAST the breakpoint that enters the class below, or that class
   is unreachable. A 236px unwrappable tagline hidden only at Compact kept

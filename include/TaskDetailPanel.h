@@ -81,7 +81,10 @@ protected:
 private:
     void buildFor(const QString& taskId);
     void saveNow();
-    bool resolveUnsavedEdits();
+    // Asks "save your changes?" if needed and then calls `then(proceed)`.
+    // Continuation-passing rather than a bool (UX-3): the question is a
+    // dialog opened with open(), so the answer arrives later, in a slot.
+    void resolveUnsavedEdits(std::function<void(bool proceed)> then);
     void updateSaveUi();
     void animateTo(bool open);
     void repositionOverlay(); // host resized while open

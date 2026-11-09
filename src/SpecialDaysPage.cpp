@@ -8,6 +8,8 @@
 #include <QBoxLayout>
 #include <QCheckBox>
 #include <QColorDialog>
+
+#include <memory> // std::shared_ptr - the colour the dialog's lambdas share
 #include <QDialog>
 #include <QDateEdit>
 #include <QFrame>
@@ -255,7 +257,15 @@ void SpecialDaysPage::editDay(const SpecialDay& snapshot)
     // A pure-question dialog, the house contract: gather answers, mutate
     // nothing; ONE updateSpecialDay on accept. Built inline because this
     // page is its only caller (no speculative dialog class).
-    QDialog dialog(window()); // window-parented: the save rebuilds this page
+    // open(), not exec() (UX-3). The dialog outlives this function now, so
+    // nothing its lambdas touch may live on this stack frame: the dialog is
+    // heap-owned (WA_DeleteOnClose) and the colour the swatch, the picker and
+    // the save all share is a shared_ptr the lambdas copy, not a local they
+    // referenced. (LEARNING.md: closers and the lifetime they capture.)
+    auto* dialogPtr = new QDialog(window()); // window-parented: the save
+                                             // rebuilds this page
+    QDialog& dialog = *dialogPtr;
+    dialog.setAttribute(Qt::WA_DeleteOnClose);
     dialog.setWindowTitle(tr("Edit special day"));
     auto* form = new QVBoxLayout(&dialog);
     form->setSpacing(8);
@@ -268,32 +278,40 @@ void SpecialDaysPage::editDay(const SpecialDay& snapshot)
 
     // The colour: a swatch button opening QColorDialog, plus "automatic"
     // to hand colouring back to the urgency rules (invalid QColor).
-    QColor chosen = snapshot.color;
+    auto chosen = std::make_shared<QColor>(snapshot.color);
     auto* colorBtn = new QPushButton(&dialog);
-    const auto paintSwatch = [&]() {
-        colorBtn->setText(chosen.isValid() ? tr("Colour: %1").arg(chosen.name())
-                                           : tr("Colour: automatic"));
+    const auto paintSwatch = [this, colorBtn, chosen]() {
+        colorBtn->setText(chosen->isValid()
+                              ? tr("Colour: %1").arg(chosen->name())
+                              : tr("Colour: automatic"));
         colorBtn->setStyleSheet(
-            chosen.isValid()
+            chosen->isValid()
                 ? QStringLiteral("background:%1; color:white; border:none; "
                                  "border-radius:8px; padding:6px 10px; "
-                                 "font-weight:600;").arg(chosen.name())
+                                 "font-weight:600;").arg(chosen->name())
                 : QStringLiteral("background:#EEF0ED; border:none; "
                                  "border-radius:8px; padding:6px 10px; "
                                  "color:#616974; font-weight:600;"));
     };
     paintSwatch();
-    connect(colorBtn, &QPushButton::clicked, &dialog, [&]() {
-        const QColor picked =
-            QColorDialog::getColor(chosen.isValid() ? chosen : QColor("#534AB7"),
-                                   &dialog, tr("Pick a colour"));
-        if (picked.isValid()) { chosen = picked; paintSwatch(); }
-    });
+    connect(colorBtn, &QPushButton::clicked, &dialog,
+            [this, dialogPtr, chosen, paintSwatch]() {
+                auto* picker = new QColorDialog(
+                    chosen->isValid() ? *chosen : QColor("#534AB7"), dialogPtr);
+                picker->setAttribute(Qt::WA_DeleteOnClose);
+                picker->setWindowTitle(tr("Pick a colour"));
+                connect(picker, &QColorDialog::colorSelected, dialogPtr,
+                        [chosen, paintSwatch](const QColor& picked) {
+                            *chosen = picked;
+                            paintSwatch();
+                        });
+                picker->open();
+            });
     auto* autoBtn = new QPushButton(tr("Back to automatic"), &dialog);
     autoBtn->setFlat(true);
     autoBtn->setCursor(Qt::PointingHandCursor);
-    connect(autoBtn, &QPushButton::clicked, &dialog, [&]() {
-        chosen = QColor(); // invalid = "no choice" = urgency colours again
+    connect(autoBtn, &QPushButton::clicked, &dialog, [chosen, paintSwatch]() {
+        *chosen = QColor(); // invalid = "no choice" = urgency colours again
         paintSwatch();
     });
 
@@ -314,7 +332,10 @@ void SpecialDaysPage::editDay(const SpecialDay& snapshot)
     form->addWidget(autoBtn, 0, Qt::AlignLeft);
     form->addLayout(buttons);
 
-    if (dialog.exec() == QDialog::Accepted)
-        m_data->updateSpecialDay(snapshot.id, name->text(), date->date(),
-                                 yearly->isChecked(), chosen);
+    connect(&dialog, &QDialog::accepted, this,
+            [this, id = snapshot.id, name, date, yearly, chosen]() {
+                m_data->updateSpecialDay(id, name->text(), date->date(),
+                                         yearly->isChecked(), *chosen);
+            });
+    dialog.open();
 }

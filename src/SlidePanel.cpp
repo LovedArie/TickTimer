@@ -1,5 +1,9 @@
 #include "SlidePanel.h"
 
+#include "NavStack.h" // UX-3 - a drawer is a surface Back can close
+
+#include <QPointer>
+
 #include "Theme.h"
 #include "Widgets.h"
 
@@ -135,6 +139,12 @@ SlidePanel::SlidePanel(QWidget* host)
     m_host->installEventFilter(this); // follow the host through resizes
 }
 
+SlidePanel::~SlidePanel()
+{
+    if (m_navToken)
+        NavStack::app().remove(m_navToken);
+}
+
 void SlidePanel::setTitle(const QString& title)
 {
     m_title->setText(title);
@@ -167,6 +177,15 @@ void SlidePanel::open()
     if (m_open)
         return;
     m_open = true;
+    // Register with the one Back stack. Synchronously, here, in the slot
+    // that opened the drawer: on the web that is what keeps the matching
+    // history entry inside the user's tap (WebNav.h). A QPointer, because
+    // the host may delete this panel while the entry is still on the stack.
+    m_navToken = NavStack::app().push(
+        QStringLiteral("drawer"), [guarded = QPointer<SlidePanel>(this)]() {
+            if (guarded)
+                guarded->closePanel();
+        });
     emit openStateChanged(true);
     setGeometry(m_host->rect());
     placeSheet(false);          // start just off the right edge…
@@ -185,6 +204,8 @@ void SlidePanel::closePanel()
     if (!m_open)
         return;
     m_open = false;
+    NavStack::app().remove(m_navToken); // a no-op when Back is what closed us
+    m_navToken = 0;
     m_anim->stop();
     m_anim->setStartValue(m_sheet->pos());
     m_anim->setEndValue(QPoint(m_host->width(), 0));

@@ -38,6 +38,7 @@
 #include "BlockMove.h" // 31.2.0 -- moving and swapping planned blocks
 #include "NudgePhrasing.h"
 #include "CheckIn.h"
+#include "NavStack.h" // UX-3 -- the one Back stack
 #include "LlmProvider.h"
 #include "Reschedule.h"
 #include "Memory.h"
@@ -7443,6 +7444,67 @@ private slots:
         const QFileInfo mem(upper);
         const QFileInfo planner(JsonStore::filePathForUser(QStringLiteral("alice")));
         QCOMPARE(mem.absolutePath(), planner.absolutePath());
+    }
+
+    // ======================================================================
+    // UX-3 (slice 1) — NavStack: ONE answer to "what does Back close?"
+    // A stack of closers; three doors (chevron, Key_Back, web popstate) call
+    // back(). Pure, Core-only, so the whole contract is pinned here.
+    // ======================================================================
+    void navStackPopsTheTopCloserAndOnlyThatOne()
+    {
+        NavStack stack;
+        QStringList closed;
+        const int a = stack.push(QStringLiteral("a"), [&]() { closed << "a"; });
+        const int b = stack.push(QStringLiteral("b"), [&]() { closed << "b"; });
+        QCOMPARE(stack.depth(), 2);
+        QCOMPARE(stack.topLabel(), QStringLiteral("b"));
+
+        QVERIFY(stack.back());
+        QCOMPARE(closed, QStringList{QStringLiteral("b")});
+        QCOMPARE(stack.depth(), 1);
+        // The surface Back just closed will also tell the stack it closed:
+        // that second report finds nothing and is harmless.
+        QVERIFY(!stack.remove(b));
+
+        QVERIFY(stack.remove(a)); // closed by its own button: no closer runs
+        QCOMPARE(stack.depth(), 0);
+        QVERIFY(!stack.back());   // nothing open: the key goes to the platform
+        QCOMPARE(closed, QStringList{QStringLiteral("b")});
+    }
+
+    void navStackRemovesFromTheMiddleAndReportsDepthToItsObserver()
+    {
+        NavStack stack;
+        QList<int> depths;
+        stack.setObserver([&](int d) { depths << d; });
+        const int a = stack.push(QStringLiteral("a"), nullptr);
+        stack.push(QStringLiteral("b"), nullptr);
+        stack.push(QStringLiteral("c"), nullptr);
+        QVERIFY(stack.remove(a)); // a dialog underneath, closed programmatically
+        QCOMPARE(stack.depth(), 2);
+        QCOMPARE(stack.topLabel(), QStringLiteral("c"));
+        QVERIFY(stack.back());
+        // Every change of depth was reported, in order - what the web bridge
+        // mirrors into the browser's history.
+        QCOMPARE(depths, (QList<int>{1, 2, 3, 2, 1}));
+    }
+
+    void navStackPopsBeforeItCloses()
+    {
+        // A closer that pushes (the "save your changes?" box a Back can
+        // raise) must see the stack WITHOUT itself, or the new entry would be
+        // mistaken for the one just closed.
+        NavStack stack;
+        int seenDepth = -1;
+        stack.push(QStringLiteral("panel"), [&]() {
+            seenDepth = stack.depth();
+            stack.push(QStringLiteral("ask"), nullptr);
+        });
+        QVERIFY(stack.back());
+        QCOMPARE(seenDepth, 0);
+        QCOMPARE(stack.depth(), 1);
+        QCOMPARE(stack.topLabel(), QStringLiteral("ask"));
     }
 };
 

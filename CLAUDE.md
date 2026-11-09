@@ -277,6 +277,17 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
   The symptom is a stray clipped label welded to a dialog's top-left corner.
   `hide()` before `deleteLater()` whenever the rebuild can run outside the
   event loop (`ActivityDetailDialog::rebuildScheduleRows`).
+- **No `exec()` anywhere but `app.exec()` (UX-3, slice 1).** A nested event
+  loop suspends its caller while the whole app runs inside the call, so
+  nothing outside can reach the dialog — which is why the iPhone had no way
+  back — and it is the one reason the web kit needed asyncify. Dialogs are
+  `new` + `WA_DeleteOnClose` + `open()`, answered through signals; menus
+  `popup()`; a lambda stored past the return captures by value (`QPointer`,
+  `shared_ptr`), never `[&]`. Every surface registers with `NavStack`
+  (dialogs automatically, from the fitter's Show event) so the chevron,
+  Android's Back key and the web's `popstate` close the right thing. **On the
+  web, push history only inside the tap that opened the surface** — iOS skips
+  an entry pushed outside user activation (WebKit 248303).
 - **`dropIndicatorPosition()` is state, not a query** — it is set by
   `QAbstractItemView::dragMoveEvent`, so an override that does not chain
   leaves it stale and every drop lands where the last one did. Compute the

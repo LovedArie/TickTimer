@@ -1,5 +1,7 @@
 #include "MainWindow.h"
 
+#include "NavStack.h" // UX-3 - the one Back stack
+
 #include "ActivitiesPage.h"
 #include "ArchivePage.h"
 #include "ChatPage.h"
@@ -270,6 +272,25 @@ MainWindow::MainWindow(const QString& username)
                 [this, menu]() { buildProfileMenu(menu); });
         m_profileBtn->setMenu(menu);
     }
+    // THE WAY BACK (UX-3), in the avatar's slot. Apple puts Back at the
+    // top-leading edge and says to use the standard chevron, never a text
+    // label naming the destination - which is exactly what the header's old
+    // "Upcoming" link was. Shown only while a page is pushed; the avatar
+    // steps aside for it so the corner keeps one meaning at a time.
+    // ‹ (U+2039) is already drawn by the date navigation on every device.
+    m_backBtn = new QPushButton(QStringLiteral("\u2039"), header);
+    m_backBtn->setObjectName(QStringLiteral("backBtn"));
+    m_backBtn->setFixedSize(touch::sizeFor(34, m_phoneShell),
+                            touch::sizeFor(34, m_phoneShell));
+    m_backBtn->setCursor(Qt::PointingHandCursor);
+    m_backBtn->setToolTip(tr("Back"));
+    m_backBtn->setStyleSheet(
+        "#backBtn { background:#EEF2F0; color:#272C33; border:none; "
+        "border-radius:17px; font-size:22px; font-weight:700; }");
+    m_backBtn->hide();
+    connect(m_backBtn, &QPushButton::clicked, this,
+            []() { NavStack::app().back(); });
+    headerLayout->addWidget(m_backBtn);
     headerLayout->addWidget(m_profileBtn);
     headerLayout->addSpacing(14);
 
@@ -1376,6 +1397,9 @@ void MainWindow::closeEvent(QCloseEvent* event)
 MainWindow::~MainWindow()
 {
     m_tearingDown = true;
+    // The pushed page's closer captures `this`; NavStack::app() outlives us.
+    if (m_pageNavToken)
+        NavStack::app().remove(m_pageNavToken);
     // Stop listening BEFORE the children start disappearing. A destructor
     // body runs before ~QWidget destroys the child tree, so this is the last
     // moment at which every pointer reflectCurrentPage() touches is still
@@ -1408,10 +1432,47 @@ void MainWindow::showPage(int index)
     // it was changed from here, from a rail button, or from a toast's action.
 }
 
+void MainWindow::pushPage(int index)
+{
+    const int from = m_pages ? m_pages->currentIndex() : -1;
+    if (from == index || from < 0)
+        return;
+    // One pushed page at a time. A second push REPLACES the first rather
+    // than stacking: Upcoming -> Special days -> (menu) Archive -> Back
+    // should land on Special days' origin, not walk a trail nobody built.
+    if (m_pageNavToken)
+        NavStack::app().remove(m_pageNavToken);
+    m_pushedFrom = from;
+    m_pushedTo   = index;
+    // Set BEFORE showPage: the stack's currentChanged reaches
+    // reflectCurrentPage synchronously, which reads these to decide whether
+    // the change was ours (keep the entry) or a tab's (drop it).
+    m_pageNavToken = NavStack::app().push(QStringLiteral("page"), [this]() {
+        const int back = m_pushedFrom;
+        m_pageNavToken = 0;
+        showPage(back);
+    });
+    showPage(index);
+}
+
 void MainWindow::reflectCurrentPage(int index)
 {
     if (m_tearingDown)
         return; // the widgets below are being deleted out from under us
+
+    // ---- the pushed page's entry on the Back stack (UX-3) ----------------
+    // Any navigation that is not the push itself - a tab, a rail button, the
+    // Back closer returning - ends the pushed page's turn. Tabs are not
+    // history, so the entry goes rather than piling up behind the new page.
+    if (m_pageNavToken && index != m_pushedTo) {
+        NavStack::app().remove(m_pageNavToken); // no-op if Back popped it
+        m_pageNavToken = 0;
+    }
+    if (m_phoneShell && m_backBtn && m_profileBtn) {
+        const bool pushed = m_pageNavToken != 0;
+        m_backBtn->setVisible(pushed);
+        m_profileBtn->setVisible(!pushed);
+    }
     if (index >= 0 && index < m_navButtons.size())
         m_navButtons[index]->setChecked(true); // autoExclusive clears the rest
     if (m_mobileNav)
@@ -1447,9 +1508,12 @@ void MainWindow::reflectCurrentPage(int index)
         m_headerAction->setText(tr("Special days"));
         m_headerAction->setToolTip(tr("Vacations, exams, days that are not ordinary"));
         m_headerActionConn = connect(m_headerAction, &QPushButton::clicked,
-                                     this, [this]() { showPage(3); });
+                                     this, [this]() { pushPage(3); });
         m_headerAction->show();
-    } else if (index == 3) {
+    } else if (index == 3 && !m_phoneShell) {
+        // On the phone the header's ‹ is the way back now (UX-3): a chevron
+        // at the leading edge, not a destination name at the trailing one.
+        // The desktop keeps the pair, where the rail already shows the way.
         // The way back. Special days is reached from Upcoming's header and has
         // no tab of its own, so without this the only exit is the bottom bar —
         // which works, but makes the trip feel one-way. The pair reads as one
@@ -1508,8 +1572,8 @@ void MainWindow::buildProfileMenu(QMenu* menu)
     // Added for every shell, not just the phone: a desktop user losing
     // nothing by having a second path, and one code path beats two.
     menu->addAction(tr("Special days"), this,
-                    [this]() { showPage(3); });
-    menu->addAction(tr("Archive"), this, [this]() { showPage(5); });
+                    [this]() { pushPage(3); });
+    menu->addAction(tr("Archive"), this, [this]() { pushPage(5); });
     menu->addSeparator();
 
     menu->addAction(tr("Settings"), this, &MainWindow::openSettings);
@@ -1529,54 +1593,68 @@ void MainWindow::buildProfileMenu(QMenu* menu)
 
 void MainWindow::openSettings()
 {
-    SettingsDialog dialog(this, MemoryStore::pathForUser(m_username));
-    if (dialog.exec() != QDialog::Accepted)
-        return;
+    // open(), not exec() (UX-3): no nested event loop, so Back can reach
+    // the dialog and the web kit no longer needs asyncify. Heap-allocated
+    // with WA_DeleteOnClose - the dialog owns its own lifetime now that this
+    // function returns before it closes; Qt deletes it after done().
+    auto* dialog = new SettingsDialog(this, MemoryStore::pathForUser(m_username));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
     // The dialog wrote QSettings; now the pages re-read and re-tell their
     // widgets. Pull, not push: the dialog stays ignorant of who listens, and
     // adding a future pref-consumer touches only this line's callee.
-    m_planner->applyDisplayPrefs();
+    connect(dialog, &QDialog::accepted, this,
+            [this]() { m_planner->applyDisplayPrefs(); });
+    dialog->open();
 }
 
 void MainWindow::openSyncDialog()
 {
     if (!m_sync)
         return; // no session: the caller should not have offered it
-    SyncDialog dialog(m_sync, this);
-    dialog.exec();
+    auto* dialog = new SyncDialog(m_sync, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
 }
 
 void MainWindow::openSharingDialog()
 {
     if (!m_shareClient)
         return;
-    SharingDialog dialog(m_shareClient, &m_data, &m_tracker, m_username, this);
-    dialog.exec();
+    auto* dialog =
+        new SharingDialog(m_shareClient, &m_data, &m_tracker, m_username, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
 }
 
 void MainWindow::promptSignIn()
 {
-    LoginDialog dialog(m_offlineServerUrl, m_offlineServerField, this);
-    if (dialog.exec() != QDialog::Accepted || dialog.offline())
-        return; // cancelled, or chose to stay offline again
+    auto* dialog = new LoginDialog(m_offlineServerUrl, m_offlineServerField, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog]() {
+        if (dialog->offline())
+            return; // chose to stay offline again
 
-    // THE GUARD THAT MATTERS. This window is already holding
-    // data-<m_username>.json in memory and saving to it. Enabling sync for a
-    // DIFFERENT account would push this planner up as theirs and pull theirs
-    // down over it — one tap, two planners destroyed. The window cannot
-    // change identity mid-life, so a different account is a refusal, not a
-    // switch.
-    if (dialog.loggedInUser().compare(m_username, Qt::CaseInsensitive) != 0) {
-        say(tr("That's a different account. Restart TickTimer to use it — "
-               "this window is holding %1's planner.").arg(m_username),
-            8000);
-        return;
-    }
+        // THE GUARD THAT MATTERS. This window is already holding
+        // data-<m_username>.json in memory and saving to it. Enabling sync
+        // for a DIFFERENT account would push this planner up as theirs and
+        // pull theirs down over it — one tap, two planners destroyed. The
+        // window cannot change identity mid-life, so a different account is
+        // a refusal, not a switch.
+        if (dialog->loggedInUser().compare(m_username, Qt::CaseInsensitive)
+            != 0) {
+            say(tr("That's a different account. Restart TickTimer to use it — "
+                   "this window is holding %1's planner.").arg(m_username),
+                8000);
+            return;
+        }
 
-    session::setLastUser(dialog.loggedInUser());
-    if (!dialog.deviceToken().isEmpty())
-        session::setDeviceToken(dialog.loggedInUser(), dialog.deviceToken());
-    goOnline(dialog.serverUrl(), dialog.authToken());
+        session::setLastUser(dialog->loggedInUser());
+        if (!dialog->deviceToken().isEmpty())
+            session::setDeviceToken(dialog->loggedInUser(),
+                                    dialog->deviceToken());
+        goOnline(dialog->serverUrl(), dialog->authToken());
+    });
+    dialog->open();
 }
 
 void MainWindow::goOnline(const QString& serverUrl, const QString& token)

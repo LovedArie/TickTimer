@@ -102,6 +102,16 @@ SyncDialog::SyncDialog(SyncService* sync, QWidget* parent)
     layout->addWidget(m_syncBtn);
     layout->addWidget(m_conflictBox);
     layout->addWidget(m_status);
+    // CLOSE (UX-3, B10): the "SyncDialog soft-lock" the fitter's comment
+    // named has been a reported bug on two phones. Sync is a window you
+    // visit and leave, so it gets a plain Close, trailing.
+    auto* closeBtn = new QPushButton(tr("Close"), this);
+    closeBtn->setObjectName(QStringLiteral("closeButton"));
+    connect(closeBtn, &QPushButton::clicked, this, &QDialog::reject);
+    auto* closeRow = new QHBoxLayout;
+    closeRow->addStretch(1);
+    closeRow->addWidget(closeBtn);
+    layout->addLayout(closeRow);
 
     connect(m_syncBtn, &QPushButton::clicked, this, [this]() {
         m_syncBtn->setEnabled(false); // braces; the service's m_busy is the belt

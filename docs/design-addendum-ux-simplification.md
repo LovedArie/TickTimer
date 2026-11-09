@@ -628,3 +628,71 @@ finds it needs any of these, it stops and gets its own addendum.
 the phone* = 1; *settings that remove a feature from the screen* = 9 of 9
 switchable features. Plus the HUD's startup waterfall and p95 frame gap on
 the owner's iPhone, recorded in `QA_CHECKLIST.md` with a date.
+
+---
+
+## Slice 1 — shipped 2026-11-09: Back and exits (UX-3)
+
+*The record of what was actually built, and where it deviated from the plan
+above.*
+
+**Built.**
+- `NavStack` (`include/NavStack.h`, `src/NavStack.cpp`, `DOMAIN_SOURCES`): a
+  stack of closers with `push / remove / back / depth / topLabel`, an
+  observer for depth changes, and one process-wide instance
+  `NavStack::app()`. `back()` pops before it runs the closer.
+- Registration without ceremony: every top-level `QDialog` is pushed from the
+  app-wide dialog fitter on its Show event and removed on Hide (and on
+  `destroyed`); `SlidePanel` pushes in `open()` and removes in
+  `closePanel()`; `MainWindow::pushPage()` pushes a return-to-origin closer
+  and `reflectCurrentPage()` drops it the moment a tab or rail button moves
+  on.
+- Three doors: the phone header's ‹ (`backBtn`, shown in the avatar's slot
+  while a page is pushed), Android's `Key_Back` (the fitter, application-wide,
+  consumed only when something was open), and the web's `popstate`
+  (`WebNav.cpp` exports `ticktimer_back_to(depth)`, returns the depth still
+  open; `web/index.html` mirrors depth into `history` and suppresses the
+  `popstate` it causes itself).
+- Exits: `doneButton` in `EventDialog`'s header row; `closeButton` on
+  `SyncDialog`, `SharingDialog` (bottom, trailing) and `CompareDialog` (in the
+  pinned nav row).
+- `exec()` → `open()` at every site: 19 dialogs, 2 `QInputDialog`, 2
+  `QColorDialog`, 3 `QMessageBox`, 4 `QMenu` (→ `popup()`), and `main()`
+  (window held in a `std::unique_ptr`, `quitOnLastWindowClosed` off during
+  the gate). `TaskDetailPanel::resolveUnsavedEdits` became continuation-
+  passing; the modal task-detail loop became a chain of `open()` calls.
+
+**Deviations from the plan, and why.**
+- The context menus were converted too, although UX-3 named only dialogs:
+  `QMenu::exec()` is a nested loop as well, and leaving four would have made
+  "no `exec()` left" false and kept asyncify necessary.
+- `pushPage()` keeps ONE pushed page, replacing rather than stacking: a trail
+  Upcoming → Special days → Archive → Back → Special days is history nobody
+  built; Back returns to the origin of the latest push.
+- On the phone the header action on Special days ("Upcoming") is gone; the
+  chevron is the way back. The desktop keeps the pair, where the rail already
+  shows the way.
+- Sync and Share dialogs are not exercised by `test_ui` (they need a live
+  service); the Close button is asserted on EventDialog and CompareDialog and
+  shares the same line in the other two.
+- One existing test changed its mind on purpose:
+  `theGlanceLivesInADrawerOnThePhone` asserted that Special days shows an
+  "Upcoming" link in the header as its way back. It now asserts the chevron
+  (visible, avatar hidden, click returns to Upcoming) - the test encoded the
+  old design, and the new one is the decision above.
+- A drawer destroyed while open left its entry on the stack (found by the
+  Key_Back test, which met four stale "drawer" entries from earlier tests).
+  `SlidePanel` gained a destructor that removes its token - the same lesson
+  as `~MainWindow`: whoever pushed must also remove on death, because a
+  `QPointer` makes a stale closer harmless to RUN but it still COUNTS.
+
+**Tests added.** `test_domain`: three NavStack tables (top-only pop,
+mid-stack remove + observer order, pop-before-close). `test_ui`: dialog exits;
+Back closes the dialog before the drawer; `Key_Back` delivered to an unrelated
+widget closes the drawer and is left alone at the root; a pushed page shows
+the chevron, Back returns to the origin, a tab drops the entry.
+
+**Not verified.** The web half, which needs an iPhone and the live server:
+a QA row now, with the probe HUD (slice 2) as the instrument.
+
+**Backlog.** B10 closed, F21 shipped; both lines deleted.

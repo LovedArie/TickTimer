@@ -3262,3 +3262,76 @@ Any number read from a hidden widget's layout may be stale. Before trusting
 one, invalidate and activate — or show the widget. The gate now names the
 widest widgets with both `minimumSizeHint` and `sizeHint`, so a row that is
 wider than its parts is visible in the failure text.
+
+### The iPhone web app has no way back — a full-screen dialog with no exit
+
+**SYMPTOM**
+On the iPhone (home-screen web app), tapping a planned block, or opening Sync,
+Share or Compare, shows a dialog that fills the screen with no title bar and no
+button that closes it. There is no Back key. The only way out is to close the
+app. BACKLOG B10, found at 31.2.0; it is why testing that build stalled.
+
+**CAUSE**
+Three things stacked. (1) On the web, full-screen dialogs are made frameless
+on purpose — Qt for WebAssembly draws its own title bar with a × that EXITS
+the app (see "Tapping × on the web app's login screen closes the whole app").
+(2) Four dialogs had no Close/Done of their own; they relied on Esc, the
+window ×, or Android's Back key, none of which an iPhone has. (3) Even a
+browser Back could do nothing: every dialog ran under `QDialog::exec()`, a
+NESTED event loop with no handle anywhere that could reach the dialog from
+outside it.
+
+**FIX**
+UX-3, slice 1 (`design-addendum-ux-simplification.md`). ONE Back stack,
+`NavStack` (`include/NavStack.h`): a stack of closers. Every dialog registers
+from the app-wide dialog fitter on its Show event (`ResponsiveWatcher.cpp`),
+every `SlidePanel` registers in `open()`, a page pushed with
+`MainWindow::pushPage()` registers a return-to-origin closer. Three doors call
+`NavStack::app().back()`: the phone header's ‹ chevron, Android's `Key_Back`
+(the same app-wide filter), and the web build's `popstate` through
+`WebNav.cpp` + `web/index.html`. `EventDialog` got a Done button, Sync/Share/
+Compare a Close. And every `exec()` became `open()` plus signals — dialogs,
+input and colour dialogs, message boxes, context menus (`popup()`), and
+`main()`'s login gate.
+
+**PREVENT**
+- A new dialog gets a visible Close/Cancel (leading) or Done (trailing). It
+  registers with NavStack by itself; nothing to call.
+- Nothing calls `exec()`. `grep -rn "exec()" src/ | grep -v "app.exec"` must
+  match comments only. A dialog is `new`ed, parented to a widget that outlives
+  it, marked `Qt::WA_DeleteOnClose`, and `open()`ed; the answer arrives
+  through `accepted()` / `finished(int)` / `textValueSelected` /
+  `colorSelected`. A lambda stored past the function's return must capture by
+  value (a `QPointer`, a `std::shared_ptr`), never `[&]` a local.
+- On the web, a history entry must be pushed INSIDE the tap that opened the
+  surface — see the next entry.
+
+---
+
+### The iPhone's edge swipe skips the history entry you pushed, and `popstate` never fires
+
+**SYMPTOM**
+On an iPhone, `history.pushState()` ran (you can see `history.length` grow),
+but an edge swipe jumps past the entry — or out of the app — and the
+`popstate` listener is never called for it. Desktop browsers behave.
+
+**CAUSE**
+Since iOS/Safari 16, WebKit flags a history entry created WITHOUT user
+activation and skips it on Back (WebKit bug 248303; deliberate, matching
+Blink). Qt's wasm plugin delivers a pointer event synchronously inside the DOM
+handler, so a push made from the slot that opened the surface is inside the
+activation; a push deferred to a `QTimer`, to `changed()`, or to a
+`deleteLater`-driven rebuild happens outside it and is silently dropped.
+
+**FIX**
+`NavStack` notifies its observer synchronously inside `push()`, and
+`WebNav.cpp` mirrors that depth into history with `EM_ASM` in the same call
+stack. Dialogs push from their Show event (inside `open()`), drawers from
+`open()`, pages from `pushPage()` — all called directly from the click or tap.
+
+**PREVENT**
+Never push history from a timer or a deferred slot. If a surface must open
+later, push the entry when the USER acts and reconcile depth afterwards
+(`ticktimer_back_to` returns the depth that is still open so the page can
+re-mirror). Watch stack depth beside `history.length` on the probe HUD
+(slice 2) when something feels one step off.

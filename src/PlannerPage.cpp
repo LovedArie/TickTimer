@@ -793,30 +793,35 @@ void PlannerPage::planAt(QDate date, int slotIndex)
     // confirmed, tell the domain. The dialog collected the answer; AppData
     // applies the rules; changed() repaints the world. Parented to `this`
     // (the page) — a stable widget, never deleted mid-dialog.
-    PickActivityDialog dialog(m_data, date, slotIndex, this);
-    if (dialog.exec() != QDialog::Accepted)
-        return;
+    // open(), not exec() (UX-3): the answer arrives through accepted(), in a
+    // slot, instead of being waited for inside a nested event loop. The
+    // dialog owns itself (WA_DeleteOnClose) because this function returns
+    // before it closes.
+    auto* dialog = new PickActivityDialog(m_data, date, slotIndex, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog, date]() {
+        const int start = dialog->chosenStartMinutes();
+        const int end   = dialog->chosenEndMinutes();
 
-    const int start = dialog.chosenStartMinutes();
-    const int end   = dialog.chosenEndMinutes();
-
-    // Three answers, three domain doors — the switch makes the mapping
-    // exhaustive and visible. Note the page still DECIDES nothing about
-    // legality: each door re-checks isFree and can refuse.
-    switch (dialog.chosenKind()) {
-    case PickActivityDialog::Kind::Activity:
-        m_data->addEvent(date, start, end, dialog.chosenActivityId(),
-                         dialog.enteredTitle()); // typed text = block label
-        break;
-    case PickActivityDialog::Kind::Task:
-        m_data->addTaskEvent(date, start, end, dialog.chosenTaskId());
-        break;
-    case PickActivityDialog::Kind::AdHoc:
-        m_data->addAdHocEvent(date, start, end, dialog.enteredTitle());
-        break;
-    case PickActivityDialog::Kind::None:
-        break; // dialog accepted with no choice can't happen, but be exhaustive
-    }
+        // Three answers, three domain doors — the switch makes the mapping
+        // exhaustive and visible. Note the page still DECIDES nothing about
+        // legality: each door re-checks isFree and can refuse.
+        switch (dialog->chosenKind()) {
+        case PickActivityDialog::Kind::Activity:
+            m_data->addEvent(date, start, end, dialog->chosenActivityId(),
+                             dialog->enteredTitle()); // typed text = label
+            break;
+        case PickActivityDialog::Kind::Task:
+            m_data->addTaskEvent(date, start, end, dialog->chosenTaskId());
+            break;
+        case PickActivityDialog::Kind::AdHoc:
+            m_data->addAdHocEvent(date, start, end, dialog->enteredTitle());
+            break;
+        case PickActivityDialog::Kind::None:
+            break; // accepted with no choice can't happen, but be exhaustive
+        }
+    });
+    dialog->open();
 }
 
 void PlannerPage::onEventClicked(const QString& eventId)
@@ -841,15 +846,19 @@ void PlannerPage::onEventClicked(const QString& eventId)
         return;
     }
 
-    EventDialog dialog(m_data, m_tracker, eventId, this);
-    dialog.setOffersMove(true); // this page HAS a moving mode to offer
-    const int answer = dialog.exec();
-    // Acted on AFTER exec() returns: a dialog's own nested event loop is no
-    // place to start a mode that claims the next tap (CLAUDE.md's nested-loop
-    // trap). Every other change the dialog made already went through
+    auto* dialog = new EventDialog(m_data, m_tracker, eventId, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec() (UX-3)
+    dialog->setOffersMove(true); // this page HAS a moving mode to offer
+    // finished() arrives AFTER the dialog has closed, in an ordinary slot -
+    // which is the one safe moment to start a mode that claims the next
+    // tap. (The nested-loop trap this used to guard against is gone with
+    // exec().) Every other change the dialog made already went through
     // AppData/TrackerService and reached us via changed().
-    if (answer == EventDialog::MoveOrSwap)
-        startMoving(eventId);
+    connect(dialog, &QDialog::finished, this, [this, eventId](int answer) {
+        if (answer == EventDialog::MoveOrSwap)
+            startMoving(eventId);
+    });
+    dialog->open();
 }
 
 void PlannerPage::onEventResized(const QString& id, int startMin, int endMin)
@@ -1010,18 +1019,20 @@ void PlannerPage::showBlockMenu(const QString& eventId,
 {
     if (!m_data->eventById(eventId))
         return;
-    QMenu menu(this);
-    QAction* open = menu.addAction(tr("Open"));
-    QAction* move = menu.addAction(tr("Move or swap…"));
-    // exec() runs a NESTED event loop, so nothing is decided until it
-    // returns: the trap CLAUDE.md records is acting inside that loop, which
-    // is why this asks first and acts after, rather than connecting two
-    // lambdas that would fire while the menu is still up.
-    QAction* chosen = menu.exec(globalPos);
-    if (chosen == open)
-        onEventClicked(eventId);
-    else if (chosen == move)
-        startMoving(eventId);
+    // popup(), not exec() (UX-3). This used to ask with exec() and act after
+    // it returned, because acting INSIDE a nested event loop was the trap
+    // CLAUDE.md records. popup() returns at once and a triggered action
+    // fires after the menu has hidden, so connecting the two verbs is now
+    // the ordinary - and safe - shape. The menu deletes itself on hide.
+    auto* menu = new QMenu(this);
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    QAction* open = menu->addAction(tr("Open"));
+    QAction* move = menu->addAction(tr("Move or swap…"));
+    connect(open, &QAction::triggered, this,
+            [this, eventId]() { onEventClicked(eventId); });
+    connect(move, &QAction::triggered, this,
+            [this, eventId]() { startMoving(eventId); });
+    menu->popup(globalPos);
 }
 
 void PlannerPage::startMoving(const QString& eventId)
@@ -1228,9 +1239,13 @@ void PlannerPage::onNbEditDeadline(const QString& taskId)
     const Task* task = m_data->taskById(taskId);
     if (!task)
         return;
-    DueDateDialog dialog(task->dueDate, task->dueTime, window());
-    if (dialog.exec() == QDialog::Accepted)
-        m_data->setTaskDueDate(taskId, dialog.chosenDate(), dialog.chosenTime());
+    auto* dialog = new DueDateDialog(task->dueDate, task->dueTime, window());
+    dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec() (UX-3)
+    connect(dialog, &QDialog::accepted, this, [this, dialog, taskId]() {
+        m_data->setTaskDueDate(taskId, dialog->chosenDate(),
+                               dialog->chosenTime());
+    });
+    dialog->open();
 }
 
 void PlannerPage::onNbNotUrgent(const QString& taskId)

@@ -63,6 +63,15 @@ SharingDialog::SharingDialog(ShareClient* client, AppData* myData,
     layout->addLayout(m_withMeList);
     layout->addWidget(m_status);
     layout->addStretch(1);
+    // CLOSE (UX-3, B10): same reason as SyncDialog - full screen on a phone,
+    // frameless on the web, and until now no exit of its own.
+    auto* closeBtn = new QPushButton(tr("Close"), this);
+    closeBtn->setObjectName(QStringLiteral("closeButton"));
+    connect(closeBtn, &QPushButton::clicked, this, &QDialog::reject);
+    auto* closeRow = new QHBoxLayout;
+    closeRow->addStretch(1);
+    closeRow->addWidget(closeBtn);
+    layout->addLayout(closeRow);
 
     // Pressing Enter in the field is the same as clicking Share — the
     // returnPressed/clicked pair every login form teaches.
@@ -228,8 +237,11 @@ void SharingDialog::rebuildLists(const QStringList& iShareWith,
 void SharingDialog::openCompare(const QString& user,
                                 const QJsonObject& peerBlob)
 {
-    // Stack dialog parented to US — we outlive its exec() by definition
-    // (the A1 rule: a stack dialog's parent must be guaranteed to survive it).
-    CompareDialog dialog(m_myData, m_tracker, m_myName, user, peerBlob, this);
-    dialog.exec();
+    // Heap dialog parented to US and self-deleting (UX-3): open() returns at
+    // once, so a stack object here would die before the first paint. Qt's
+    // parent tree still guarantees it cannot outlive this dialog.
+    auto* dialog = new CompareDialog(m_myData, m_tracker, m_myName, user,
+                                     peerBlob, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
 }

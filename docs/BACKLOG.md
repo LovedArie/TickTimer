@@ -69,10 +69,6 @@ lines below.*
 - **B12** **The Pomodoro page's summary footnote is clipped to one line on the desktop** ("25 min focus, 5 min break, a 15"): the label wraps but its row never grows (`PomodoroPage.cpp` ~564). Seen in a fresh screenshot 2026-11-09.
 - **B13** **`agenda/notifyBlockStart` silences the in-process toasts but not `AlarmService`**, so Android's OS-scheduled block alarms appear to ignore the switch (`AlarmService.cpp:52-80`). Folds into `design-addendum-ux-simplification.md` UX-1 (Block alarms).
 - **B14** **"Today" is right-click only** on the period label, and synthesised context-menu events never arrive on touch — a phone user who stepped away from today gets back by tapping ‹ › repeatedly. Part of UX-6.
-- **B10** **The iPhone web app has no way back.** A home-screen Safari app
-  has no hardware Back, so a screen Android leaves with the phone's back
-  gesture is a dead end there — the only exit is closing the app. Found on the
-  iPhone at 31.2.0; it is also why testing that build stalls.
 - **B11** **The iPhone web app feels slow.** Unmeasured — the first job is to
   learn WHAT is slow (first paint, switching pages, or scrolling), on the
   page, since a browser console is not reachable on that phone.
@@ -124,7 +120,6 @@ lines below.*
 *One line of intent only. The reasoning belongs in the design addendum you
 write when you pick it up — never here.*
 
-- **F21** **Back and exits** — `NavStack`, Close/Done on EventDialog/Sync/Share/Compare, `exec()`→`open()` at all 15 sites including `main()`, web `popstate` bridge. Slice 1 of `design-addendum-ux-simplification.md` (UX-3); closes B10.
 - **F22** **The Features registry and the reshaped Settings** — `Features.h`, a Features page first, services decline at the tap when off, About with version and sign out. Slice 3 (UX-1, UX-2, UX-8 tiers). The owner's stated priority.
 - **F23** **Now card and tracking pill** — one tap from the home screen to tracking; the running tracker visible on every page; `PomodoroEngine` stores the end instant. Slice 4 (UX-4).
 - **F24** **Small-surface pass** — capture gets Add/Done and removable chips; undo on every delete; one painted icon set, labelled phone tabs, 48 dp floors, a copy pass. Slice 5 (UX-9, UX-12, UX-13); closes B12, B13.

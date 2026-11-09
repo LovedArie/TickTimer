@@ -128,6 +128,13 @@ public:
     // function's highlight stays correct.
     void showPage(int index);
 
+    // UX-3: show a page the user will want to come BACK from - Special days
+    // reached from Upcoming, Archive from the menu. Pushes a closer onto
+    // NavStack that returns to the page we left; the phone header grows a
+    // chevron while it is there. A tab or rail button moving on drops it:
+    // tabs are not history (HIG and Material agree).
+    void pushPage(int index);
+
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     // The window's close is our shutdown hook: commit any live interval,
@@ -240,6 +247,11 @@ private:
     class QPushButton*  m_profileBtn = nullptr; // phone only: the way to
                                                 // Settings / Sync / Share
     class QPushButton*  m_captureFab = nullptr; // phone only: the big +
+    class QPushButton*  m_backBtn    = nullptr; // phone only: ‹ while a
+                                                // page is pushed (UX-3)
+    int m_pageNavToken = 0;  // our NavStack entry for the pushed page, or 0
+    int m_pushedFrom   = -1; // the page Back returns to
+    int m_pushedTo     = -1; // the page that was pushed
 
     // The phone header's top-right slot. ONE button, re-labelled and re-aimed
     // per page — Glance on the calendar, the area switcher on Activities,

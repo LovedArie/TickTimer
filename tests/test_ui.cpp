@@ -36,6 +36,7 @@
 #include "DayLayout.h" // v31.3 -- the column packing the agenda honours
 #include "Theme.h"     // 31.2.0 -- the now-line's colour, pinned by pixel
 #include "UndoBar.h"    // 31.2.0 -- the corner Undo after a drag
+#include "NavStack.h"   // UX-3 -- the one Back stack
 #include "WheelGuard.h" // 31.2.0 (B8) -- the wheel guard under test
 #include "TaskDetailDialog.h" // v28.5 — the piece-panel navigation tests
 #include "TaskDetailPanel.h"  // v28.6 — the docked panel tests
@@ -77,6 +78,8 @@
 #include "ResponsiveWatcher.h"
 #include "Touch.h" // v30.7 — the touch-target gate
 #include <QSet>
+#include <QJsonObject>
+#include <QDialog>
 #include "LlmProvider.h"
 #include "SettingsDialog.h"
 #include "SettingsPages.h"
@@ -4982,13 +4985,22 @@ private slots:
         action->click();
         QCOMPARE(stack->currentIndex(), 3); // SpecialDaysPage
 
-        // ...and the same slot is the way back. Special days has no tab, so
-        // without this the trip is one-way and the header would go blank on
-        // the one page that most needs an exit.
-        QVERIFY(action->isVisible());
-        QCOMPARE(action->text(), QStringLiteral("Upcoming"));
-        action->click();
+        // ...and the way back is the header's ‹ chevron, at the LEADING edge
+        // (UX-3, slice 1), not a link naming the destination at the trailing
+        // one: Apple's rule for Back, and the same door the Android key and
+        // the web's swipe use. The header action goes quiet on this page so
+        // the corner keeps one meaning; the avatar steps aside for the
+        // chevron for the same reason.
+        auto* back   = w.findChild<QPushButton*>(QStringLiteral("backBtn"));
+        auto* avatar = w.findChild<QPushButton*>(QStringLiteral("profileBtn"));
+        QVERIFY(back && avatar);
+        QVERIFY(!action->isVisible());
+        QVERIFY(back->isVisible());
+        QVERIFY(!avatar->isVisible());
+        back->click();
         QCOMPARE(stack->currentIndex(), 1);
+        QVERIFY(!back->isVisible());
+        QVERIFY(avatar->isVisible());
     }
 
     // ---- responsive:: — the layout-mode pipe ------------------------------
@@ -7040,6 +7052,154 @@ private slots:
                          1.0, 96.0, /*compactVerdict=*/true, QSize(1180, 800))
                 .join(QLatin1Char('\n'));
         QVERIFY(forced.contains(QStringLiteral("FORCED by TICKTIMER_COMPACT")));
+    }
+
+    // ======================================================================
+    // UX-3 (slice 1) — one Back, three doors.
+    // ======================================================================
+    void everyFullScreenDialogHasItsOwnWayOut()
+    {
+        // B10: on the iPhone web app a full-screen dialog is frameless and
+        // there is no Back key, so a dialog without a button of its own was a
+        // dead end. EventDialog and CompareDialog had none (Sync and Share
+        // too; they need a live service to build, and share the same line).
+        AppData data;
+        const QString cat = data.addCategory("Work", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QString ev =
+            data.addEvent(QDate(2026, 7, 2), 10 * 60, 11 * 60, act);
+        TrackerService tracker(&data);
+
+        EventDialog block(&data, &tracker, ev);
+        auto* done = block.findChild<QPushButton*>(QStringLiteral("doneButton"));
+        QVERIFY(done);
+        block.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&block));
+        done->click();
+        QCOMPARE(block.result(), int(QDialog::Accepted));
+        QVERIFY(!block.isVisible());
+
+        CompareDialog compare(&data, &tracker, QStringLiteral("me"),
+                              QStringLiteral("peer"), QJsonObject());
+        auto* close =
+            compare.findChild<QPushButton*>(QStringLiteral("closeButton"));
+        QVERIFY(close);
+        compare.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&compare));
+        close->click();
+        QVERIFY(!compare.isVisible());
+    }
+
+    void backClosesTheTopmostSurfaceFirst()
+    {
+        // Dialogs register through the app-wide filter; drawers register
+        // themselves. Driven through NavStack::app() directly here; the
+        // Key_Back door is the next test, the chevron the one after.
+        responsive::installCompactDialogFitter(qApp);
+        const int base = NavStack::app().depth();
+
+        QWidget host;
+        host.resize(400, 600);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+
+        SlidePanel drawer(&host);
+        drawer.open();
+        QCOMPARE(NavStack::app().depth(), base + 1);
+
+        QDialog dialog(&host);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        QCOMPARE(NavStack::app().depth(), base + 2);
+
+        // Back closes the dialog (on top), not the drawer under it...
+        QVERIFY(NavStack::app().back());
+        QVERIFY(!dialog.isVisible());
+        QCOMPARE(dialog.result(), int(QDialog::Rejected));
+        QVERIFY(drawer.isOpen());
+        QCOMPARE(NavStack::app().depth(), base + 1);
+
+        // ...then the drawer.
+        QVERIFY(NavStack::app().back());
+        QVERIFY(!drawer.isOpen());
+        QCOMPARE(NavStack::app().depth(), base);
+
+        // A surface that closes ITSELF leaves nothing behind for Back.
+        drawer.open();
+        drawer.closePanel();
+        QCOMPARE(NavStack::app().depth(), base);
+    }
+
+    void androidsBackKeyAsksTheStackNotTheWidgetItLandedOn()
+    {
+        responsive::installCompactDialogFitter(qApp);
+        QWidget host;
+        host.resize(400, 600);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        SlidePanel drawer(&host);
+        drawer.open();
+        const int withDrawer = NavStack::app().depth();
+
+        // The key is delivered to the HOST, which knows nothing about the
+        // drawer; the application filter answers for whatever is on top.
+        QTest::keyClick(&host, Qt::Key_Back);
+        QVERIFY(!drawer.isOpen());
+        QCOMPARE(NavStack::app().depth(), withDrawer - 1);
+
+        // At the root the key is left alone: nothing closes, nothing breaks.
+        // Drain whatever earlier tests left open first - the stack is
+        // process-wide and this test is about the key, not about them.
+        while (NavStack::app().back()) {
+        }
+        QTest::keyClick(&host, Qt::Key_Back);
+        QCOMPARE(NavStack::app().depth(), 0);
+    }
+
+    void aPushedPageGetsAChevronAndBackReturnsToWhereItCameFrom()
+    {
+        clearWindowPrefs();
+        struct CompactMode {
+            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode()
+            {
+                qunsetenv("TICKTIMER_COMPACT");
+                clearWindowPrefs();
+            }
+        } compactMode;
+
+        MainWindow w(QStringLiteral("phanp"));
+        w.resize(360, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto* stack = w.findChild<QStackedWidget*>();
+        QVERIFY(stack);
+        auto* back   = w.findChild<QPushButton*>(QStringLiteral("backBtn"));
+        auto* avatar = w.findChild<QPushButton*>(QStringLiteral("profileBtn"));
+        QVERIFY(back && avatar);
+        const int base = NavStack::app().depth();
+
+        w.showPage(1); // a tab: not history (HIG, Material)
+        QCOMPARE(NavStack::app().depth(), base);
+        QVERIFY(!back->isVisible());
+
+        w.pushPage(3); // Upcoming -> Special days
+        QCOMPARE(stack->currentIndex(), 3);
+        QCOMPARE(NavStack::app().depth(), base + 1);
+        QVERIFY(back->isVisible());
+        QVERIFY(!avatar->isVisible()); // the corner keeps one meaning
+
+        back->click(); // the chevron door
+        QCOMPARE(stack->currentIndex(), 1);
+        QCOMPARE(NavStack::app().depth(), base);
+        QVERIFY(!back->isVisible());
+        QVERIFY(avatar->isVisible());
+
+        w.pushPage(5); // Archive from the menu...
+        QCOMPARE(NavStack::app().depth(), base + 1);
+        w.showPage(0); // ...then a tab moves on: the entry is dropped
+        QCOMPARE(NavStack::app().depth(), base);
+        QVERIFY(!back->isVisible());
     }
 };
 

@@ -129,10 +129,16 @@ TaskRow::TaskRow(AppData* data, const Task& task, bool showCategoryDot,
             [this, data, taskId, current, currentTime]() {
         // Same ownership rule as the title dialog above: parent to the
         // window, never to this row (which the save's rebuild deletes).
-        DueDateDialog dialog(current, currentTime, window());
-        if (dialog.exec() == QDialog::Accepted)
-            data->setTaskDueDate(taskId, dialog.chosenDate(),
-                                 dialog.chosenTime());
+        auto* dialog = new DueDateDialog(current, currentTime, window());
+        dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec()
+        // Context = the dialog, not this row: the row may be rebuilt away
+        // before the answer comes, and the dialog is the thing that must be
+        // alive for the slot to make sense.
+        connect(dialog, &QDialog::accepted, dialog, [data, taskId, dialog]() {
+            data->setTaskDueDate(taskId, dialog->chosenDate(),
+                                 dialog->chosenTime());
+        });
+        dialog->open();
     });
 
     // Archive appears the moment a task is DONE (item 4): "get this victory
