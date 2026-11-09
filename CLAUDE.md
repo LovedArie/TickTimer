@@ -344,7 +344,10 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
 ## Docs worth opening before changing anything
 
 `docs/BACKLOG.md` (the queue — always) · `docs/QA_CHECKLIST.md` (the manual
-pass before a release) · `docs/READING_GUIDE.md` (reading order + landmarks) ·
+pass before a release) · `docs/ARCHITECTURE.md` (the arc42 overview with the 4+1
+views and the ADR index — the design addenda ARE the ADRs) · `docs/UX_RESEARCH.md`
+(what every page is today and what the category does; decisions in
+`design-addendum-ux-simplification.md`) · `docs/READING_GUIDE.md` (reading order + landmarks) ·
 `docs/design-doc.md`
 (decisions + the addendum index) · `docs/TESTING.md` (manual force recipes) ·
 `docs/TROUBLESHOOTING.md` (symptom-indexed) · `docs/AI.md` (providers, keys,

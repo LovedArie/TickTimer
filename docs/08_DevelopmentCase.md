@@ -32,7 +32,8 @@ Legend: **s** = started · **r** = refined · **–** = not used in that phase.
 | **Backlog** (`BACKLOG.md`) | Yes | **The only queue.** One line per item, ranked, deleted on ship | – | – | r | r |
 | **QA Checklist** (`QA_CHECKLIST.md`) | Yes | Living: a standing pass, plus a per-release part rewritten each time | – | – | r | r |
 | Design Model | Informal | Sketched as needed, in code/on paper | – | s | r | – |
-| Software Architecture note | Minimal | A short note; the project is small | – | s | – | – |
+| Software Architecture note | Yes | `ARCHITECTURE.md` — arc42 sections with the 4+1 views; the design addenda are the ADRs it indexes (declared 2026-11-09, v31.2.0) | – | s | r | – |
+| UX research record | Yes | `UX_RESEARCH.md` — what the UI is, page by page, against the category; a record, written once; its decisions are `design-addendum-ux-simplification.md` | – | – | s | – |
 | Data Model | Informal | JSON schema now; SQLite later | – | s | r | – |
 
 ## 3. Artifacts We Deliberately Skip

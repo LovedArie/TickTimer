@@ -335,3 +335,97 @@ framework (`QGestureRecognizer`) sits between touch events and widgets; and why
 `QPointer` works only for `QObject`s — what it would take to get the same
 guarantee for a plain C++ object (`std::weak_ptr`, and what that asks of the
 owner).
+
+---
+
+## arc42, 4+1 and ADRs — three documentation forms, and what git cannot hold
+
+**Raised by:** the UX research session (2026-11-09), which produced
+`docs/ARCHITECTURE.md`, `docs/UX_RESEARCH.md` and
+`docs/design-addendum-ux-simplification.md`.
+
+None of this project's named references define these forms (arc42 is Starke
+& Hruschka's template; 4+1 is Kruchten's 1995 view model; the ADR is Nygard's
+2011 note), but Bass / Clements / Kazman give the principle under all three: an
+architecture is documented as a set of *views*, each answering one kind of
+question — module structure, runtime components and connectors, allocation to
+hardware — because no single diagram answers them all.
+
+Questions to work through: why a *record* (an ADR), a *queue* (the backlog) and
+a *plan* (an addendum written before the code) have three different lifetimes
+and must never share a file; what a commit message can record (what, and why,
+after the fact) versus what it structurally cannot (the alternative not taken,
+the decision that produced no diff, the plan before the work); why an ADR is
+never edited after the fact but superseded by a new one — and how
+`design-addendum-settings.md`'s "superseded in part" header is exactly that.
+
+---
+
+## `enum class` and a `constexpr` registry table — data, not code
+
+**Raised by:** UX-1, the proposed `include/Features.h`: a closed
+`enum class Feature` and a `constexpr std::array<FeatureInfo, N>` describing
+every switchable feature, with a `static_assert` that the two agree.
+
+A *scoped* enumeration keeps its names inside the type (`Feature::Pomodoro`,
+never bare `Pomodoro`) and never converts to `int` by itself, so a call like
+`enabled(3)` is a compile error rather than a silent lookup. A `constexpr`
+table is evaluated by the compiler: it has no constructor to run at startup,
+lives in read-only memory, and can be indexed in a `static_assert` — which is
+how "every enumerator has a row" becomes a build failure instead of a runtime
+surprise. `MobileNavBar.h` already made the design argument ("the mapping is
+data, not position"); this is the language machinery that makes the data safe.
+
+Questions to work through: the difference between `const`, `constexpr` and
+`constinit`; what can and cannot appear in a `constexpr` object (why
+`QString` cannot and `const char*` / `QStringView` can); why a free-function
+namespace (`features::`, like `prefs::`) is the right shape when there is no
+invariant to protect and the state lives in `QSettings`; and when a registry
+should become a class after all (the first time two tables must stay in step).
+
+---
+
+## `exec()` versus `open()` — a nested event loop, and why it cannot be in a stack
+
+**Raised by:** UX-3 (one back stack) and UX-11 (removing asyncify): fifteen
+`QDialog::exec()` call sites, including `main()`'s login gate.
+
+`exec()` starts a *nested* event loop: the call does not return until the
+dialog closes, so the caller's stack frame sits suspended while the whole
+application keeps running *inside* that call. That is why
+`QDialog::exec()` is convenient, why a back stack cannot reach the dialog
+underneath it, why `deleteLater()` posted before `exec()` does not run until
+it returns (the `ActivityDetailDialog` trap in `CLAUDE.md`), and why the web
+build needs asyncify at all — a browser's single thread cannot be suspended
+mid-call, so Emscripten unwinds and rewinds the C++ stack by hand, at roughly
+half again the size and speed. `open()` shows the dialog and returns at once;
+the result arrives as a signal (`accepted()`, `rejected()`, `finished(int)`).
+
+Questions to work through: what "the event loop" actually is as a function
+(`QEventLoop::exec()` → `processEvents()` in a loop) and what a *nested* one
+means for re-entrancy; how to restructure `main()` when the login no longer
+blocks (the window is created after `accepted()`, inside a slot); the
+lifetime of a dialog opened with `open()` (who owns it, when is it deleted,
+`WA_DeleteOnClose`); and why `QMessageBox::exec()` for a yes/no question is
+the hardest case to convert honestly.
+
+---
+
+## `std::function` closers and the lifetime they capture
+
+**Raised by:** `NavStack` (UX-3): a stack of `std::function<void()>` that
+each close one surface.
+
+A `std::function` is a type-erased callable: it can hold a lambda, a bound
+member, or a plain function pointer, and the stack does not care which. The
+danger is what the lambda *captures*: a raw `this` of a widget that Qt later
+deletes leaves a closer that calls into freed memory. The safe shapes are a
+`QPointer<QWidget>` captured by value (null after deletion, checked before
+use), or removing the closer in the surface's destructor — the same RAII
+instinct as `AppData::Batch`.
+
+Questions to work through: capture by value vs by reference and which one a
+stored callable must use; what type erasure costs and buys compared with a
+template; `QPointer` versus `std::weak_ptr` and why the Qt one fits a
+`QObject`; and how the three doors (chevron, Android key, web `popstate`)
+calling one `back()` is the Controller pattern (GRASP) applied to input.

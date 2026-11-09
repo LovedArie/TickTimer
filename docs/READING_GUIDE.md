@@ -36,6 +36,12 @@ record and a queue have opposite lifetimes, so they never share a file.**
 
 ---
 
+**The one-page map, before any of the below:** `ARCHITECTURE.md` (arc42 with
+the 4+1 views; §9 explains that the design addenda are this project's ADRs).
+`UX_RESEARCH.md` is the page-by-page account of the UI as a user meets it.
+
+---
+
 ## 0. Build it first (before reading anything)
 
 Seeing it run gives every file you read a face.

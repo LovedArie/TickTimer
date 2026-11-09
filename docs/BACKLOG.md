@@ -66,6 +66,9 @@ lines below.*
 
 *Found in use. One line: what you did, what you expected, what you saw.*
 
+- **B12** **The Pomodoro page's summary footnote is clipped to one line on the desktop** ("25 min focus, 5 min break, a 15"): the label wraps but its row never grows (`PomodoroPage.cpp` ~564). Seen in a fresh screenshot 2026-11-09.
+- **B13** **`agenda/notifyBlockStart` silences the in-process toasts but not `AlarmService`**, so Android's OS-scheduled block alarms appear to ignore the switch (`AlarmService.cpp:52-80`). Folds into `design-addendum-ux-simplification.md` UX-1 (Block alarms).
+- **B14** **"Today" is right-click only** on the period label, and synthesised context-menu events never arrive on touch — a phone user who stepped away from today gets back by tapping ‹ › repeatedly. Part of UX-6.
 - **B10** **The iPhone web app has no way back.** A home-screen Safari app
   has no hardware Back, so a screen Android leaves with the phone's back
   gesture is a dead end there — the only exit is closing the app. Found on the
@@ -121,6 +124,13 @@ lines below.*
 *One line of intent only. The reasoning belongs in the design addendum you
 write when you pick it up — never here.*
 
+- **F21** **Back and exits** — `NavStack`, Close/Done on EventDialog/Sync/Share/Compare, `exec()`→`open()` at all 15 sites including `main()`, web `popstate` bridge. Slice 1 of `design-addendum-ux-simplification.md` (UX-3); closes B10.
+- **F22** **The Features registry and the reshaped Settings** — `Features.h`, a Features page first, services decline at the tap when off, About with version and sign out. Slice 3 (UX-1, UX-2, UX-8 tiers). The owner's stated priority.
+- **F23** **Now card and tracking pill** — one tap from the home screen to tracking; the running tracker visible on every page; `PomodoroEngine` stores the end instant. Slice 4 (UX-4).
+- **F24** **Small-surface pass** — capture gets Add/Done and removable chips; undo on every delete; one painted icon set, labelled phone tabs, 48 dp floors, a copy pass. Slice 5 (UX-9, UX-12, UX-13); closes B12, B13.
+- **F25** **Calendar legibility** — inline block creation + a block sheet (absorbs F10, settles F9 halfway, opens F20), Today + `T`, a direct view picker, a three-day phone week with tappable headers, a density setting before F19. Slice 6 (UX-5, UX-6, UX-14); closes B14.
+- **F26** **Cards as per-item triage, and manners for the assistant** — gate default off, Today/Later/Done/Skip with undo, nudge/check-in budget + snooze + inline off. Slice 7 (UX-7, UX-8).
+- **F27** **Empty states and a shared sample day** — `SampleData` moves out of `tools/screenshot.cpp`; every page's empty state is one sentence and one action. Slice 8 (UX-10).
 - **F6** Delete a single occurrence of a recurring block, leaving the rule and
   every other date alone. **The domain already does this** —
   `AppData::skipOccurrence(scheduleId, date)` exists and `Schedule::skipDates`
@@ -250,6 +260,9 @@ write when you pick it up — never here.*
 
 *Documentation and process debt. Small, but it is what rots first.*
 
+- **H2** **Twelve places where the docs disagree with the code**, found during the UX review and tabled in `UX_RESEARCH.md` §7 (hold is 500 ms not 1 s, the grip is 32 not 0 on a phone, a cited `design-addendum-mobile-shell.md` does not exist, three clients say "Settings → AI" for a page titled Assistant, …). Each is a one-line fix; do them in one pass.
+- **H3** **`QA_CHECKLIST.md` asserts a Help → About with the version (line 32) and a log-out flow (line 83); neither exists in the app.** Either build them (UX-2 puts both under Settings → About) or strike the rows until it does.
+- **H4** **The backlog is over its ~25 cap after the UX review (F21–F27, B12–B14, H2–H4 were added 2026-11-09).** Owner decision: prune or merge the older F-items the slices absorb (F10 into F25; F20 opened by F25; F9 settled halfway) rather than carry both.
 - **H1** `docs/05_RiskList.md` is stamped "reflects the shipped v11 app" and
   declares itself "re-ranked at the start of each iteration". It has not been
   touched in twenty versions. Either re-rank it against v31 (risks #1, #3 and
