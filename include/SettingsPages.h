@@ -46,7 +46,7 @@
 
 #include <initializer_list>
 
-#include "Features.h" // UX-1: the registry the Features page renders
+#include "FeatureRegistry.h" // UX-1: the registry the Features page renders
 
 class ChatClient;
 class QCheckBox;
@@ -279,7 +279,7 @@ private:
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 // Features — the FIRST page (UX-1, slice 3): one switch per feature, from
-// the registry in Features.h, grouped by what the user is doing. Each row is
+// the registry in FeatureRegistry.h, grouped by what the user is doing. Each row is
 // a noun phrase, one line of "what appears", and a checkbox named
 // feature_<key>. save() writes every switch; the dialog listens to toggled()
 // so a page that belongs to a feature can step out of the nav the moment its

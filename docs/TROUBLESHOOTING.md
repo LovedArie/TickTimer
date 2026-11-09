@@ -3367,3 +3367,38 @@ Treat `EMSDK` as an input of the build, not something the script conjures:
 if the first line of the configure output is not "Using Qt kit", check
 `echo %EMSDK%` before anything else. (A future `build-wasm.bat` could set it
 explicitly from the path it already checks for `emsdk_env.bat`.)
+
+### The Android build fails inside the NDK's libc++ headers: `unknown type name '_LIBCPP_BEGIN_NAMESPACE_STD'`, `no template named 'add_const'`
+
+**SYMPTOM**
+Only the Android (NDK clang) build fails, on the first file compiled, deep in
+`sysroot/usr/include/c++/v1/__type_traits/add_const.h`:
+```
+error: unknown type name '_LIBCPP_BEGIN_NAMESPACE_STD'
+error: no template named 'add_const'
+error: unknown type name '_LIBCPP_END_NAMESPACE_STD'
+```
+The `In file included from` chain shows `c++/v1/__config:458` including
+**`C:/.../TickTimer/include/features.h`** - one of OUR headers, lower-cased.
+The desktop build of the same tree is green. (2026-11-09, slice 3.)
+
+**CAUSE**
+libc++'s `<__config>` does `#include <features.h>`, bionic's C header. The
+project passes `include/` with `-I`, Windows resolves file names without
+regard to case, and the project had just gained `include/Features.h`. The
+compiler found ours first, bionic's never ran, the `_LIBCPP_*` macros were
+never defined, and every standard header after that failed to parse. Nothing
+about this is visible on MinGW, whose libstdc++ never includes `features.h`.
+
+**FIX**
+Rename the header (`FeatureRegistry.h`) and every include of it. The
+namespace (`features::`) is not the problem; the FILE NAME is.
+
+**PREVENT**
+Before naming a header, check it against the C library and POSIX header
+names the platforms use - `features.h`, `limits.h`, `memory.h`, `time.h`,
+`signal.h`, `error.h`, `link.h`, `regex.h`, `string.h`, `thread.h`, `math.h`,
+`assert.h` - case-insensitively, because the case-sensitive platform is not
+the one you build on. (The sibling rule for namespaces - `sync`, `link`,
+`index`, `time` - is already in `CLAUDE.md`; this is the same collision one
+level up, at the preprocessor.)

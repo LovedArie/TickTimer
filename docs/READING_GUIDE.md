@@ -38,7 +38,7 @@ record and a queue have opposite lifetimes, so they never share a file.**
 
 **The one-page map, before any of the below:** `ARCHITECTURE.md` (arc42 with
 the 4+1 views; §9 explains that the design addenda are this project's ADRs).
-`include/Features.h` is the shortest complete example of the house style: a
+`include/FeatureRegistry.h` is the shortest complete example of the house style: a
 closed enum, a constexpr table, two static_asserts, two free functions — and
 every optional feature in the app hangs off it.
 `UX_RESEARCH.md` is the page-by-page account of the UI as a user meets it.
@@ -403,6 +403,13 @@ calendar yet.'"
   248303): the edge swipe skips the entry and no `popstate` fires. Qt delivers
   a tap synchronously, so push from the opening slot, never from a timer or a
   deferred rebuild (`WebNav.cpp`, `web/index.html`).
+- **A header named like a C library header shadows it on a case-insensitive
+  disk.** `include/Features.h` was found by the NDK's libc++ when its
+  `<__config>` asked for bionic's `<features.h>`, and every `std::` header
+  after it failed to parse - on Android only. Renamed `FeatureRegistry.h`.
+  Check a new header's name against `features.h`, `limits.h`, `memory.h`,
+  `time.h`, `signal.h`, `regex.h`, `string.h` before creating it
+  (`TROUBLESHOOTING.md`).
 - **Qt's wasm toolchain reads `$ENV{EMSDK}/.emscripten`**; with `EMSDK` unset
   the configure dies at `/.emscripten`. `emsdk_env.bat` sets it only for a
   cmd session started as cmd — from Git Bash, pass `EMSDK=C:/emsdk` yourself

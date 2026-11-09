@@ -193,7 +193,7 @@ that tests already pin — never a second implementation of them.
   in choice → why → alternative-rejected form. Ship the addendum with the code.
 - **User preferences live in `QSettings`, domain data in `data.json`** — different
   lifetimes, deliberately never mixed. Preferences never sync.
-- **A switchable feature is a row in `Features.h`, nothing else** (UX-1). A new
+- **A switchable feature is a row in `FeatureRegistry.h`, nothing else** (UX-1). A new
   optional feature adds one enumerator and one table row (the `static_assert`
   insists), reads `features::enabled()` at its own tap (the service's
   `sweep()`, the card's `refresh()`), and lets `MainWindow::applyFeatures()`
@@ -222,6 +222,13 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
   new signal goes at the END of the block, above any access specifier; new
   protected/private members go in their own sections after it
   (`AgendaWidget.h`, 31.2.0).
+- **Never name a header after a C library header, either.** `include/Features.h`
+  built on MinGW for a day and killed the Android build in the NDK's own
+  libc++: `<__config>` includes bionic's `<features.h>`, `include/` is on the
+  include path, and Windows matches file names without case, so the compiler
+  found ours. It is `FeatureRegistry.h` now. Check a new header's name
+  against `features.h`, `limits.h`, `memory.h`, `time.h`, `signal.h`,
+  `regex.h`, `string.h` — case-insensitively.
 - **Never name a namespace after a POSIX function.** `namespace sync`
   built on Windows for a year and failed the first Android compile:
   bionic's `<unistd.h>` declares `void sync(void)` at global scope, so

@@ -48,7 +48,7 @@ device, never synced, never a format bump). No decision below touches
 
 ## UX-1 · The Features registry
 
-*Choice.* A new header `include/Features.h` (domain-free, `QSettings`-backed,
+*Choice.* A new header `include/FeatureRegistry.h` (domain-free, `QSettings`-backed,
 in the family of `Prefs.h`) declares a **closed `enum class Feature`** and one
 **registry table** — for each feature: its settings key, its user-facing noun
 phrase, a one-line "what appears", its default, and its group. Two free
@@ -604,7 +604,7 @@ on an earlier one except where stated.
 |---|---|---|---|---|---|
 | 1 | **Back and exits** — `NavStack`; Close/Done on the four dialogs; `exec()` → `open()` everywhere including `main()`; web `popstate` bridge | UX-3 | `MainWindow`, `main.cpp`, `LoginDialog`, `EventDialog`, `SyncDialog`, `SharingDialog`, `CompareDialog`, `ResponsiveWatcher`, `web/index.html`, new `NavStack.h` | NavStack table; dialog exits; Key_Back pops one level | B10 → F21 |
 | 2 | **The web HUD** — rAF-gap and startup waterfall behind `?probe` | UX-11 step 1 | `web/index.html`, one exported setter in `main.cpp` | manual rows in QA | B11 |
-| 3 | **Features registry and Settings** — `Features.h`, `FeaturesSettingsPage`, the reshaped nav, services declining when off, About with version and sign out | UX-1, UX-2, UX-8 (tiers) | new `Features.h`, `SettingsPages`, `SettingsDialog`, `MainWindow::applyFeatures`, `MobileNavBar` wiring, every `*Service::sweep()` | registry table; off removes nav; sweep declines | F22 |
+| 3 | **Features registry and Settings** — `FeatureRegistry.h`, `FeaturesSettingsPage`, the reshaped nav, services declining when off, About with version and sign out | UX-1, UX-2, UX-8 (tiers) | new `FeatureRegistry.h`, `SettingsPages`, `SettingsDialog`, `MainWindow::applyFeatures`, `MobileNavBar` wiring, every `*Service::sweep()` | registry table; off removes nav; sweep declines | F22 |
 | 4 | **Now card and tracking pill** — plus end-instant persistence in `PomodoroEngine` | UX-4 | new `NowCard`, new `TrackingPill`, `PlannerPage`, `MainWindow`, `PomodoroEngine` | suspension test; Start writes one Segment; pill on every page | F23 |
 | 5 | **Small-surface pass** — capture buttons and chips; undo on deletes; painted icons, labels, floors, copy; the Pomodoro footnote clip; `AlarmService` reading the alarm switch | UX-9, UX-12, UX-13 | `QuickCaptureOverlay`, `QuickAddPreview`, `UndoBar` call sites, `MobileNavBar` → `icons::`, `Theme.h`, `SlidePanel`, `TaskDetailForm`, `AlarmService` | undo restores; glyph sweep; floor sweep | F24, B12, B13 |
 | 6 | **Calendar** — inline create and the block sheet; Today, view picker, three-day phone week, tappable headers and month; density setting | UX-5, UX-6, UX-14 | `AgendaWidget`, `WeekAgendaView`, `PlannerPage`, `PickActivityDialog` (retired or reduced), `ReviewWidgets` | slot-tap creates; picker; three headers at 390 px; `T` | F25 (absorbs F10, settles F9 halfway, opens F20) |
@@ -732,7 +732,7 @@ accompanies this slice. B11 stays open until numbers exist.
 ## Slice 3 — shipped 2026-11-09: the Features registry and the reshaped Settings (UX-1, UX-2, UX-8 in part)
 
 **Built.**
-- `include/Features.h` (header-only, `UI_SOURCES` for visibility, Core-only
+- `include/FeatureRegistry.h` (header-only, `UI_SOURCES` for visibility, Core-only
   includes): `enum class Feature` (NeedsBlock, CatchUp, SpecialDays, Pomodoro,
   BlockAlarms, Assistant, Nudges, CheckIn, Glance), `enum class Group`, a
   `constexpr std::array<Info, Count>` registry with key / title / "what

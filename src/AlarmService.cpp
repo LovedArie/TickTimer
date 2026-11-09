@@ -1,6 +1,6 @@
 #include "AlarmService.h"
 
-#include "Features.h" // UX-1: Block alarms is a switch
+#include "FeatureRegistry.h" // UX-1: Block alarms is a switch
 #include "Prefs.h"    // B13: and the agenda's notify pref is read HERE too
 
 #include "AppData.h"

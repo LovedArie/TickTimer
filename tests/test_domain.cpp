@@ -39,7 +39,7 @@
 #include "NudgePhrasing.h"
 #include "CheckIn.h"
 #include "NavStack.h" // UX-3 -- the one Back stack
-#include "Features.h" // UX-1 -- the Features registry
+#include "FeatureRegistry.h" // UX-1 -- the Features registry
 #include "LlmProvider.h"
 #include "Reschedule.h"
 #include "Memory.h"

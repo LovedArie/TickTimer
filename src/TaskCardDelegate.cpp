@@ -1,6 +1,6 @@
 #include "TaskCardDelegate.h"
 
-#include "Features.h" // UX-1: the TIGHT chip belongs to Nudges
+#include "FeatureRegistry.h" // UX-1: the TIGHT chip belongs to Nudges
 
 #include "Affordability.h"
 

@@ -2,7 +2,7 @@
 
 #include "NowCard.h" // UX-4: the block that is live, one button
 
-#include "Features.h" // UX-1: the Day summary and the needs-a-block strip are switches
+#include "FeatureRegistry.h" // UX-1: the Day summary and the needs-a-block strip are switches
 
 #include "Stats.h"
 

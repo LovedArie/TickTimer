@@ -1,6 +1,6 @@
 #include "CheckInService.h"
 
-#include "Features.h" // UX-1: Daily check-in is a switch, read at the tap
+#include "FeatureRegistry.h" // UX-1: Daily check-in is a switch, read at the tap
 
 #include "AppData.h"
 #include "DayBriefing.h"

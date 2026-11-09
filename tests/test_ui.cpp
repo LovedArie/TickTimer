@@ -37,7 +37,7 @@
 #include "Theme.h"     // 31.2.0 -- the now-line's colour, pinned by pixel
 #include "UndoBar.h"    // 31.2.0 -- the corner Undo after a drag
 #include "NavStack.h"   // UX-3 -- the one Back stack
-#include "Features.h"   // UX-1 -- the Features registry
+#include "FeatureRegistry.h"   // UX-1 -- the Features registry
 #include "NowCard.h"      // UX-4 -- the live block, one button
 #include "TrackingPill.h" // UX-4 -- the running tracker on every page
 #include "NeedsBlockCard.h"
@@ -3095,7 +3095,7 @@ private slots:
     void captureOverlayAiWithoutKeyExplainsItself()
     {
         // UX-1: two reasons Ask AI can decline, each with its own sentence.
-        // With no key the AI assistant FEATURE defaults off (Features.h), so
+        // With no key the AI assistant FEATURE defaults off (FeatureRegistry.h), so
         // the first thing a person meets is "it is off, and here is where
         // the switch is" - not a complaint about a key for a feature they
         // never turned on. Switched on with still no key, the old guidance

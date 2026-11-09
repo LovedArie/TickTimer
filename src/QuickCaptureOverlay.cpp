@@ -4,7 +4,7 @@
 
 #include "AppData.h"
 #include "LlmQuickAddClient.h"
-#include "Features.h" // UX-1: Ask AI exists only while the assistant is on
+#include "FeatureRegistry.h" // UX-1: Ask AI exists only while the assistant is on
 #include "QuickAddParser.h"
 #include "QuickAddPreview.h"
 

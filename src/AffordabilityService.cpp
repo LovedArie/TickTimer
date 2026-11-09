@@ -1,6 +1,6 @@
 #include "AffordabilityService.h"
 
-#include "Features.h" // UX-1: Nudges is a switch, read at the tap
+#include "FeatureRegistry.h" // UX-1: Nudges is a switch, read at the tap
 
 #include "AppData.h"
 #include "NudgeClient.h"

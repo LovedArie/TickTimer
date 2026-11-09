@@ -1,6 +1,6 @@
 #include "NeedsBlockCard.h"
 
-#include "Features.h" // UX-1: the card is a switch
+#include "FeatureRegistry.h" // UX-1: the card is a switch
 
 #include "AppData.h"
 #include "Prefs.h"

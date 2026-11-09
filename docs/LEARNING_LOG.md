@@ -255,7 +255,7 @@ and the morning check-in were there for everyone.
 
 **What was built.**
 
-- **One registry** (`include/Features.h`): a closed `enum class Feature`
+- **One registry** (`include/FeatureRegistry.h`): a closed `enum class Feature`
   and a `constexpr` table with, per feature, its settings key, its name as
   a noun phrase, one line of "what appears", its group and its default. Two
   free functions, `enabled()` and `setEnabled()`, are the only readers and
@@ -339,6 +339,21 @@ reads the assistant as on, because configuring a key *was* a choice, and
   `AlarmService::derive()` also fixed B13: Android's OS-scheduled block
   alarms were derived from a list that never read the agenda's
   "notify when a block starts" preference. (`src/AlarmService.cpp`)
+
+**The name that broke Android, found the same day.** The header was first
+called `Features.h`. The desktop built; the Android build died inside the
+NDK's own C++ library, with `_LIBCPP_BEGIN_NAMESPACE_STD` an "unknown type
+name". The include chain told the story: libc++'s `<__config>` does
+`#include <features.h>`, meaning bionic's C header; the project passes
+`include/` with `-I`; Windows matches file names without regard to case; so
+the compiler found *our* file, the C library's never ran, and every standard
+header after it failed to parse. Two lessons, one old and one new. The old
+one is the `namespace sync` trap already in `CLAUDE.md`, one level up: a
+name that is also a system name is a collision waiting for the platform
+that uses it. The new one is about *where* the evidence was: not in the
+error lines (deep in libc++) but in the `In file included from` chain above
+them, which is the part most people scroll past. The header is
+`FeatureRegistry.h` now, and the trap is in all three indexes.
 
 **A test that changed its mind.** `captureOverlayAiWithoutKeyExplainsItself`
 asserted that Ctrl+Enter with no key explains the missing key. With no key

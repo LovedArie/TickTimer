@@ -43,6 +43,15 @@
 //
 // Header-only, like Prefs.h: a table and five tiny functions. Core-only
 // includes, so a policy service in the domain list may read it.
+//
+// WHY THE FILE IS NOT CALLED Features.h. It was, for one commit, and the
+// Android build died inside the NDK's own C++ headers: libc++'s <__config>
+// does `#include <features.h>` (bionic's C header), `include/` is on the
+// include path, and Windows's filesystem is case-insensitive - so the
+// compiler found THIS file instead and every std:: header after it failed
+// to parse. The desktop never includes <features.h>, so it built there.
+// Same family as the `namespace sync` trap in CLAUDE.md: a name that is
+// also a system name is a collision waiting for the platform that uses it.
 // ---------------------------------------------------------------------------
 
 #include "LlmProvider.h" // the assistant's default: is a provider usable?
