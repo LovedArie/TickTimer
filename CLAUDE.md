@@ -162,6 +162,10 @@ that tests already pin — never a second implementation of them.
   re-links the new code against the cached old version name. A
   `CMAKE_CONFIGURE_DEPENDS` on `Version.h` now forces the re-configure;
   the same hazard applies to any file CMakeLists merely reads.
+- **A command-line WebAssembly build needs `EMSDK` set** (`EMSDK=C:/emsdk
+  tools\build-wasm.bat` from Git Bash): Qt's toolchain helper reads
+  `$ENV{EMSDK}/.emscripten`, and `emsdk_env.bat` does not export it into the
+  cmake re-run ninja spawns when the script is launched from another shell.
 - **A command-line Android build needs `JAVA_HOME` set** to the JDK in
   `%APPDATA%\QtProject\QtCreator.ini` (`OpenJDKLocation`). Otherwise Gradle
   takes the Java 8 shim off `PATH` and fails at the last step; Qt Creator

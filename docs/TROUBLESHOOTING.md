@@ -3335,3 +3335,35 @@ later, push the entry when the USER acts and reconcile depth afterwards
 (`ticktimer_back_to` returns the depth that is still open so the page can
 re-mirror). Watch stack depth beside `history.length` on the probe HUD
 (slice 2) when something feels one step off.
+
+### The WebAssembly build fails at configure: `file failed to open for reading … /.emscripten`
+
+**SYMPTOM**
+```
+CMake Error at C:/Qt/6.11.1/wasm_asyncify/lib/cmake/Qt6/QtPublicWasmToolchainHelpers.cmake:12 (file):
+  file failed to open for reading (No such file or directory):
+    /.emscripten
+```
+followed by `ninja: error: rebuilding 'build.ninja': subcommand failed`, from
+`tools\build-wasm.bat`.
+
+**CAUSE**
+Qt's toolchain helper reads `$ENV{EMSDK}/.emscripten` to learn where
+Emscripten lives. `EMSDK` was empty, so it looked at the drive root. The
+script does `call C:\emsdk\emsdk_env.bat`, which sets `EMSDK` in a cmd
+session that was started from a cmd prompt - but when the script is launched
+from another shell (Git Bash's `cmd //c`, a CI step, an editor's terminal) the
+variable did not survive into the `cmake --regenerate-during-build` that ninja
+spawns. Seen 2026-11-09; the same script had built fine from a plain cmd
+prompt in September.
+
+**FIX**
+Set it yourself for the call: `EMSDK=C:/emsdk tools\build-wasm.bat` from
+Git Bash, or `set EMSDK=C:\emsdk` before running it from cmd. The build
+then configures and completes.
+
+**PREVENT**
+Treat `EMSDK` as an input of the build, not something the script conjures:
+if the first line of the configure output is not "Using Qt kit", check
+`echo %EMSDK%` before anything else. (A future `build-wasm.bat` could set it
+explicitly from the path it already checks for `emsdk_env.bat`.)

@@ -286,6 +286,8 @@ set(UI_SOURCES
     include/Version.h
     include/WebNav.h       # UX-3: the web build's popstate door onto NavStack
     src/WebNav.cpp
+    include/WebPerf.h      # UX-11: startup marks + paint counter for the ?probe HUD
+    src/WebPerf.cpp
 )
 
 qt_add_executable(ticktimer

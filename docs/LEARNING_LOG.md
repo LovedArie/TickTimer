@@ -182,3 +182,62 @@ and a tab drops the entry.
 WebAssembly, and the bridge in `index.html` needs an iPhone and the live
 server to be seen working. It is a QA row now, with the probe HUD (slice 2)
 as the way to watch stack depth beside `history.length`.
+
+---
+
+## 2 · Slice 2 — the web HUD: measure before you optimise
+
+**The problem.** "The iPhone web app feels slow" (B11) had no number
+attached, and could not get one: Safari on iOS has no developer console, no
+long-task observer, and nothing in the app recorded when its startup phases
+happened or how much it painted. The only figure anyone had was the size of
+the download. Sites' rule from the project's reference list applies
+directly: measure the real behaviour before changing anything.
+
+**What was built.** Behind the `?probe` switch the page already had, a small
+HUD drawn in the DOM above the Qt canvas (`web/index.html`), fed by a tiny
+C++ half (`include/WebPerf.h`, `src/WebPerf.cpp`):
+
+| Line | Measures | Why this and not something else |
+|---|---|---|
+| frames | gaps between consecutive animation frames, p50 / p95 / max, and how many exceeded 50 ms; tap to reset | the wasm work runs on the browser's main thread, so a long gap *is* a long task; Safari ships no other detector |
+| paint | paints of top-level windows per second and the device pixels they covered | at DPR 3 a full-window frame is about 3 Mpx; this tells whether a scroll repaints the viewport or the window |
+| back | NavStack depth beside `history.length` | they must agree; a step apart means a history entry was pushed outside a tap and iOS dropped it |
+| wasm | wire size and whether the module came from the network or the cache | cold minus warm is the download; everything after is compile plus Qt startup |
+| startup | a waterfall of marks: script, qtLoad, download first and last byte, Qt loaded, then the C++'s own `main`, `theme`, `login-open`, `first-loop`, and the browser's first-contentful-paint | each gap names one phase: download, compile and instantiate, Qt's runtime, ours |
+
+**The C++ and Qt ideas this slice leans on.**
+
+- **An application-wide event filter as a measuring instrument.**
+  `installPaintCounter()` installs one `QObject` on the application; its
+  `eventFilter` sees every `QEvent::Paint` before the widget does, counts the
+  ones aimed at top-level windows, and sums their dirty region in device
+  pixels (`width × height × dpr²`). Children are skipped on purpose: a paint
+  reaches every child with its own region, and adding those would count the
+  same pixels several times. The same filter technique carries the Back key
+  in slice 1 and the dialog fitting since v30.5. (`src/WebPerf.cpp`)
+- **A timer owned by the thing it reports for.** The counter's `QTimer` is a
+  child of the counter, which is a child of the application, so Qt's parent
+  tree destroys all of it at exit and nothing is leaked or dangling.
+- **Synchronous marks.** `webperf::mark()` runs the JavaScript in the same
+  call stack as the C++ line (`EM_ASM`), so the timestamp the page takes is
+  the moment the line ran, not the next turn of the browser's loop. A
+  zero-timer after `login.open()` marks `first-loop`, the first time the
+  event loop turns after construction, which is at most one raster away
+  from the first frame. (`src/main.cpp`)
+- **Compiled out where it does not apply.** The whole C++ half is under
+  `#ifdef Q_OS_WASM`, with empty functions elsewhere, and the counter is
+  installed only when `TICKTIMER_PROBE` is set. The desktop and Android
+  binaries are byte-for-byte unaffected, and the web app without `?probe`
+  constructs nothing. This is the same contract `ProbeOverlay` set: a
+  diagnostic you can switch on is a diagnostic that costs nothing when off.
+- **Why `first-contentful-paint` is a free mark.** The browser records its
+  first contentful paint when the canvas is first non-white, which is Qt's
+  first `putImageData`. That is exactly "Qt's first frame", from the only
+  clock that cannot be argued with.
+
+**What happens next.** The HUD is an instrument, not a result. The owner
+redeploys `/app/` (release step 7), opens it on the iPhone with `?probe`,
+and writes the cold and warm numbers for idle, a flick-scroll and a page
+switch into the QA checklist. Slice 9 then has a baseline to beat when it
+tries the stock (non-asyncify) kit, caching, and a smaller repaint area.

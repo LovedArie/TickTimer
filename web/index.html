@@ -111,6 +111,7 @@
     <script src="qtloader.js"></script>
     <script>
       (async function () {
+        const scriptStart = performance.now(); // UX-11: the HUD's first mark
         const boot   = document.querySelector('#boot');
         const screen = document.querySelector('#screen');
         const msg    = document.querySelector('#bootmsg');
@@ -189,6 +190,95 @@
         // throws a named error if ENV was not exported — which is what
         // QT_WASM_EXTRA_EXPORTED_METHODS in CMakeLists.txt is for.
         const qtEnvironment = params.has('probe') ? { TICKTIMER_PROBE: '1' } : {};
+
+        // ---- the performance HUD (UX-11, slice 2) -------------------------
+        //
+        // "The iPhone web app feels slow" could not be answered: Safari on iOS
+        // has no console, no long-task observer, and nothing recorded WHEN the
+        // startup phases happened or HOW MUCH the app paints. This draws the
+        // numbers on the page, behind the same ?probe switch as the layout
+        // probe, in the DOM above the Qt canvas.
+        //
+        //   frames   gaps between consecutive animation frames. The wasm work
+        //            runs on the main thread, so a gap much longer than 16.7ms
+        //            IS a long task - the detector Safari does not ship.
+        //            Tap the HUD to reset them, then scroll, or switch pages.
+        //   paint    what the C++ reports once a second (WebPerf.cpp): paints
+        //            of top-level windows and the device pixels they covered.
+        //            At DPR 3 a full-window frame is ~3 Mpx.
+        //   back     NavStack depth beside history.length - they must agree,
+        //            or a pushState happened outside a tap (WebNav.h).
+        //   wasm     the module's wire size and whether it came from cache.
+        //   startup  every mark in order: this script, qtLoad, the download,
+        //            Qt loaded, the C++'s own marks (main, theme, login-open,
+        //            first-loop) and the browser's first-contentful-paint,
+        //            which fires at Qt's first putImageData - the first frame.
+        const marks = [];
+        const markAt = (name, t) => marks.push([name, t]);
+        window.ttMark = (name) => markAt(name, performance.now());
+        markAt('script', scriptStart);
+        let paintsPerSec = 0, mpxPerSec = 0;
+        window.ttPaint = (paints, px) => { paintsPerSec = paints; mpxPerSec = px / 1e6; };
+        let downloadFirst = false, downloadDone = false;
+        if (params.has('probe')) {
+          const hud = document.createElement('pre');
+          hud.id = 'hud';
+          hud.style.cssText =
+            'position:fixed; right:8px; top:calc(8px + env(safe-area-inset-top, 0px)); '
+            + 'z-index:9999; margin:0; padding:8px 10px; max-width:92vw; overflow:hidden; '
+            + 'font:11px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space:pre; '
+            + 'color:#fff; background:rgba(39,44,51,.86); border-radius:8px; '
+            + 'pointer-events:auto; touch-action:none; user-select:none; -webkit-user-select:none;';
+          document.body.appendChild(hud);
+
+          let last = performance.now();
+          const gaps = [];
+          let longCount = 0;
+          const reset = () => { gaps.length = 0; longCount = 0; };
+          hud.addEventListener('pointerdown', (e) => { e.stopPropagation(); reset(); });
+          const frame = (now) => {
+            const d = now - last;
+            last = now;
+            gaps.push(d);
+            if (gaps.length > 600) gaps.shift();
+            if (d > 50) longCount += 1;
+            requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+
+          const pct = (arr, p) => {
+            if (!arr.length) return 0;
+            const s = arr.slice().sort((a, b) => a - b);
+            return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1)))];
+          };
+          const render = () => {
+            const fcp = performance.getEntriesByType('paint')
+                          .find((e) => e.name === 'first-contentful-paint');
+            const wasm = performance.getEntriesByType('resource')
+                           .find((r) => r.name.endsWith('.wasm'));
+            let out = 'TickTimer probe - tap to reset frames\n';
+            out += 'frames  p50 ' + pct(gaps, .5).toFixed(1) + '  p95 ' + pct(gaps, .95).toFixed(1)
+                 + '  max ' + (gaps.length ? Math.max.apply(null, gaps) : 0).toFixed(0)
+                 + ' ms  >50ms ' + longCount + '\n';
+            out += 'paint   ' + paintsPerSec + '/s  ' + mpxPerSec.toFixed(2) + ' Mpx/s  dpr '
+                 + devicePixelRatio + '\n';
+            out += 'back    depth ' + (window.ttNavDepth || 0) + '  history ' + history.length + '\n';
+            if (wasm) {
+              out += 'wasm    ' + (wasm.transferSize / 1048576).toFixed(1) + ' MB wire ('
+                   + (wasm.transferSize ? 'network' : 'cache') + ')  '
+                   + (wasm.duration / 1000).toFixed(2) + ' s\n';
+            }
+            out += 'startup (s from navigation)\n';
+            const all = marks.slice();
+            if (fcp) all.push(['first-contentful-paint', fcp.startTime]);
+            all.sort((a, b) => a[1] - b[1]);
+            for (const [n, t] of all)
+              out += '  ' + (t / 1000).toFixed(2).padStart(6) + '  ' + n + '\n';
+            hud.textContent = out;
+          };
+          setInterval(render, 500);
+        }
+
 
         // TICKTIMER_SERVER — the server is THIS SITE, always (31.2.1). The
         // page and the API share one origin by design (design-addendum-
@@ -273,6 +363,7 @@
             history.go(depth - navDepth);
           }
           navDepth = depth;
+          window.ttNavDepth = depth; // for the HUD
         };
         window.addEventListener('popstate', (e) => {
           if (suppress > 0) { suppress -= 1; return; }
@@ -310,6 +401,7 @@
         };
 
         try {
+          markAt('qtLoad', performance.now());
           const instance = await qtLoad({
             preRun: [function (Module) {
               try {
@@ -359,6 +451,7 @@
               containerElements: [screen],
               environment: qtEnvironment,
               onLoaded: () => {
+                markAt('onLoaded', performance.now());
                 boot.style.display = 'none';
                 screen.style.display = 'block';
 
@@ -389,6 +482,8 @@
               const m = /([\d.]+)\s*\/\s*([\d.]+)/.exec(text || '');
               if (m) {
                 const pct = Math.min(100, (parseFloat(m[1]) / parseFloat(m[2])) * 100);
+                if (!downloadFirst) { downloadFirst = true; markAt('download-first', performance.now()); }
+                if (pct >= 100 && !downloadDone) { downloadDone = true; markAt('download-done', performance.now()); }
                 fill.style.width = pct.toFixed(0) + '%';
                 msg.textContent = 'Downloading the app…';
               } else if (text) {

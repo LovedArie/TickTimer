@@ -12,7 +12,8 @@
 #include "ResponsiveWatcher.h"
 #include "SessionStore.h"
 #include "WheelGuard.h"
-#include "WebNav.h" // UX-3: the web build's Back
+#include "WebNav.h"  // UX-3: the web build's Back
+#include "WebPerf.h" // UX-11: the web build's probe HUD marks
 #include "MainWindow.h"
 
 #include <QMessageBox>
@@ -21,12 +22,14 @@
 
 #include <QApplication>
 #include <QSettings>
+#include <QTimer>
 
 #include <memory>
 
 int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
+    webperf::mark("main"); // UX-11: the first thing the C++ can say about time
 
     // These names are not decoration: QStandardPaths builds the data folder
     // from them, and QSettings builds its storage path from them. Set them
@@ -67,6 +70,7 @@ int main(int argc, char* argv[])
     // stylesheet and inherited the palette from the OS, which painted the
     // calendar black on dark-mode Windows (the story is in Theme.h).
     theme::applyTheme(app);
+    webperf::mark("theme");
 
     // Phones: a QDialog is its own top-level window, so none of the
     // container-driven layout machinery reaches it. This gives every dialog
@@ -100,6 +104,11 @@ int main(int argc, char* argv[])
     // to happen: the login below can finish without ever building a
     // window. See ProbeOverlay.h for why a console cannot do this job.
     ProbeOverlay::showIfRequested();
+    // UX-11: with the probe on, count paints and the device pixels they cover,
+    // once a second, for the page's HUD. The question it answers on a phone:
+    // does a scroll frame repaint the viewport, or the whole window?
+    if (qEnvironmentVariableIsSet("TICKTIMER_PROBE"))
+        webperf::installPaintCounter();
 
     // The server address lives in QSettings (a preference, not domain data —
     // same rule as everything else): localhost by default, editable to a
@@ -201,6 +210,10 @@ int main(int argc, char* argv[])
         app.setQuitOnLastWindowClosed(true); // from here, closing it quits
     });
     login.open();
+    webperf::mark("login-open");
+    // The first turn of the event loop: everything queued by construction
+    // has run, and the first frame is at most one raster away.
+    QTimer::singleShot(0, &app, []() { webperf::mark("first-loop"); });
 
     return app.exec(); // the Qt event loop — everything after is reactions
 }

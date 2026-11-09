@@ -58,6 +58,25 @@ sections below exist.
 
 ---
 
+## Measuring it on the phone — `?probe` (UX-11, slice 2)
+
+Open the app with `?probe` on the end of the URL (`https://…/app/?probe`).
+Two things appear: the layout probe (`ProbeOverlay`, screen geometry and the
+compact verdict) and a small dark **HUD** in the top-right corner, drawn in the
+page above the Qt canvas, because this is the platform with no console.
+
+| Line | What it says | How to use it |
+|---|---|---|
+| `frames` | gaps between consecutive animation frames: p50, p95, max, and how many were over 50 ms | **tap the HUD to reset**, then do ONE thing — flick-scroll the day, switch pages, open a block — and read it again. The wasm work runs on the main thread, so a gap far above 16.7 ms is a long task; Safari ships no other detector for them |
+| `paint` | paints of top-level windows per second and the device pixels they covered (from `WebPerf.cpp`), plus the device pixel ratio | at DPR 3 a full-window frame is about 3 Mpx. If a scroll shows ~3 Mpx per frame, the whole window is being repainted, not the viewport |
+| `back` | NavStack depth beside `history.length` | they must move together; one step apart means a `pushState` happened outside a tap (iOS drops those — `WebNav.h`) |
+| `wasm` | the module's wire size, whether it came from the network or the cache, and how long the fetch took | the cold/warm difference is the download; everything after it is compile + Qt startup |
+| `startup` | every mark in order, in seconds from navigation: `script`, `qtLoad`, `download-first`, `download-done`, `onLoaded`, then the C++'s own `main`, `theme`, `login-open`, `first-loop`, and the browser's `first-contentful-paint` (Qt's first `putImageData`, i.e. the first frame) | the gap `download-done → onLoaded` is compile + instantiate; `onLoaded → main` is Qt's runtime init; `main → first-contentful-paint` is ours |
+
+Record the numbers (cold and warm, idle, flick, page switch) in
+`QA_CHECKLIST.md` with a date. That is what BACKLOG B11 has been waiting for.
+Off `?probe` nothing is constructed: no HUD, no paint counter, no marks.
+
 ## THE QT KIT — read this before anything else
 
 **The stock WebAssembly kit from the Qt Maintenance Tool cannot run this app.**

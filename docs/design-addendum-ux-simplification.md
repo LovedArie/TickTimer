@@ -696,3 +696,33 @@ the chevron, Back returns to the origin, a tab drops the entry.
 a QA row now, with the probe HUD (slice 2) as the instrument.
 
 **Backlog.** B10 closed, F21 shipped; both lines deleted.
+
+---
+
+## Slice 2 — shipped 2026-11-09: the web HUD (UX-11, step 1)
+
+**Built.**
+- `web/index.html`: behind the existing `?probe` switch, a DOM HUD above the
+  Qt canvas. Frame gaps from a `requestAnimationFrame` loop (p50 / p95 / max /
+  count over 50 ms; tap to reset per scenario), the C++'s paint count and
+  device pixels per second, NavStack depth beside `history.length`, the wasm
+  module's wire size and cache status from Resource Timing, and a startup
+  waterfall: `script`, `qtLoad`, `download-first`, `download-done`,
+  `onLoaded`, the C++ marks, and `first-contentful-paint`.
+- `include/WebPerf.h`, `src/WebPerf.cpp` (`UI_SOURCES`): `webperf::mark()`
+  (synchronous `EM_ASM` into `window.ttMark`) and `installPaintCounter()`
+  (an application filter counting `QEvent::Paint` on top-level windows and
+  summing their dirty area × DPR², reported once a second). Both empty off
+  the web; the counter is installed only when `TICKTIMER_PROBE` is set.
+- `main.cpp` marks `main`, `theme`, `login-open` and `first-loop` (a
+  zero-timer after `open()`: the first turn of the event loop).
+
+**Deviations.** None from the plan; the "DPR experiment" and the Qt
+calibration run (steps 4–5 of the measurement plan) are deliberately not
+built — they are things to DO with the HUD, not more HUD.
+
+**Not verified.** Nothing here runs in the test suites (the web is fenced
+off) and the HUD has not been seen on an iPhone: `/app/` must be redeployed
+(release step 7) and the owner must open it with `?probe`. The page script is
+syntax-checked; the C++ is compiled for WebAssembly in the build that
+accompanies this slice. B11 stays open until numbers exist.

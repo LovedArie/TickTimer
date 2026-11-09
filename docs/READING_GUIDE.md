@@ -400,6 +400,10 @@ calendar yet.'"
   248303): the edge swipe skips the entry and no `popstate` fires. Qt delivers
   a tap synchronously, so push from the opening slot, never from a timer or a
   deferred rebuild (`WebNav.cpp`, `web/index.html`).
+- **Qt's wasm toolchain reads `$ENV{EMSDK}/.emscripten`**; with `EMSDK` unset
+  the configure dies at `/.emscripten`. `emsdk_env.bat` sets it only for a
+  cmd session started as cmd — from Git Bash, pass `EMSDK=C:/emsdk` yourself
+  (`TROUBLESHOOTING.md`).
 - **A mode ladder must be DESCENDABLE**: the layout at one size class has to be
   able to shrink PAST the breakpoint that enters the class below, or that class
   is unreachable. A 236px unwrappable tagline hidden only at Compact kept
