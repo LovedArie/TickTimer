@@ -177,6 +177,13 @@ void MobileNavBar::addTab(int pageIndex, NavIcon icon, const QString& tooltip)
     m_tabs.append({pageIndex, b});
 }
 
+void MobileNavBar::setTabVisible(int pageIndex, bool visible)
+{
+    for (const Tab& t : m_tabs)
+        if (t.pageIndex == pageIndex)
+            t.button->setVisible(visible);
+}
+
 void MobileNavBar::setCurrentPage(int pageIndex)
 {
     // Every tab set explicitly, including to false. See the header: an

@@ -4,6 +4,7 @@
 
 #include "AppData.h"
 #include "LlmQuickAddClient.h"
+#include "Features.h" // UX-1: Ask AI exists only while the assistant is on
 #include "QuickAddParser.h"
 #include "QuickAddPreview.h"
 
@@ -82,7 +83,9 @@ QuickCaptureOverlay::QuickCaptureOverlay(AppData* data, QWidget* parent)
 static QString defaultHint()
 {
     return QObject::tr(
-        "Enter adds · Ctrl+Enter asks AI ✨ · click away or Esc closes");
+        features::enabled(features::Feature::Assistant)
+            ? "Enter adds · Ctrl+Enter asks AI ✨ · click away or Esc closes"
+            : "Enter adds · click away or Esc closes");
 }
 
 void QuickCaptureOverlay::popup()
@@ -173,6 +176,10 @@ void QuickCaptureOverlay::renderParse(const nlp::ParsedTask& p, bool fromAi)
 
 void QuickCaptureOverlay::requestAiParse()
 {
+    if (!features::enabled(features::Feature::Assistant)) {
+        m_hint->setText(tr("Ask AI is off (Settings → Features)"));
+        return; // UX-1: nothing leaves the machine while the assistant is off
+    }
     const QString text = m_input->text().trimmed();
     if (text.isEmpty())
         return;

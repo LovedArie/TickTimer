@@ -135,6 +135,12 @@ public:
     // tabs are not history (HIG and Material agree).
     void pushPage(int index);
 
+    // UX-1: re-read the Features registry and TELL the navigation, the
+    // planner and the header. Called once after construction and after
+    // Settings is accepted - pull, not push, like applyDisplayPrefs().
+    // Public for the same reason showPage() is: a seam the tests press.
+    void applyFeatures();
+
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     // The window's close is our shutdown hook: commit any live interval,
@@ -189,6 +195,8 @@ private:
     // call ONE function each rather than duplicating a dialog invocation.
     void buildProfileMenu(class QMenu* menu);
     void openSettings();
+    // UX-2: forget this device and quit; the next launch asks who you are.
+    void signOut();
     void openSyncDialog();
     void openSharingDialog();
     void promptSignIn();

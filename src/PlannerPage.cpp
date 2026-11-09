@@ -1,5 +1,7 @@
 #include "PlannerPage.h"
 
+#include "Features.h" // UX-1: the Day summary and the needs-a-block strip are switches
+
 #include "Stats.h"
 
 #include "AgendaWidget.h"
@@ -547,8 +549,10 @@ void PlannerPage::applyLayoutMode(responsive::Mode mode)
     // the drawer decides when it is seen — driving its visibility from the
     // size class here hid it inside its own sheet, which rendered as an empty
     // grey panel with no error anywhere.
+    m_lastMode = mode;
     if (!m_phoneShell)
-        m_glance->setVisible(mode == responsive::Mode::Expanded);
+        m_glance->setVisible(m_glanceEnabled
+                             && mode == responsive::Mode::Expanded);
 
     // ---- give the agenda its room back --------------------------------------
     // The day grid is the reason this page exists, and on a phone it was
@@ -633,11 +637,24 @@ void PlannerPage::openGlanceDrawer()
         m_glanceDrawer->open();
 }
 
+void PlannerPage::setGlanceEnabled(bool on)
+{
+    if (m_glanceEnabled == on)
+        return;
+    m_glanceEnabled = on;
+    if (!on && m_glanceDrawer && m_glanceDrawer->isOpen())
+        m_glanceDrawer->closePanel();
+    applyLayoutMode(m_lastMode); // re-decides the column with the new switch
+    refreshAttentionStrip();
+}
+
 void PlannerPage::refreshAttentionStrip()
 {
     if (!m_attentionStrip)
         return;
-    const bool wants = m_glance && m_glance->needsAttention();
+    const bool wants = m_glanceEnabled
+                       && features::enabled(features::Feature::NeedsBlock)
+                       && m_glance && m_glance->needsAttention();
     m_attentionStrip->setVisible(wants);
     if (wants)
         m_attentionStrip->setText(tr("Some tasks need a block  ·  tap to review"));

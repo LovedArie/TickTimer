@@ -38,6 +38,9 @@ record and a queue have opposite lifetimes, so they never share a file.**
 
 **The one-page map, before any of the below:** `ARCHITECTURE.md` (arc42 with
 the 4+1 views; §9 explains that the design addenda are this project's ADRs).
+`include/Features.h` is the shortest complete example of the house style: a
+closed enum, a constexpr table, two static_asserts, two free functions — and
+every optional feature in the app hangs off it.
 `UX_RESEARCH.md` is the page-by-page account of the UI as a user meets it.
 
 ---

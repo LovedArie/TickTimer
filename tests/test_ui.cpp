@@ -37,6 +37,9 @@
 #include "Theme.h"     // 31.2.0 -- the now-line's colour, pinned by pixel
 #include "UndoBar.h"    // 31.2.0 -- the corner Undo after a drag
 #include "NavStack.h"   // UX-3 -- the one Back stack
+#include "Features.h"   // UX-1 -- the Features registry
+#include "NeedsBlockCard.h"
+#include "Version.h"
 #include "WheelGuard.h" // 31.2.0 (B8) -- the wheel guard under test
 #include "TaskDetailDialog.h" // v28.5 — the piece-panel navigation tests
 #include "TaskDetailPanel.h"  // v28.6 — the docked panel tests
@@ -3089,25 +3092,51 @@ private slots:
     // says where the fix is — the first failure every new user hits.
     void captureOverlayAiWithoutKeyExplainsItself()
     {
+        // UX-1: two reasons Ask AI can decline, each with its own sentence.
+        // With no key the AI assistant FEATURE defaults off (Features.h), so
+        // the first thing a person meets is "it is off, and here is where
+        // the switch is" - not a complaint about a key for a feature they
+        // never turned on. Switched on with still no key, the old guidance
+        // about the key is what shows. (Assumes no ANTHROPIC_API_KEY in the
+        // test environment - true for CI and this sandbox.)
         AppData data;
         data.addCategory("School", QColor("#4C6FE0"));
-        QuickCaptureOverlay overlay(&data);
-        overlay.popup();
+        const auto askAi = [&](QuickCaptureOverlay& overlay) {
+            overlay.popup();
+            auto* input = overlay.findChild<QLineEdit*>();
+            QVERIFY(input);
+            QTest::keyClicks(input, "dentist next week sometime");
+            QTest::keyClick(input, Qt::Key_Return, Qt::ControlModifier);
+        };
+        const auto hintContaining = [&](QuickCaptureOverlay& overlay,
+                                        const QString& word) -> QLabel* {
+            for (QLabel* l : overlay.findChildren<QLabel*>())
+                if (l->text().contains(word))
+                    return l;
+            return nullptr;
+        };
 
-        auto* input = overlay.findChild<QLineEdit*>();
-        QVERIFY(input);
-        QTest::keyClicks(input, "dentist next week sometime");
-        QTest::keyClick(input, Qt::Key_Return, Qt::ControlModifier);
-
-        // No task was committed (Ctrl+Enter asks, never adds) and the hint
-        // carries the guidance. (Assumes no ANTHROPIC_API_KEY in the test
-        // environment — true for CI and this sandbox.)
-        QCOMPARE(data.tasks().size(), 0);
-        QLabel* hint = nullptr;
-        for (QLabel* l : overlay.findChildren<QLabel*>())
-            if (l->text().contains(QStringLiteral("key")))
-                hint = l;
-        QVERIFY2(hint, "the hint line must explain the missing key");
+        {
+            QSettings().remove(QStringLiteral("features/assistant"));
+            QuickCaptureOverlay overlay(&data);
+            askAi(overlay);
+            QCOMPARE(data.tasks().size(), 0); // Ctrl+Enter asks, never adds
+            QVERIFY2(hintContaining(overlay, QStringLiteral("Features")),
+                     "with the assistant off, the hint must say where the "
+                     "switch is");
+        }
+        {
+            features::setEnabled(features::Feature::Assistant, true);
+            struct Restore {
+                ~Restore() { QSettings().remove(QStringLiteral("features/assistant")); }
+            } restore;
+            QuickCaptureOverlay overlay(&data);
+            askAi(overlay);
+            QCOMPARE(data.tasks().size(), 0);
+            QVERIFY2(hintContaining(overlay, QStringLiteral("key")),
+                     "with the assistant on and no key, the hint line must "
+                     "explain the missing key");
+        }
     }
 
     // v21.2: an AI reply ARMS the commit — Enter then commits the model's
@@ -7200,6 +7229,178 @@ private slots:
         w.showPage(0); // ...then a tab moves on: the entry is dropped
         QCOMPARE(NavStack::app().depth(), base);
         QVERIFY(!back->isVisible());
+    }
+
+    // ======================================================================
+    // UX-1 (slice 3) — the Features registry: off means gone.
+    // ======================================================================
+    static void clearFeaturePrefs()
+    {
+        QCoreApplication::setApplicationName(QStringLiteral("TickTimerTest"));
+        QSettings s;
+        s.remove(QStringLiteral("features"));
+        s.sync();
+    }
+
+    void theFeaturesPageListsEverySwitchAndWritesOnlyOnOk()
+    {
+        clearFeaturePrefs();
+        struct Restore { ~Restore() { clearFeaturePrefs(); } } restore;
+
+        SettingsDialog dialog;
+        auto* nav = dialog.findChild<QListWidget*>();
+        QVERIFY(nav);
+        QCOMPARE(nav->item(0)->text(), QStringLiteral("Features")); // first
+
+        for (const features::Info& row : features::kTable) {
+            auto* box = dialog.findChild<QCheckBox*>(
+                QStringLiteral("feature_") + QLatin1String(row.key));
+            QVERIFY2(box, row.key);
+            QCOMPARE(box->isChecked(), features::enabled(row.id));
+        }
+
+        // Switching a feature off takes its page out of the nav NOW...
+        auto* needs =
+            dialog.findChild<QCheckBox*>(QStringLiteral("feature_needsBlock"));
+        QVERIFY(needs && needs->isChecked());
+        int needsRow = -1;
+        for (int r = 0; r < nav->count(); ++r)
+            if (nav->item(r)->text() == QStringLiteral("Needs a block"))
+                needsRow = r;
+        QVERIFY(needsRow >= 0);
+        QVERIFY(!nav->item(needsRow)->isHidden());
+        needs->setChecked(false);
+        QVERIFY(nav->item(needsRow)->isHidden());
+        needs->setChecked(true);
+        QVERIFY(!nav->item(needsRow)->isHidden());
+        needs->setChecked(false);
+
+        // ...but nothing is written until OK: the dialog's one promise.
+        QVERIFY(features::enabled(features::Feature::NeedsBlock));
+        auto* buttons = dialog.findChild<QDialogButtonBox*>();
+        QVERIFY(buttons);
+        buttons->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(!features::enabled(features::Feature::NeedsBlock));
+    }
+
+    void aFeatureThatIsOffHasNoButtonAndNoTab()
+    {
+        clearFeaturePrefs();
+        clearWindowPrefs();
+        features::setEnabled(features::Feature::Pomodoro, false);
+        features::setEnabled(features::Feature::Assistant, false);
+        features::setEnabled(features::Feature::SpecialDays, false);
+        struct Restore {
+            ~Restore() { clearFeaturePrefs(); clearWindowPrefs(); }
+        } restore;
+
+        // Desktop: the rail.
+        {
+            MainWindow w(QStringLiteral("phanp"));
+            w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            const auto railButton = [&](const QString& text) -> QToolButton* {
+                for (QToolButton* b : w.findChildren<QToolButton*>())
+                    if (b->objectName() == QStringLiteral("nav")
+                        && b->text().contains(text))
+                        return b;
+                return nullptr;
+            };
+            QVERIFY(railButton(QStringLiteral("Calendar"))
+                    && railButton(QStringLiteral("Calendar"))->isVisible());
+            QVERIFY(railButton(QStringLiteral("Pomodoro"))
+                    && !railButton(QStringLiteral("Pomodoro"))->isVisible());
+            QVERIFY(railButton(QStringLiteral("Assistant"))
+                    && !railButton(QStringLiteral("Assistant"))->isVisible());
+            QVERIFY(railButton(QStringLiteral("Special days"))
+                    && !railButton(QStringLiteral("Special days"))->isVisible());
+
+            // Standing on a page that goes off: the calendar is home.
+            auto* stack = w.findChild<QStackedWidget*>();
+            QVERIFY(stack);
+            features::setEnabled(features::Feature::Pomodoro, true);
+            w.applyFeatures();
+            QVERIFY(railButton(QStringLiteral("Pomodoro"))->isVisible());
+            w.showPage(4);
+            QCOMPARE(stack->currentIndex(), 4);
+            features::setEnabled(features::Feature::Pomodoro, false);
+            w.applyFeatures();
+            QCOMPARE(stack->currentIndex(), 0);
+        }
+
+        // Phone: the tabs.
+        {
+            struct CompactMode {
+                CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
+                ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+            } compactMode;
+            MainWindow w(QStringLiteral("phanp"));
+            w.resize(360, 800);
+            w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            auto* bar = w.findChild<MobileNavBar*>();
+            QVERIFY(bar);
+            int visibleTabs = 0;
+            for (QAbstractButton* b : bar->findChildren<QAbstractButton*>())
+                if (b->isVisible())
+                    ++visibleTabs;
+            QCOMPARE(visibleTabs, 3); // Calendar, Upcoming, Life areas
+        }
+    }
+
+    void theNeedsBlockCardIsGoneWhenItsFeatureIsOffAndTheGateOpens()
+    {
+        clearNeedsBlockPrefs();
+        clearFeaturePrefs();
+        features::setEnabled(features::Feature::NeedsBlock, false);
+        struct Restore {
+            ~Restore() { clearFeaturePrefs(); clearNeedsBlockPrefs(); }
+        } restore;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4A7CC4"));
+        const QString id  = data.addTask("Lab 4", cat,
+                                         QDate::currentDate().addDays(3));
+        data.setTaskPriority(id, Task::Priority::Urgent); // would gate
+
+        TrackerService tracker(&data);
+        GlancePanel panel(&data, &tracker);
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
+        panel.refresh();
+
+        auto* content =
+            panel.findChild<QWidget*>(QStringLiteral("glanceContent"));
+        auto* card = panel.findChild<NeedsBlockCard*>();
+        QVERIFY(content && card);
+        QVERIFY(content->isVisible()); // no gate while the card is off
+        QVERIFY(!card->isVisible());   // and no card
+
+        // Back on: the gate returns exactly as designed, data intact.
+        features::setEnabled(features::Feature::NeedsBlock, true);
+        panel.refresh();
+        QVERIFY(!content->isVisible());
+        QVERIFY(card->isVisible());
+    }
+
+    void aboutShowsTheVersionAndOffersSignOut()
+    {
+        SettingsDialog dialog(nullptr, QString(), QStringLiteral("phanp"));
+        auto* nav = dialog.findChild<QListWidget*>();
+        QVERIFY(nav);
+        QCOMPARE(nav->item(nav->count() - 1)->text(), QStringLiteral("About"));
+
+        bool versionShown = false;
+        for (QLabel* l : dialog.findChildren<QLabel*>())
+            if (l->text().contains(version::current()))
+                versionShown = true;
+        QVERIFY2(versionShown, "the version was shown nowhere before UX-2");
+
+        auto* out = dialog.findChild<QPushButton*>(QStringLiteral("signOutButton"));
+        QVERIFY(out && out->isEnabled());
+        QSignalSpy asked(&dialog, &SettingsDialog::signOutRequested);
+        out->click();
+        QCOMPARE(asked.count(), 1); // the dialog relays; the window acts
     }
 };
 

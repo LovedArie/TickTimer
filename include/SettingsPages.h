@@ -46,6 +46,8 @@
 
 #include <initializer_list>
 
+#include "Features.h" // UX-1: the registry the Features page renders
+
 class ChatClient;
 class QCheckBox;
 class QComboBox;
@@ -135,7 +137,7 @@ class AgendaSettingsPage : public SettingsPage
 public:
     explicit AgendaSettingsPage(QWidget* parent = nullptr);
 
-    QString title() const override { return tr("Agenda"); }
+    QString title() const override { return tr("Day & week"); }
     void    save() override;
 
 private:
@@ -275,6 +277,61 @@ private:
 // belongs to its owner; unrecognised sections are re-read at save time and
 // written back untouched.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Features — the FIRST page (UX-1, slice 3): one switch per feature, from
+// the registry in Features.h, grouped by what the user is doing. Each row is
+// a noun phrase, one line of "what appears", and a checkbox named
+// feature_<key>. save() writes every switch; the dialog listens to toggled()
+// so a page that belongs to a feature can step out of the nav the moment its
+// switch goes off (and back when it goes on) - before OK, because the user
+// is looking at the nav while deciding.
+//
+// Core is written down as NOT a switch, in the page's own words, so nobody
+// goes looking for the Calendar's off button.
+// ---------------------------------------------------------------------------
+class FeaturesSettingsPage : public SettingsPage
+{
+    Q_OBJECT
+public:
+    explicit FeaturesSettingsPage(QWidget* parent = nullptr);
+
+    QString title() const override { return tr("Features"); }
+    void    save() override;
+
+    // The UNSAVED state of one switch - what the dialog shows its nav by.
+    bool isOn(features::Feature feature) const;
+
+signals:
+    void toggled(features::Feature feature, bool on);
+
+private:
+    struct Row
+    {
+        features::Feature feature;
+        QCheckBox*        box;
+    };
+    QVector<Row> m_rows;
+};
+
+// ---------------------------------------------------------------------------
+// About — the LAST page (UX-2): the version (which was shown nowhere), who
+// is signed in, where the planner file is, what leaves this machine, and
+// Sign out. save() has nothing to write; the page is information plus one
+// verb, and the verb is a signal the window answers.
+// ---------------------------------------------------------------------------
+class AboutSettingsPage : public SettingsPage
+{
+    Q_OBJECT
+public:
+    explicit AboutSettingsPage(QString username, QWidget* parent = nullptr);
+
+    QString title() const override { return tr("About"); }
+    void    save() override {}
+
+signals:
+    void signOutRequested();
+};
+
 class MemorySettingsPage : public SettingsPage
 {
     Q_OBJECT

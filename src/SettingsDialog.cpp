@@ -12,8 +12,11 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
-SettingsDialog::SettingsDialog(QWidget* parent, QString memoryPath)
-    : QDialog(parent), m_memoryPath(std::move(memoryPath))
+SettingsDialog::SettingsDialog(QWidget* parent, QString memoryPath,
+                               QString username)
+    : QDialog(parent)
+    , m_memoryPath(std::move(memoryPath))
+    , m_username(std::move(username))
 {
     setWindowTitle(tr("Settings"));
     setModal(true);
@@ -68,16 +71,45 @@ SettingsDialog::SettingsDialog(QWidget* parent, QString memoryPath)
     // dozen widgets, built once, on a click the user made deliberately.
     // Optimising a cost nobody can perceive by breaking the test suite is a
     // bad trade twice over.
+    // UX-1: Features FIRST. It is the page that decides which of the others
+    // have any business being in the nav.
+    auto* featuresPage = new FeaturesSettingsPage(this);
+    addPage(featuresPage);
     addPage(new AgendaSettingsPage(this));
-    addPage(new NeedsBlockSettingsPage(this));
-    addPage(new CatchUpSettingsPage(this)); // v26.2 — the refactor's payoff:
-                                            // this line is the WHOLE cost of
-                                            // a new settings section
-    addPage(new AssistantSettingsPage(this));
+    auto* needsBlockPage = new NeedsBlockSettingsPage(this);
+    addPage(needsBlockPage);
+    auto* catchUpPage = new CatchUpSettingsPage(this); // v26.2 — the refactor's
+    addPage(catchUpPage);                              // payoff: one line per
+                                                       // settings section
+    auto* assistantPage = new AssistantSettingsPage(this);
+    addPage(assistantPage);
     // v30.0 — the memory file (§L). The path arrives from the composition
     // root because only IT knows which account is logged in; an empty one
     // means the global file, the same fallback JsonStore already uses.
-    addPage(new MemorySettingsPage(m_memoryPath, this));
+    auto* memoryPage = new MemorySettingsPage(m_memoryPath, this);
+    addPage(memoryPage);
+    auto* aboutPage = new AboutSettingsPage(m_username, this);
+    addPage(aboutPage);
+    connect(aboutPage, &AboutSettingsPage::signOutRequested,
+            this, &SettingsDialog::signOutRequested);
+
+    // A feature's own page follows its switch - now, in the nav, not after
+    // OK. The Assistant owns two pages (provider and memory).
+    const auto follow = [this, featuresPage](features::Feature feature,
+                                             QVector<SettingsPage*> pages) {
+        for (SettingsPage* p : pages)
+            setPageVisible(p, featuresPage->isOn(feature));
+        connect(featuresPage, &FeaturesSettingsPage::toggled, this,
+                [this, feature, pages](features::Feature changed, bool on) {
+                    if (changed != feature)
+                        return;
+                    for (SettingsPage* p : pages)
+                        setPageVisible(p, on);
+                });
+    };
+    follow(features::Feature::NeedsBlock, {needsBlockPage});
+    follow(features::Feature::CatchUp, {catchUpPage});
+    follow(features::Feature::Assistant, {assistantPage, memoryPage});
 
     // Nav drives stack. No lambda, no glue: currentRowChanged carries an int
     // and setCurrentIndex takes an int, and addPage() guarantees the two
@@ -91,13 +123,20 @@ SettingsDialog::SettingsDialog(QWidget* parent, QString memoryPath)
     // control-to-control instead would be a feedback loop; going through the
     // thing they both change cannot be, because setCurrentIndex to the index
     // it already holds emits nothing.
-    connect(m_sectionPicker, &QComboBox::currentIndexChanged,
-            m_stack, &QStackedWidget::setCurrentIndex);
+    //
+    // UX-1: the picker lists only the VISIBLE pages, so its rows no longer
+    // line up with the stack by position; each item carries its stack index
+    // as data instead (the MobileNavBar lesson: the mapping is data).
+    connect(m_sectionPicker, &QComboBox::currentIndexChanged, this,
+            [this](int row) {
+                if (row >= 0)
+                    m_stack->setCurrentIndex(m_sectionPicker->itemData(row).toInt());
+            });
     connect(m_stack, &QStackedWidget::currentChanged, this, [this](int i) {
         QSignalBlocker navQuiet(m_nav);
         QSignalBlocker pickerQuiet(m_sectionPicker);
         m_nav->setCurrentRow(i);
-        m_sectionPicker->setCurrentIndex(i);
+        m_sectionPicker->setCurrentIndex(m_sectionPicker->findData(i));
     });
     m_nav->setCurrentRow(0);
 
@@ -135,9 +174,33 @@ SettingsDialog::SettingsDialog(QWidget* parent, QString memoryPath)
 void SettingsDialog::addPage(SettingsPage* page)
 {
     m_nav->addItem(page->title());
-    m_sectionPicker->addItem(page->title());
     m_stack->addWidget(page);
     m_pages.append(page);
+    rebuildPicker();
+}
+
+void SettingsDialog::setPageVisible(SettingsPage* page, bool on)
+{
+    const int i = m_pages.indexOf(page);
+    if (i < 0)
+        return;
+    m_nav->item(i)->setHidden(!on);
+    rebuildPicker();
+    // Standing on a page that just left the nav: go back to Features,
+    // which is where the switch that did this lives.
+    if (!on && m_stack->currentIndex() == i)
+        m_stack->setCurrentIndex(0);
+}
+
+void SettingsDialog::rebuildPicker()
+{
+    QSignalBlocker quiet(m_sectionPicker);
+    const int current = m_stack ? m_stack->currentIndex() : 0;
+    m_sectionPicker->clear();
+    for (int i = 0; i < m_pages.size(); ++i)
+        if (!m_nav->item(i)->isHidden())
+            m_sectionPicker->addItem(m_pages[i]->title(), i);
+    m_sectionPicker->setCurrentIndex(m_sectionPicker->findData(current));
 }
 
 void SettingsDialog::save()

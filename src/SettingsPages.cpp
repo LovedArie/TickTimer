@@ -7,6 +7,8 @@
 #include "Prefs.h"
 #include "Widgets.h"     // timeLabel
 #include "MemoryStore.h" // the sidecar this page edits (§L)
+#include "JsonStore.h"   // About: where the planner file is
+#include "Version.h"     // About: the version, at last on screen
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -132,6 +134,153 @@ ReturnPolicy readPolicyEditor(const PolicyEditor& e)
 }
 
 } // namespace settingsui
+
+
+// ===========================================================================
+// Features (UX-1)
+// ===========================================================================
+
+FeaturesSettingsPage::FeaturesSettingsPage(QWidget* parent) : SettingsPage(parent)
+{
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(10);
+
+    auto* intro = new QLabel(
+        tr("The calendar, life areas and tasks, Upcoming and quick capture are "
+           "always on. Everything below can be switched off. Off means it "
+           "disappears from the app; what it recorded is kept, and comes back "
+           "with it."),
+        this);
+    intro->setObjectName("sub");
+    intro->setWordWrap(true);
+    layout->addWidget(intro);
+
+    // Rows in REGISTRY order, under their group's heading the first time the
+    // group appears. The table is the only place the order is written.
+    features::Group current = features::Group::Planning;
+    bool first = true;
+    for (const features::Info& info : features::kTable) {
+        if (first || info.group != current) {
+            current = info.group;
+            first   = false;
+            auto* heading = new QLabel(features::groupTitle(current), this);
+            heading->setObjectName("h2");
+            layout->addSpacing(6);
+            layout->addWidget(heading);
+        }
+
+        auto* row = new QWidget(this);
+        auto* rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setSpacing(12);
+
+        auto* text = new QVBoxLayout;
+        text->setContentsMargins(0, 0, 0, 0);
+        text->setSpacing(2);
+        auto* name = new QLabel(features::title(info.id), row);
+        name->setStyleSheet(QStringLiteral("font-weight:600;"));
+        auto* appears = new QLabel(features::appears(info.id), row);
+        appears->setObjectName("sub");
+        appears->setWordWrap(true);
+        text->addWidget(name);
+        text->addWidget(appears);
+
+        auto* box = new QCheckBox(row);
+        box->setObjectName(QStringLiteral("feature_") + QLatin1String(info.key));
+        box->setChecked(features::enabled(info.id));
+        const features::Feature feature = info.id;
+        connect(box, &QCheckBox::toggled, this,
+                [this, feature](bool on) { emit toggled(feature, on); });
+
+        rowLayout->addLayout(text, 1);
+        rowLayout->addWidget(box, 0, Qt::AlignTop);
+        layout->addWidget(row);
+        m_rows.append({feature, box});
+    }
+    layout->addStretch(1);
+}
+
+void FeaturesSettingsPage::save()
+{
+    for (const Row& row : m_rows)
+        features::setEnabled(row.feature, row.box->isChecked());
+}
+
+bool FeaturesSettingsPage::isOn(features::Feature feature) const
+{
+    for (const Row& row : m_rows)
+        if (row.feature == feature)
+            return row.box->isChecked();
+    return features::enabled(feature);
+}
+
+// ===========================================================================
+// About (UX-2)
+// ===========================================================================
+
+AboutSettingsPage::AboutSettingsPage(QString username, QWidget* parent)
+    : SettingsPage(parent)
+{
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(10);
+
+    auto* heading = new QLabel(tr("TickTimer %1").arg(version::current()), this);
+    heading->setObjectName("h2");
+    layout->addWidget(heading);
+
+    auto* who = new QLabel(username.isEmpty()
+                               ? tr("Not signed in — this planner is local to this machine.")
+                               : tr("Signed in as %1.").arg(username),
+                           this);
+    who->setObjectName("aboutAccount");
+    who->setWordWrap(true);
+    layout->addWidget(who);
+
+    auto* where = new QLabel(
+        tr("Your planner file: %1").arg(JsonStore::filePathForUser(username)), this);
+    where->setObjectName("sub");
+    where->setWordWrap(true);
+    where->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(where);
+
+    // What leaves this machine, said from the live configuration so it
+    // cannot drift from what the code does (UX-8).
+    const ai::Provider provider = ai::configured();
+    const bool assistantOn = features::enabled(features::Feature::Assistant);
+    auto* privacy = new QLabel(
+        assistantOn
+            ? tr("With the AI assistant on, the text of your tasks, blocks and "
+                 "memory file is sent to %1 with your key when you ask it "
+                 "something. The TickTimer server stores none of it.")
+                  .arg(provider.displayName)
+            : tr("The AI assistant is off: nothing you write is sent to any AI "
+                 "provider. Sync sends your planner only to your own TickTimer "
+                 "server."),
+        this);
+    privacy->setObjectName("sub");
+    privacy->setWordWrap(true);
+    layout->addWidget(privacy);
+
+    auto* signOut = new QPushButton(tr("Sign out"), this);
+    signOut->setObjectName(QStringLiteral("signOutButton"));
+    signOut->setEnabled(!username.isEmpty());
+    signOut->setToolTip(tr("Forgets this device and closes TickTimer; the next "
+                           "launch asks who you are."));
+    connect(signOut, &QPushButton::clicked, this,
+            &AboutSettingsPage::signOutRequested);
+    auto* signOutNote = new QLabel(
+        tr("Sign out forgets this device and closes TickTimer. The next launch "
+           "asks who you are, so someone else can log in."),
+        this);
+    signOutNote->setObjectName("sub");
+    signOutNote->setWordWrap(true);
+    layout->addSpacing(6);
+    layout->addWidget(signOut, 0, Qt::AlignLeft);
+    layout->addWidget(signOutNote);
+    layout->addStretch(1);
+}
 
 // ===========================================================================
 // Agenda

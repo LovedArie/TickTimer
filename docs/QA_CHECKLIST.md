@@ -29,7 +29,7 @@ screenshot if it is a looks thing), and put a one-line entry in
         `%LOCALAPPDATA%\Programs\TickTimer\ticktimer.exe`, and it is still
         whatever you last installed. Run `installer\ticktimer.iss` through Inno
         Setup, or launch `dist\TickTimer\ticktimer.exe` directly.
-- [ ] **Read the stamp before you believe anything.** *Help → About* must show
+- [ ] **Read the stamp before you believe anything.** *Settings → About* must show
       the version you just built.
       - **The tests do not save you here.** On 2026-08-21 all six suites were
         green against a `build-release` whose two exes still stamped **30.4.4**:
@@ -100,6 +100,14 @@ screenshot if it is a looks thing), and put a one-line entry in
       nobody had looked at a phone. Reuse a codepoint the app already draws.
 - [ ] `/app/` (the WebAssembly build) has been redeployed, not just
       `server/version.json`. Nothing hard-fails on this seam.
+- [ ] **Features: off means gone** (UX-1). In Settings → Features switch off
+      Pomodoro, the AI assistant and Special days, OK: no tab, no rail
+      button, no door from Upcoming or the menu; the capture hint no longer
+      offers Ask AI. Switch off the Needs-a-block card: the glance numbers
+      show at once with no review gate. Switch everything back on: all of
+      it returns, data intact.
+- [ ] **Sign out** (Settings → About): TickTimer closes; the next launch
+      shows the login form, not the remembered device.
 - [ ] **Back closes exactly the top thing, on both phones** (UX-3): open a
       block, Sync, Share, Compare, the Glance drawer, and Special days from
       Upcoming. Android's Back gesture and the header's ‹ each close one

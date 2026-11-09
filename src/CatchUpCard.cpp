@@ -1,5 +1,7 @@
 #include "CatchUpCard.h"
 
+#include "Features.h" // UX-1: the card is a switch
+
 #include "AppData.h"
 #include "DayBriefing.h"  // brief::clockLabel / spanLabel — the app's ONE
                           // spelling of "09:30" and "1h 05m"
@@ -225,6 +227,12 @@ QString CatchUpCard::fingerprint(const QDateTime& now) const
 void CatchUpCard::refresh(const QDateTime& now)
 {
     m_lastNow = now; // the persistent chip handler's clock (see ctor)
+    // UX-1: off means no chip in any state - not the muted ghost either.
+    if (!features::enabled(features::Feature::CatchUp)) {
+        m_lastPrint.clear();
+        hide();
+        return;
+    }
     const QString print = fingerprint(now);
     if (print == m_lastPrint)
         return;

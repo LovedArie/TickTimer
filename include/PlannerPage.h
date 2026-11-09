@@ -51,10 +51,24 @@ public:
     // the user's thumb expects it — the top right of the screen, not the top
     // right of a panel.
     void openGlanceDrawer();
-    bool hasGlanceDrawer() const { return m_glanceDrawer != nullptr; }
+    bool hasGlanceDrawer() const
+    {
+        return m_glanceDrawer != nullptr && m_glanceEnabled;
+    }
+
+    // UX-1: the Day summary is a switch. Off hides the desktop column and
+    // tells the header there is no drawer to offer; the numbers are derived,
+    // so nothing is lost and the Week/Month reviews still compute them.
+    void setGlanceEnabled(bool on);
 
     PlannerPage(AppData* data, TrackerService* tracker,
                 QWidget* parent = nullptr);
+
+private:
+    bool             m_glanceEnabled = true;
+    responsive::Mode m_lastMode      = responsive::Mode::Expanded;
+
+public:
 
     // Re-read the display preferences (prefs::) and TELL every widget that
     // cares — the day agenda and week view get the hours window; the week

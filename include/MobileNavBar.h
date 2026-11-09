@@ -79,6 +79,11 @@ public:
     // Light the tab for `pageIndex`, or none at all if no tab owns it.
     void setCurrentPage(int pageIndex);
 
+    // UX-1: a feature that is off has no tab. The bar keeps the tab (so the
+    // mapping stays data) and simply does not show it; the remaining tabs
+    // share the row.
+    void setTabVisible(int pageIndex, bool visible);
+
 signals:
     void pageRequested(int pageIndex);
 

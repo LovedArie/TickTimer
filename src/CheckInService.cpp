@@ -1,5 +1,7 @@
 #include "CheckInService.h"
 
+#include "Features.h" // UX-1: Daily check-in is a switch, read at the tap
+
 #include "AppData.h"
 #include "DayBriefing.h"
 
@@ -30,6 +32,8 @@ void CheckInService::setNowProvider(std::function<QDateTime()> provider)
 
 void CheckInService::sweep()
 {
+    if (!features::enabled(features::Feature::CheckIn))
+        return; // UX-1: off means no knock, and no ledger entry spent
     const QDateTime now = m_now();
     const QDate lastOffered =
         QDate::fromString(QSettings().value(kLastOffered).toString(),

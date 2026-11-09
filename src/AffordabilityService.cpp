@@ -1,5 +1,7 @@
 #include "AffordabilityService.h"
 
+#include "Features.h" // UX-1: Nudges is a switch, read at the tap
+
 #include "AppData.h"
 #include "NudgeClient.h"
 #include "NudgePhrasing.h"
@@ -110,6 +112,11 @@ void AffordabilityService::deliver(const QString& taskId,
 
 void AffordabilityService::sweep()
 {
+    // UX-1: the service exists whether or not the feature is on (tests and
+    // the debug panel construct and press it); what changes is that it
+    // declines here, at the one door every nudge passes through.
+    if (!features::enabled(features::Feature::Nudges))
+        return;
     const QDateTime now = m_now();
     QSettings settings;
 

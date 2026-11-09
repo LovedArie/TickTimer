@@ -90,7 +90,7 @@ one day forgets.
 | pure "brains" | `SyncPlan.h::decide`, `Compare.h`, `version::decideBanner`, `MissedBlocks.h`, `Reschedule.h`, `BlockMove.h`, `TaskCoverage.h`, `Affordability.h`, `DayLayout.h`, `ChatSession.h`, `LlmProvider.h`, `QuickAddParser` | each feature's one real judgement, extracted as a pure function so a table of microsecond tests can pin it |
 | storage | `JsonStore` (atomic `QSaveFile` write-then-replace), `PlannerStore`/`AccountStore`/`ShareStore` server-side | all JSON knowledge quarantined here |
 | wire | `AuthClient`, `SyncClient`, `ShareClient`, `UpdateClient`, `ChatClient`, `LlmQuickAddClient`, `NudgeClient`, `IntakeClient` | async `QNetworkAccessManager` → typed `Outcome` signals; POST + timeouts only, no policy |
-| policy | `SyncService`, `AffordabilityService`, `CheckInService`, `BlockAlarmService` | decides; owns injection seams (`setNowProvider`, public `sweep()`) |
+| policy | `SyncService`, `AffordabilityService`, `CheckInService`, `BlockAlarmService` | decides; owns injection seams (`setNowProvider`, public `sweep()`); **asks `features::enabled()` at the top of `sweep()`** — a switched-off feature is a service that declines, never one that does not exist |
 | glass (UI) | pages, dialogs, custom-painted widgets | reports via signals, decides nothing |
 
 The recurring shape across the networked and AI arcs is **wire / pure brain /
@@ -193,6 +193,12 @@ that tests already pin — never a second implementation of them.
   in choice → why → alternative-rejected form. Ship the addendum with the code.
 - **User preferences live in `QSettings`, domain data in `data.json`** — different
   lifetimes, deliberately never mixed. Preferences never sync.
+- **A switchable feature is a row in `Features.h`, nothing else** (UX-1). A new
+  optional feature adds one enumerator and one table row (the `static_assert`
+  insists), reads `features::enabled()` at its own tap (the service's
+  `sweep()`, the card's `refresh()`), and lets `MainWindow::applyFeatures()`
+  hide its tab. "Off" removes the surface and keeps the data; a feature that
+  interrupts or leaves the machine defaults off.
 - Documentation numbers (test counts, versions, diagram counts) have drifted
   repeatedly in this repo's history; measure before writing one down.
 

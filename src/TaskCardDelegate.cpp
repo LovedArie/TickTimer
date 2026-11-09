@@ -1,5 +1,7 @@
 #include "TaskCardDelegate.h"
 
+#include "Features.h" // UX-1: the TIGHT chip belongs to Nudges
+
 #include "Affordability.h"
 
 #include "Task.h"          // Priority / Repeat enums + labels
@@ -275,7 +277,8 @@ void TaskCardDelegate::paint(QPainter* painter,
     // in the nudge, not the card. Tucked under the countdown so the card's
     // question order reads "when is it due → how bad is that".
     if (index.data(AffordabilityRole).toInt()
-        == int(afford::Verdict::Tight)) {
+        == int(afford::Verdict::Tight)
+        && features::enabled(features::Feature::Nudges)) { // UX-1
         QFont pf = option.font;
         pf.setPixelSize(10);
         pf.setWeight(QFont::ExtraBold);

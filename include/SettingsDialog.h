@@ -56,7 +56,13 @@ public:
     // unaffected. Defaulted rather than required because every existing call
     // site is a test that has no account and wants none.
     explicit SettingsDialog(QWidget* parent = nullptr,
-                            QString memoryPath = QString());
+                            QString memoryPath = QString(),
+                            QString username = QString());
+
+signals:
+    // The About page's one verb. The dialog relays; the window acts
+    // (forget this device, quit) because only it owns the session.
+    void signOutRequested();
 
 private:
     // Append a page: one nav row, one stack entry, one vector slot — kept at
@@ -66,8 +72,13 @@ private:
 
     // The ONE QSettings write, on OK: ask every page to save itself.
     void save();
-
+    // UX-1: a page that belongs to a feature leaves the nav while the
+    // feature's switch is off. Rows are hidden, never removed, so page
+    // indices stay stable and the stack keeps driving both switchers.
+    void setPageVisible(SettingsPage* page, bool on);
+    void rebuildPicker();
     QString m_memoryPath;
+    QString m_username;
 
     // Two switchers, one job: the column on a desktop, the picker on a
     // phone. Both always exist; exactly one is ever visible.

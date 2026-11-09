@@ -1,5 +1,7 @@
 #include "NeedsBlockCard.h"
 
+#include "Features.h" // UX-1: the card is a switch
+
 #include "AppData.h"
 #include "Prefs.h"
 #include "SlidePanel.h"
@@ -132,6 +134,16 @@ bool NeedsBlockCard::lookedRecently(const QDateTime& now) const
 
 void NeedsBlockCard::refresh(const QDateTime& now)
 {
+    // UX-1: off means GONE - no gate, no strip, no week card - and the glance
+    // panel reads gateClosed() as open. Both cards (glance and week) share
+    // this one line, which is why it lives in the card and not its hosts.
+    if (!features::enabled(features::Feature::NeedsBlock)) {
+        m_gateClosed = false;
+        hide();
+        return;
+    }
+    if (isHidden() && !m_lastPrint.isEmpty())
+        m_lastPrint.clear(); // was switched off; rebuild on the way back
     // The derivations still run on every call — fingerprint() re-derives the
     // list, the gate, and the put-off set from scratch, so nothing can be
     // stale. What changed (v22.2) is the LAST step: widgets are only torn

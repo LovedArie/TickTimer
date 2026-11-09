@@ -1,5 +1,8 @@
 #include "AlarmService.h"
 
+#include "Features.h" // UX-1: Block alarms is a switch
+#include "Prefs.h"    // B13: and the agenda's notify pref is read HERE too
+
 #include "AppData.h"
 
 AlarmService::AlarmService(const AppData* data, QObject* parent)
@@ -64,8 +67,16 @@ void AlarmService::derive(const QDateTime& now)
     // Everything the planner implies, plus whatever the composition root
     // contributes. Derived fresh every time and never accumulated: a
     // schedule that appended would keep alarms the data no longer supports.
-    m_schedule = alarms::upcoming(*m_data, from,
-                                  m_tracked ? m_tracked() : QString(), rule);
+    // UX-1 / B13: the block alarms (starts and ends) obey BOTH the feature
+    // switch and the agenda's own "notify when a block starts" preference.
+    // Until now only the in-process toast read the preference, and Android's
+    // OS-scheduled alarms - derived from this very list - ignored it.
+    const bool blocksSpeak = features::enabled(features::Feature::BlockAlarms)
+                             && prefs::blockStartNotify();
+    m_schedule = blocksSpeak
+                     ? alarms::upcoming(*m_data, from,
+                                        m_tracked ? m_tracked() : QString(), rule)
+                     : QVector<alarms::Alarm>();
 
     // Extras are held to the same window as everything else, HERE rather
     // than in each provider — one gate every extra must pass through beats

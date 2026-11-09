@@ -39,6 +39,7 @@
 #include "NudgePhrasing.h"
 #include "CheckIn.h"
 #include "NavStack.h" // UX-3 -- the one Back stack
+#include "Features.h" // UX-1 -- the Features registry
 #include "LlmProvider.h"
 #include "Reschedule.h"
 #include "Memory.h"
@@ -7505,6 +7506,36 @@ private slots:
         QCOMPARE(seenDepth, 0);
         QCOMPARE(stack.depth(), 1);
         QCOMPARE(stack.topLabel(), QStringLiteral("ask"));
+    }
+
+    // ======================================================================
+    // UX-1 (slice 3) — the Features registry is data, and the data is sound.
+    // ======================================================================
+    void featuresRegistryIsClosedAndSelfDescribing()
+    {
+        using features::Feature;
+        QStringList keys;
+        for (const features::Info& row : features::kTable) {
+            QVERIFY(row.key && *row.key);
+            QVERIFY(row.title && *row.title);
+            QVERIFY(row.appears && *row.appears);
+            QVERIFY2(!keys.contains(QLatin1String(row.key)), row.key);
+            keys << QLatin1String(row.key);
+            QVERIFY(!features::groupTitle(row.group).isEmpty());
+        }
+        QCOMPARE(int(features::kTable.size()), int(Feature::Count));
+        QCOMPARE(features::settingsKey(Feature::Pomodoro),
+                 QStringLiteral("features/pomodoro"));
+
+        // Defaults are the product: what interrupts or leaves the machine
+        // starts OFF; the planning cards and the Pomodoro start ON.
+        QVERIFY(!features::info(Feature::Nudges).defaultOn);
+        QVERIFY(!features::info(Feature::CheckIn).defaultOn);
+        QVERIFY(!features::info(Feature::Assistant).defaultOn);
+        QVERIFY(features::info(Feature::Pomodoro).defaultOn);
+        QVERIFY(features::info(Feature::NeedsBlock).defaultOn);
+        QVERIFY(features::info(Feature::CatchUp).defaultOn);
+        QVERIFY(features::info(Feature::Glance).defaultOn);
     }
 };
 

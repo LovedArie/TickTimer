@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "NavStack.h" // UX-3 - the one Back stack
+#include "Features.h" // UX-1 - the Features registry
 
 #include "ActivitiesPage.h"
 #include "ArchivePage.h"
@@ -438,11 +439,13 @@ MainWindow::MainWindow(const QString& username)
         // dropped by derive()'s window when 08:00 has already gone by, so
         // an app opened at noon still arms tomorrow's without arming a
         // knock in the past.
-        const QDate today = QDate::currentDate();
-        const QDate seen  = CheckInService::lastOffered();
-        extras += alarms::forCheckIn(m_data, today, seen, m_alarms->rule);
-        extras += alarms::forCheckIn(m_data, today.addDays(1), seen,
-                                     m_alarms->rule);
+        if (features::enabled(features::Feature::CheckIn)) { // UX-1
+            const QDate today = QDate::currentDate();
+            const QDate seen  = CheckInService::lastOffered();
+            extras += alarms::forCheckIn(m_data, today, seen, m_alarms->rule);
+            extras += alarms::forCheckIn(m_data, today.addDays(1), seen,
+                                         m_alarms->rule);
+        }
         return extras;
     });
     // Neither the tracker nor the Pomodoro is a planner edit, so neither
@@ -931,6 +934,7 @@ MainWindow::MainWindow(const QString& username)
     // before the chrome is built and the layout gets a vote it shouldn't
     // have. Also before show(): restoring geometry to an already-visible
     // window is a visible jump.
+    applyFeatures(); // UX-1: before the window is seen, so nothing flickers off
     restoreWindowState();
     // Only NOW may the debounce save. Set here rather than inside
     // restoreWindowState(): that function has three early returns, and a
@@ -1500,7 +1504,7 @@ void MainWindow::reflectCurrentPage(int index)
         m_headerActionConn = connect(m_headerAction, &QPushButton::clicked,
                                      m_planner, &PlannerPage::openGlanceDrawer);
         m_headerAction->show();
-    } else if (index == 1) {
+    } else if (index == 1 && features::enabled(features::Feature::SpecialDays)) {
         // Special days has no tab — five is already saturated — and this is
         // its door. The association is the owner's and it holds up: Upcoming
         // is the page about what the calendar owes you, and a marked day is
@@ -1571,8 +1575,9 @@ void MainWindow::buildProfileMenu(QMenu* menu)
     //
     // Added for every shell, not just the phone: a desktop user losing
     // nothing by having a second path, and one code path beats two.
-    menu->addAction(tr("Special days"), this,
-                    [this]() { pushPage(3); });
+    if (features::enabled(features::Feature::SpecialDays)) // UX-1
+        menu->addAction(tr("Special days"), this,
+                        [this]() { pushPage(3); });
     menu->addAction(tr("Archive"), this, [this]() { pushPage(5); });
     menu->addSeparator();
 
@@ -1597,14 +1602,69 @@ void MainWindow::openSettings()
     // the dialog and the web kit no longer needs asyncify. Heap-allocated
     // with WA_DeleteOnClose - the dialog owns its own lifetime now that this
     // function returns before it closes; Qt deletes it after done().
-    auto* dialog = new SettingsDialog(this, MemoryStore::pathForUser(m_username));
+    auto* dialog = new SettingsDialog(this, MemoryStore::pathForUser(m_username),
+                                      m_username);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     // The dialog wrote QSettings; now the pages re-read and re-tell their
     // widgets. Pull, not push: the dialog stays ignorant of who listens, and
     // adding a future pref-consumer touches only this line's callee.
-    connect(dialog, &QDialog::accepted, this,
-            [this]() { m_planner->applyDisplayPrefs(); });
+    connect(dialog, &QDialog::accepted, this, [this]() {
+        m_planner->applyDisplayPrefs();
+        applyFeatures(); // UX-1
+    });
+    connect(dialog, &SettingsDialog::signOutRequested, this,
+            &MainWindow::signOut);
     dialog->open();
+}
+
+void MainWindow::applyFeatures()
+{
+    using features::Feature;
+    const bool special   = features::enabled(Feature::SpecialDays);
+    const bool pomodoro  = features::enabled(Feature::Pomodoro);
+    const bool assistant = features::enabled(Feature::Assistant);
+    const bool glance    = features::enabled(Feature::Glance);
+
+    // The rail: m_navButtons is indexed by PAGE (3 Special days, 4 Pomodoro,
+    // 6 Assistant - see the index comment in MainWindow.h).
+    if (m_navButtons.size() > 6) {
+        m_navButtons[3]->setVisible(special);
+        m_navButtons[4]->setVisible(pomodoro);
+        m_navButtons[6]->setVisible(assistant);
+    }
+    if (m_mobileNav) {
+        m_mobileNav->setTabVisible(4, pomodoro);
+        m_mobileNav->setTabVisible(6, assistant);
+    }
+    if (m_planner)
+        m_planner->setGlanceEnabled(glance);
+
+    // Standing on a page that just switched off: the calendar is home.
+    if (m_pages) {
+        const int cur = m_pages->currentIndex();
+        if ((cur == 3 && !special) || (cur == 4 && !pomodoro)
+            || (cur == 6 && !assistant))
+            showPage(0);
+        reflectCurrentPage(m_pages->currentIndex()); // the header re-aims
+    }
+    // The cards and chips re-decide themselves on their next refresh, which
+    // applyDisplayPrefs() triggers; the services ask the registry at the top
+    // of every sweep. Nothing else to tell - which is the point of reading
+    // the switch at the tap.
+    if (m_planner)
+        m_planner->applyDisplayPrefs();
+}
+
+void MainWindow::signOut()
+{
+    // Forget what lets this device skip the password, forget who was last
+    // here, and close. Not a mid-life identity change: this window is
+    // holding one account's planner and cannot become another's
+    // (promptSignIn's guard says why). The next launch shows the login form.
+    if (!m_username.isEmpty())
+        session::clearDeviceToken(m_username);
+    session::setLastUser(QString());
+    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
 }
 
 void MainWindow::openSyncDialog()

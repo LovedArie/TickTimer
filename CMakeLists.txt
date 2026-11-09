@@ -288,6 +288,7 @@ set(UI_SOURCES
     src/WebNav.cpp
     include/WebPerf.h      # UX-11: startup marks + paint counter for the ?probe HUD
     src/WebPerf.cpp
+    include/Features.h     # UX-1: the Features registry (header-only, like Prefs.h)
 )
 
 qt_add_executable(ticktimer

@@ -726,3 +726,81 @@ off) and the HUD has not been seen on an iPhone: `/app/` must be redeployed
 (release step 7) and the owner must open it with `?probe`. The page script is
 syntax-checked; the C++ is compiled for WebAssembly in the build that
 accompanies this slice. B11 stays open until numbers exist.
+
+---
+
+## Slice 3 — shipped 2026-11-09: the Features registry and the reshaped Settings (UX-1, UX-2, UX-8 in part)
+
+**Built.**
+- `include/Features.h` (header-only, `UI_SOURCES` for visibility, Core-only
+  includes): `enum class Feature` (NeedsBlock, CatchUp, SpecialDays, Pomodoro,
+  BlockAlarms, Assistant, Nudges, CheckIn, Glance), `enum class Group`, a
+  `constexpr std::array<Info, Count>` registry with key / title / "what
+  appears" / group / default, two `static_assert`s (one row per enumerator,
+  in order), and `enabled()` / `setEnabled()` over `features/<key>`.
+  Defaults as the plan's table: Nudges, Daily check-in and the AI assistant
+  **off**; the assistant's default is computed - an install with a usable
+  provider (a key, a developer env var, or a local server) reads as **on**,
+  because configuring a key was a choice.
+- `FeaturesSettingsPage`, first in Settings: a row per feature under its
+  group heading, a checkbox named `feature_<key>`, one line of what appears;
+  the core set is written down as not a switch. `toggled()` lets the dialog
+  hide a feature's own pages from the nav immediately (Needs a block,
+  Catch-up, Assistant + Memory); the phone's section picker became
+  data-mapped (items carry their stack index) so it can skip hidden rows.
+  Save stays one write on OK; Cancel writes nothing.
+- `AboutSettingsPage`, last: the version (shown nowhere before), who is
+  signed in, the planner file path, what leaves this machine (generated from
+  the live provider and the assistant switch), and **Sign out**, which the
+  window answers by forgetting the device token and the last user and
+  quitting - the next launch asks who you are. The Agenda page is titled
+  **Day & week**.
+- "Off means gone", read at the tap: `MainWindow::applyFeatures()` (after
+  construction and after Settings) hides rail buttons and phone tabs
+  (`MobileNavBar::setTabVisible`), returns to the calendar if the current
+  page went off, re-aims the header action, and tells the planner about the
+  Day summary (`PlannerPage::setGlanceEnabled`: the desktop column, the
+  drawer, the Glance action and the amber strip). `NeedsBlockCard` and
+  `CatchUpCard` hide themselves at the top of `refresh()`, and the
+  needs-a-block gate reads as open while its card is off. The Special days
+  door on Upcoming and in the profile menu follow their switch.
+  `AffordabilityService::sweep()` and `CheckInService::sweep()` return at
+  their first line when off; the check-in's OS alarm extras are skipped;
+  `AlarmService::derive()` drops block alarms when the feature is off **or**
+  `agenda/notifyBlockStart` is off (closing B13: Android's OS alarms ignored
+  the pref). The TIGHT chip on Upcoming belongs to Nudges. Quick capture's
+  hint drops "Ctrl+Enter asks AI" and Ctrl+Enter answers "Ask AI is off
+  (Settings → Features)" while the assistant is off.
+
+**Deviations from the plan, and why.**
+- UX-8's three tiers are implemented as two switches rather than one
+  three-way control: *AI assistant* (on = Ask-only) and the *Reminders* pair
+  (Nudges, Daily check-in) as the proactive half. The nudges and the
+  check-in run with or without a model (the code decides and computes; the
+  model only phrases), so making them depend on the assistant switch would
+  have hidden a non-AI feature behind an AI one. The budget, quiet hours and
+  "snooze today" stay in slice 7.
+- The *Alerts* and *Data* pages from UX-2 were not built: the alarm switch
+  is a Features row and the agenda's notify checkbox stays on Day & week;
+  Archive stays a page. Below the Android threshold of fifteen items, two
+  more pages would have been sprawl of their own.
+- One existing test changed its contract on purpose
+  (`captureOverlayAiWithoutKeyExplainsItself`): with no key the assistant now
+  defaults off, so the first sentence a person meets is where the switch is,
+  not a complaint about a key for a feature they never turned on; the old
+  "missing key" guidance is asserted with the feature switched on.
+
+**Tests added.** `test_domain`: the registry is closed and self-describing
+(unique non-empty keys and strings, one row per enumerator, the documented
+defaults). `test_ui`: the Features page lists a checkbox per feature, hides
+a feature's nav row on toggle, writes only on OK; a feature that is off has
+no rail button and no tab, and standing on its page returns to the calendar;
+the needs-a-block card is gone and the gate open while its feature is off,
+and both return when it is on; About shows the version and relays Sign out.
+
+**Not verified.** How the Features page reads on the phone (the dialog is
+full screen there; the rows wrap). The sign-out flow end to end (quit and
+relaunch) is a QA row.
+
+**Backlog.** F22 shipped, H3 answered (About and Sign out exist), B13 closed;
+lines deleted.

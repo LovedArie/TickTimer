@@ -241,3 +241,112 @@ redeploys `/app/` (release step 7), opens it on the iPhone with `?probe`,
 and writes the cold and warm numbers for idle, a flick-scroll and a page
 switch into the QA checklist. Slice 9 then has a baseline to beat when it
 tries the stock (non-asyncify) kit, caching, and a smaller repaint area.
+
+---
+
+## 3 · Slice 3 — the Features registry: off means gone
+
+**The request this answers.** *"Having a clean setting is very important.
+Giving the user the ability to turn off some feature if they feel like it's
+too heavy or they just want to use the simple functionality."* Before this
+slice thirteen preference families could *tune* a feature and none could
+*remove* one: the Assistant tab, the Pomodoro tab, the cards, the nudges
+and the morning check-in were there for everyone.
+
+**What was built.**
+
+- **One registry** (`include/Features.h`): a closed `enum class Feature`
+  and a `constexpr` table with, per feature, its settings key, its name as
+  a noun phrase, one line of "what appears", its group and its default. Two
+  free functions, `enabled()` and `setEnabled()`, are the only readers and
+  writers.
+- **A Features page, first in Settings** (`SettingsPages.cpp`,
+  `FeaturesSettingsPage`): a checkbox per row under its group heading, the
+  core set written down as *not* a switch. Toggling a row hides that
+  feature's own settings pages from the nav immediately; nothing is written
+  until OK.
+- **An About page, last**: the version (shown nowhere before), who is
+  signed in, the planner file's path, a sentence about what leaves this
+  machine generated from the live configuration, and Sign out.
+- **"Off" read at the tap, not pushed to the widgets.** `MainWindow::
+  applyFeatures()` hides rail buttons and phone tabs and re-aims the
+  header; the two cards hide themselves at the top of their own `refresh()`;
+  the nudge, check-in and alarm services return at the first line of their
+  `sweep()`/`derive()`; quick capture drops its Ask AI hint. Each reads the
+  switch itself, so a new feature needs one table row and one `if`, not an
+  edit to the window.
+
+**Defaults are the product.** Under five percent of users ever change a
+setting, so the default set *is* the simple app. Planning cards and the
+Pomodoro start on; anything that interrupts or leaves the machine starts
+off: Nudges, the Daily check-in, the AI assistant. One honest exception,
+and it is the C++ lesson below: an install that already has a provider key
+reads the assistant as on, because configuring a key *was* a choice, and
+`QSettings` only falls back to a default when the key is absent.
+
+**The C++ and Qt ideas this slice leans on.**
+
+- **A scoped enumeration.** `enum class Feature : quint8` keeps its names
+  inside the type (`Feature::Pomodoro`, never bare `Pomodoro`) and never
+  converts to `int` by itself, so `enabled(3)` is a compile error rather
+  than a silent lookup of whatever sits at index three. The last
+  enumerator, `Count`, is not a feature; it sizes the table.
+- **A `constexpr` table, and the compiler as a test runner.** The registry
+  is `inline constexpr std::array<Info, Count>`: evaluated at compile time,
+  placed in read-only memory, no constructor to run at startup. Two
+  `static_assert`s check that the table has exactly one row per enumerator
+  and that the rows are in enumerator order — a `constexpr` function loops
+  over the array at compile time and returns `false` if any row's `id`
+  disagrees with its position. Add a `Feature` and forget its row, and the
+  build stops with the table in front of you. `MobileNavBar.h` argued "the
+  mapping is data, not position" in prose; this is the language machinery
+  that makes the data safe.
+- **What can and cannot live in a `constexpr` object.** The strings are
+  `const char*`, not `QString`: a `QString` allocates and has a non-trivial
+  constructor, so it cannot be a compile-time constant. They are turned into
+  `QString`s at the point of display through
+  `QCoreApplication::translate("features", …)`, which is also what makes
+  them translatable without a `QObject` to call `tr()` on.
+- **A namespace of free functions, not a class.** `features::` mirrors
+  `prefs::`: there is no state to own (it lives in `QSettings`) and no
+  invariant to protect, so a class would be ceremony. GRASP's test applies:
+  a class earns its existence by having responsibilities.
+- **A default that is computed, and why that is safe.** `defaultFor(Feature)`
+  returns the table's value except for the assistant, where it asks whether
+  a provider is usable. Because `QSettings::value(key, default)` consults the
+  default only when the key is *absent*, this flips the switch for fresh
+  installs and for anyone who never touched it, and respects anyone who did
+  — the same asymmetry the v22 Pomodoro default flip relied on. No
+  migration code, by construction.
+- **Hidden, not removed.** The Settings nav hides a disabled feature's rows
+  rather than deleting them, so page indices stay stable and the stack
+  keeps driving both switchers. The phone's section picker, which used to
+  rely on "my row index equals the stack index", now carries each item's
+  stack index as data (`itemData`) and looks it up with `findData` — the
+  same move again, one level down. (`src/SettingsDialog.cpp`)
+- **Pull, not push.** The dialog writes `QSettings` on OK and knows nobody.
+  `MainWindow::applyFeatures()` then re-reads the registry and *tells* the
+  rail, the tabs, the planner and the header, exactly as
+  `applyDisplayPrefs()` already did for agenda hours. A `featureChanged()`
+  signal with live subscribers was rejected: a page could vanish while
+  open, and the one-write-on-OK promise already gives a clean moment to
+  rebuild.
+- **A service that declines versus a service that does not exist.** The
+  nudge and check-in services are still constructed when their features are
+  off; they return at the first line of `sweep()`. Tests and the debug panel
+  construct and press them regardless, and a `nullptr` for a disabled
+  service would have been a branch at every caller. The same guard in
+  `AlarmService::derive()` also fixed B13: Android's OS-scheduled block
+  alarms were derived from a list that never read the agenda's
+  "notify when a block starts" preference. (`src/AlarmService.cpp`)
+
+**A test that changed its mind.** `captureOverlayAiWithoutKeyExplainsItself`
+asserted that Ctrl+Enter with no key explains the missing key. With no key
+the assistant now defaults *off*, so the first sentence a person meets is
+where the switch is, not a complaint about a key for a feature they never
+turned on. The test now asserts both sentences: the switch when off, the
+key when on.
+
+**What is not verified here.** How the Features page reads on a phone (the
+dialog fills the screen there and the rows wrap), and the sign-out flow end
+to end, which quits and relaunches. Both are QA rows.
