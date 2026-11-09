@@ -7,8 +7,9 @@ deserve a longer sit-down; this is the narrative. The decisions themselves
 live in `design-addendum-ux-simplification.md`; this file never argues them,
 it explains them.*
 
-*Published as a browser page after every slice — the link is in the commit
-that ships the slice and in the final message of the session that wrote it.*
+*Published as a browser page after every slice:
+<https://claude.ai/artifact/RQEuQ5bEJvgkpTzfDmArrT> (private to the owner;
+republished to the same link each time this file changes).*
 
 ---
 
