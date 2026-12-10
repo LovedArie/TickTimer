@@ -388,7 +388,8 @@ first table offers everything.*
 
 *Built and tested on Linux with Qt 6.4. Nothing on screen should differ.*
 
-- [ ] `tools\run-tests.bat` on Windows: all seven green.
+- [x] `tools\run-tests.bat` on Windows: all seven green.
+      *Run by the owner 2026-12-10 on `shells-s6`: all seven green.*
 - [ ] Desktop app: rail, wide dialogs, small rows (the desktop layout).
 - [ ] Android phone: tab bar, full-screen dialogs, tall rows, lists scroll
       by finger.

@@ -702,6 +702,9 @@ each one is looked at.
 | New test | `nlp`: `onPhoneIsTheChosenShellAndNothingElse` |
 | Suites | `domain`, `taskmodel`, `nlp`, `auth`, `login_live`, `shell_includes` pass. `ui`: 177 pass, 2 fail (the two Qt 6.4 wheel tests), the same as before the rename |
 
+**Verified on Windows, 2026-12-10.** The owner ran `tools\run-tests.bat` on
+`shells-s6`: all seven green.
+
 *Left on purpose.* `DesktopShell` and `PhoneShell` still ask `onPhone()` in
 five places, although each knows its own answer. A test builds a
 `DesktopShell` under a phone hook to check the mirror case, so those calls
@@ -709,16 +712,52 @@ are not dead yet. They can go when that test is rewritten.
 
 ### S7 · Platform code moves into the leaves
 
+*Amended 2026-12-10, before the code. The first write-up listed five moves.
+Read against the code, one is right, one is already done, and three would
+break the login screen. This slice is smaller than planned, on purpose.*
+
+| First write-up | What the code says | S7 does |
+|---|---|---|
+| The choice of `AndroidNotifier` moves to `AndroidShell` | `notify::make()` in `Notifier.cpp` holds the app's one `#ifdef Q_OS_ANDROID` choice | **moves it**: a hook, `makeNotifier()` |
+| Handing the alarm schedule to the OS moves to `AndroidShell`; `CorePort` gains `alarmSchedule()` | already platform-free since S4: `CorePort::scheduleChanged` feeds `Notifier::publish()`, and only `AndroidNotifier` does anything with it. `CorePort::schedule()` exists | **nothing**. No new contract function |
+| The hardware Back key moves to `AndroidShell` | it is answered in the app-wide filter that `main()` installs **before the login screen** | **stays** |
+| Installing `WebNav` moves to `IosShell` | `main()` installs it **before the login screen** | **stays** |
+| The `?probe` paint counter moves to `IosShell` | `main()` installs it **before the login screen**, and says why in a comment | **stays** |
+
+**Why three stay.** A shell is built *after* login. The login screen is a
+dialog with no shell behind it. On the Android phone, Back must close it; on
+the iPhone, an edge swipe must; the probe must be readable by someone with no
+account. Moved into a shell, all three would stop working exactly there.
+They are the process's, not the window's. None of them is an `#ifdef` at the
+call: each is a function that is empty on the other platforms.
+
 | | |
 |---|---|
-| **Goal** | no `#ifdef Q_OS_ANDROID` or `Q_OS_WASM` outside a leaf shell and `shell::currentPlatform()` |
-| **Moves to `AndroidShell`** | the hardware Back key (today in `ResponsiveWatcher.cpp`'s filter), the choice of `AndroidNotifier`, handing the alarm schedule to the OS |
-| **Moves to `IosShell`** | installing `WebNav` (browser history as Back), the `?probe` paint counter |
-| **Stays shared** | `NavStack` itself; `PhoneShell` owns the chevron |
-| **New hooks** | `installBack()`, `makeNotifier()` on `PhoneShell`: virtual, with the do-nothing and desktop-toast defaults |
-| **Contract** | `CorePort` gains `alarmSchedule()` so `AndroidShell` can pass it to the OS without naming `AlarmService` |
-| **Tests** | `ui`: Back closes the top surface on each phone shell; the desktop ignores the key at the root |
-| **Done when** | the two `#ifdef` greps match only the leaves, `Shell.cpp`'s `currentPlatform()`, and `WebPerf.cpp`/`WebNav.cpp` themselves |
+| **Goal** | which platform am I? is asked in a leaf shell, in `shell::currentPlatform()`, or inside a platform's own implementation file. Nowhere else |
+| **New hook** | `virtual std::unique_ptr<Notifier> makeNotifier()` on `Shell`. Default: `DesktopNotifier` (the desktop app, and the web, where a toast draws inside the page). `AndroidShell` overrides it |
+| **Removes** | `notify::make()` and `src/Notifier.cpp` (it held nothing else) |
+| **Contract / features** | none / none |
+| **CMake** | one file removed; a new ctest, `platform_ifdefs` |
+| **Tests** | `ui`: a shell speaks through the notifier its leaf made (a test shell hands in a recording one, over `FakeCore`). `platform_ifdefs`. The Back tests already exist (`UX-3`) and are untouched |
+| **Done when** | `platform_ifdefs` passes |
+
+**The check, exactly.** `platform_ifdefs` fails if `Q_OS_ANDROID`, `Q_OS_WASM`
+or `__EMSCRIPTEN__` appears in a preprocessor line of any file under `src/`
+or `include/` except:
+
+| Allowed file | Why |
+|---|---|
+| `Shell.cpp` | `shell::currentPlatform()`, the one question |
+| `AndroidShell.cpp`, `IosShell.cpp` | the leaves |
+| `AndroidNotifier.cpp`, `WebNav.cpp`, `WebPerf.cpp` | each is one platform's implementation, empty elsewhere |
+
+`Q_OS_WIN` in `DesktopNotifier.cpp` is not in the check: it picks a sound
+API inside the desktop's own file, not a shell.
+
+*On a desktop build, `AndroidShell` (built by tests) gets the default
+notifier.* `AndroidNotifier` exists only in an Android build; the override's
+body is inside `#ifdef Q_OS_ANDROID`, in the leaf, which is what the goal
+allows.
 
 ### S8 · Each build compiles only its own shells (SH-7)
 
