@@ -1,0 +1,38 @@
+@startuml android_install
+!include _style.puml
+title tools\\install-android.bat - PROPOSED\nbuild, sign, install over USB
+
+start
+:Read secrets\signing.env
+(values are never printed);
+if (keystore file and 4 values present?) then (no)
+  :Stop: say WHICH name is missing,
+  never its value;
+  stop
+else (yes)
+endif
+:adb devices;
+if (exactly one phone, state "device"?) then (no)
+  :Stop: "plug in the phone and
+  allow USB debugging";
+  stop
+else (yes)
+endif
+:Build the release APK
+(unsigned);
+:apksigner sign
+passwords passed as env:NAME,
+not on the command line;
+:apksigner verify;
+if (verifies?) then (no)
+  :Stop: do not install;
+  stop
+else (yes)
+endif
+:Check the APK's versionName
+equals Version.h;
+:adb install -r
+(replace, keep the app's data);
+:Print version and "installed";
+stop
+@enduml

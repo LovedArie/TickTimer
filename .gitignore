@@ -43,6 +43,12 @@ CLAUDE.local.md
 *.jks
 android-release-key*
 
+# The secrets folder (design-addendum-android-install.md, AI-1): the release
+# keystore and signing.env with its passwords. The WHOLE folder, so a file
+# added there later is ignored too. The template with names and no values is
+# secrets.example/, which IS tracked.
+secrets/
+
 
 # Claude Code session state and worktrees - never part of the project.
 .claude/

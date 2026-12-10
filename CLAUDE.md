@@ -24,7 +24,7 @@ never share a file.** Do not start a second tracker — add to the backlog.
 
 ## The owner's standing rules
 
-These three come from the owner and apply to every session.
+These four come from the owner and apply to every session.
 
 1. **No code is written without documentation first.** The design addendum
    (or the doc change) is written and agreed before the code it describes.
@@ -33,6 +33,11 @@ These three come from the owner and apply to every session.
    indexed in `diagrams/README.md`. No ASCII-art diagrams and no new Mermaid.
 3. **Never put a Claude signature, `Co-Authored-By` line or `Claude-Session`
    line on any commit or PR.** Commits carry the owner's name only.
+4. **Never read, print, copy or commit anything under `secrets/`.** It holds
+   the Android release keystore and its passwords, and git ignores it. Do
+   not `cat`, `type`, `grep` or list its contents, and do not echo a value
+   from it in a command or a log. Work only in `secrets.example/`, which has
+   the names and no values (`design-addendum-android-install.md`).
 
 ## Build & test
 

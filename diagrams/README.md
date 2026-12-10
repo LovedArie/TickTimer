@@ -70,6 +70,7 @@ not the vibe.
 | `task_lifecycle` | state | Task / Activity life stages |
 | `shells_class` | class | PROPOSED: `MainWindow` becomes `Shell`, with `DesktopShell`, and `IosShell` / `AndroidShell` under `PhoneShell` (shells addendum SH-2) |
 | `shells_ownership` | component | PROPOSED: who owns `AppData` before and after the core leaves the window (shells addendum SH-3) |
+| `android_install` | activity | PROPOSED: check, build, sign, verify, install over USB (`design-addendum-android-install.md`) |
 | `shells_slices` | component | the order of shell slices S1 to S8 and what follows them (shells addendum) |
 | `ui_habit_loop` | activity | PROPOSED: cue, start, stay, finish, progress - the loop every shell serves (`UI_SPEC.md`) |
 | `ui_desktop_today` | wireframe (salt) | PROPOSED: the desktop Today view, three panes and the tray menu (`UI_SPEC_DESKTOP.md`) |
