@@ -767,7 +767,12 @@ allows.
 | New `ui` tests | `aShellSpeaksThroughTheNotifierItsLeafMade`, `everyLeafHasANotifierOnThisBuild` |
 | Suites | `domain`, `taskmodel`, `nlp`, `auth`, `login_live`, `shell_includes`, `platform_ifdefs` pass. `ui`: 179 pass, 2 fail (the two Qt 6.4 wheel tests) |
 
-**Not verified here, and it matters.** The Android half of
+**Verified by the owner, 2026-12-10.** The owner reported "all good" for
+`shells-s7`. As relayed with that report: the tests on Windows, the APK
+build, and an alarm arriving with the app closed. The owner also accepted
+keeping Back, `WebNav` and the paint counter in `main()`.
+
+*Why that mattered.* The Android half of
 `AndroidShell::makeNotifier()` is inside `#ifdef Q_OS_ANDROID`. No Linux or
 Windows build compiles it, so no test above ran it. It is three lines moved
 from `Notifier.cpp`, but it is proven only by building the APK and seeing an
@@ -778,14 +783,53 @@ second CMake script.
 
 ### S8 · Each build compiles only its own shells (SH-7)
 
+*Amended 2026-12-10, before the code: one setting instead of five lists, what
+the owner loses on the desktop app and how to get it back, and what cannot be
+proven in the cloud.*
+
+| Build | Shells compiled in | Why |
+|---|---|---|
+| Desktop app (Windows, Linux) | `desktop` | |
+| Android APK | `android` (with `PhoneShell`) | |
+| Web app | `desktop`, `ios` (with `PhoneShell`) | a laptop browser and an iPhone open the same URL |
+| `test_ui`, `screenshot-tool` | all three | they build every leaf by name |
+
 | | |
 |---|---|
 | **Goal** | the APK has no desktop shell; the desktop app has no phone shell |
-| **CMake** | `UI_SOURCES` splits into `SHELL_COMMON`, `SHELL_DESKTOP`, `SHELL_PHONE`, `SHELL_IOS`, `SHELL_ANDROID`. Android adds common + phone + android. Web adds common + desktop + phone + ios. Desktop adds common + desktop. Tests and `screenshot-tool` add all |
-| **Changes** | `shell::make()` is compiled per build, so it only names shells that exist; an unavailable `TICKTIMER_SHELL` prints the available ones and falls back |
+| **CMake** | the four leaf pairs and `MobileNavBar` leave `UI_SOURCES`. One cache setting, `TICKTIMER_SHELLS`, lists the leaves of the **app** target. Its default is the table above. `PhoneShell` and `MobileNavBar` come in when `ios` or `android` is listed |
+| **How the code knows** | each listed shell becomes a compile definition on the target: `TICKTIMER_HAS_DESKTOP_SHELL`, `TICKTIMER_HAS_IOS_SHELL`, `TICKTIMER_HAS_ANDROID_SHELL`. Only `shell::make()` and the new `shell::available()` read them, both in `Shell.cpp` |
+| **Changes** | `shell::make()` names only the shells that exist. `shell::pick()` never returns a shell that is not compiled in: for a forced one (`TICKTIMER_SHELL`, `TICKTIMER_COMPACT`) it prints which shells this build has and falls back to the platform's own |
 | **Contract / features** | none |
-| **Tests** | all six suites (they compile all shells). Each platform build is run once |
-| **Done when** | all three platform builds succeed, and the APK's symbols contain no `DesktopShell` |
+| **Tests** | `ui`: every kind is available in the test build and `make()` builds it. All eight ctest entries |
+| **Done when** | all three platform builds succeed; the desktop app's symbols contain no `PhoneShell`; the APK's contain no `DesktopShell` |
+
+**What the first write-up had differently.** It asked for five lists
+(`SHELL_COMMON`, `SHELL_DESKTOP`, `SHELL_PHONE`, `SHELL_IOS`,
+`SHELL_ANDROID`). The lists exist, but a build is chosen by naming shells in
+one setting, so trying a different mix is a configure flag and not an edit.
+`SHELL_COMMON` is not a new list: it is what remains in `UI_SOURCES`.
+
+**What the owner loses, and the way back.** Today `TICKTIMER_COMPACT=1` (or
+`TICKTIMER_SHELL=android`) on the *desktop app* shows the phone layout. After
+S8 the desktop app has no phone shell, so it prints one line and opens the
+desktop layout.
+
+| To see the phone layout on a desktop | Do |
+|---|---|
+| as pictures | `screenshot-tool` (it has every shell; unchanged) |
+| in the running app | configure with `-DTICKTIMER_SHELLS=all` |
+
+**The definitions are not platform checks.** `TICKTIMER_HAS_*_SHELL` says
+what this build contains, not what machine it runs on, so `platform_ifdefs`
+(S7) does not list them and does not need to.
+
+**What the cloud cannot prove.** Only the desktop build runs there. Two
+stand-ins are built on Linux to catch a missing file or a stray reference:
+the app configured as `-DTICKTIMER_SHELLS=android` and as
+`-DTICKTIMER_SHELLS="desktop;ios"`. They prove the lists are complete. They
+do not prove the Android or web toolchains accept them: that is the owner's
+build of the APK and of `/app/`.
 
 ### After S8
 

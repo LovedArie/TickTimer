@@ -401,12 +401,14 @@ first table offers everything.*
 *Built and tested on Linux with Qt 6.4. The Android half was NOT compiled
 there: the first row and the phone rows are the proof.*
 
-- [ ] `tools\run-tests.bat` on Windows: all eight green (the six suites,
+- [x] `tools\run-tests.bat` on Windows: all eight green (the six suites,
       `shell_includes` and the new `platform_ifdefs`).
-- [ ] `tools\install-android.bat`: the APK **builds** (this compiles
+- [x] `tools\install-android.bat`: the APK **builds** (this compiles
       `AndroidShell::makeNotifier()` for the first time).
-- [ ] Android phone: plan a block two minutes ahead, close the app. The
+- [x] Android phone: plan a block two minutes ahead, close the app. The
       alarm arrives as an OS notification.
+      *Owner, 2026-12-10, on `shells-s7`: "all good". The three ticks above
+      are as relayed with that report.*
 - [ ] Android phone, app open: the same alarm arrives once, not twice.
 - [ ] Desktop: a block alarm shows the toast and plays the chime.
 
