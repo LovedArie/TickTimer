@@ -396,6 +396,20 @@ first table offers everything.*
 - [ ] `/app/` in a laptop browser: desktop layout. On the iPhone: phone
       layout.
 
+### Slice S7 — the notifier is the leaf's choice
+
+*Built and tested on Linux with Qt 6.4. The Android half was NOT compiled
+there: the first row and the phone rows are the proof.*
+
+- [ ] `tools\run-tests.bat` on Windows: all eight green (the six suites,
+      `shell_includes` and the new `platform_ifdefs`).
+- [ ] `tools\install-android.bat`: the APK **builds** (this compiles
+      `AndroidShell::makeNotifier()` for the first time).
+- [ ] Android phone: plan a block two minutes ahead, close the app. The
+      alarm arrives as an OS notification.
+- [ ] Android phone, app open: the same alarm arrives once, not twice.
+- [ ] Desktop: a block alarm shows the toast and plays the chime.
+
 ## Known and expected — not bugs
 
 - **Memory does not sync.** It stays on this machine. That is the trade the

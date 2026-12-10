@@ -1,6 +1,6 @@
 # Design addendum — Three shells, one core, one contract
 
-**Status: slices S1 to S6 shipped 2026-12-10; S7 and S8 are PROPOSED.** Written 2026-12-10 against
+**Status: slices S1 to S7 shipped 2026-12-10; S8 is PROPOSED.** Written 2026-12-10 against
 `3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
 this arc: *"We do not write code without documentation."* Continues the
 decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
@@ -758,6 +758,23 @@ API inside the desktop's own file, not a shell.
 notifier.* `AndroidNotifier` exists only in an Android build; the override's
 body is inside `#ifdef Q_OS_ANDROID`, in the leaf, which is what the goal
 allows.
+
+**Shipped 2026-12-10** (branch `shells-s7`). Measured on Linux, Qt 6.4:
+
+| What | Result |
+|---|---|
+| `platform_ifdefs` | passes over 227 files. With `#ifdef Q_OS_ANDROID` added to `UndoBar.cpp` it **fails and names the file**; removed again |
+| New `ui` tests | `aShellSpeaksThroughTheNotifierItsLeafMade`, `everyLeafHasANotifierOnThisBuild` |
+| Suites | `domain`, `taskmodel`, `nlp`, `auth`, `login_live`, `shell_includes`, `platform_ifdefs` pass. `ui`: 179 pass, 2 fail (the two Qt 6.4 wheel tests) |
+
+**Not verified here, and it matters.** The Android half of
+`AndroidShell::makeNotifier()` is inside `#ifdef Q_OS_ANDROID`. No Linux or
+Windows build compiles it, so no test above ran it. It is three lines moved
+from `Notifier.cpp`, but it is proven only by building the APK and seeing an
+alarm arrive with the app closed (`QA_CHECKLIST.md`, slice S7).
+
+*One more ctest name.* `platform_ifdefs` is the eighth ctest entry and the
+second CMake script.
 
 ### S8 · Each build compiles only its own shells (SH-7)
 

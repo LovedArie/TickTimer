@@ -81,6 +81,7 @@
 #include "IosShell.h"
 #include "PhoneShell.h"
 #include "Shell.h"
+#include "Notifier.h" // slice S7: a test notifier
 #include "PlannerPage.h"
 #include "PomodoroPage.h"
 #include "ProbeOverlay.h" // the layout probe, drawn for platforms with no stdout
@@ -156,6 +157,50 @@ static void releaseShell(const char* variable)
     qunsetenv(variable);
     shell::chosenStorage().reset();
 }
+
+// ---------------------------------------------------------------------------
+// Slice S7: a notifier that only counts, and a shell that hands it in.
+// Shell is not final (its leaves are), so a test can BE a leaf: that is how
+// "the shell speaks through whatever makeNotifier() returned" is observed
+// without a phone and without a toast on the screen.
+// ---------------------------------------------------------------------------
+struct NotifierCounts
+{
+    int made      = 0;
+    int published = 0;
+    int announced = 0;
+};
+class CountingNotifier final : public Notifier
+{
+public:
+    explicit CountingNotifier(NotifierCounts* counts) : m_counts(counts) {}
+    void announce(const ToastSpec&) override { ++m_counts->announced; }
+    void publish(const QVector<alarms::Alarm>&) override { ++m_counts->published; }
+    bool deliversSchedule() const override { return true; }
+    bool canSpeak() const override { return true; }
+
+private:
+    NotifierCounts* m_counts;
+};
+class NotifierProbeShell final : public Shell
+{
+public:
+    NotifierProbeShell(CorePort& port, NotifierCounts* counts)
+        : Shell(shell::Kind::Desktop, port), m_counts(counts)
+    {
+        build();
+    }
+
+protected:
+    std::unique_ptr<Notifier> makeNotifier() override
+    {
+        ++m_counts->made;
+        return std::make_unique<CountingNotifier>(m_counts);
+    }
+
+private:
+    NotifierCounts* m_counts;
+};
 
 class TestUi : public QObject
 {
@@ -4924,6 +4969,42 @@ private slots:
             if (b->text().endsWith(QStringLiteral("Sync")))
                 return b;
         return nullptr;
+    }
+
+    // Slice S7: WHICH notifier is the leaf's answer, asked once, and the
+    // alarm schedule reaches it with no platform check on the way.
+    void aShellSpeaksThroughTheNotifierItsLeafMade()
+    {
+        clearWindowPrefs();
+        FakeCore fake;
+        NotifierCounts counts;
+        {
+            NotifierProbeShell w(fake, &counts);
+            QCOMPARE(counts.made, 1); // asked once, by build()
+            const int before = counts.published;
+            emit fake.scheduleChanged({});
+            QCOMPARE(counts.published, before + 1);
+        }
+        QCOMPARE(counts.made, 1);
+        clearWindowPrefs();
+    }
+
+    // The real leaves still build with the base answer on a desktop build -
+    // AndroidShell included, whose override only differs on Android.
+    void everyLeafHasANotifierOnThisBuild()
+    {
+        clearWindowPrefs();
+        for (shell::Kind kind : {shell::Kind::Desktop, shell::Kind::Ios,
+                                 shell::Kind::Android}) {
+            FakeCore fake;
+            std::unique_ptr<Shell> w = shell::make(kind, fake);
+            QVERIFY(w);
+            // A schedule arriving must not crash a shell that has no OS to
+            // hand it to: DesktopNotifier::publish() is a no-op by design.
+            emit fake.scheduleChanged({});
+            QCOMPARE(w->kind(), kind);
+        }
+        clearWindowPrefs();
     }
 
     void aShellShowsWhatAFakeCoreSays()

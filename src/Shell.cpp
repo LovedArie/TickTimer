@@ -20,6 +20,7 @@
 #include "UndoBar.h" // 31.2.0 - the corner Undo after a calendar drag
 #include "SpecialDaysPage.h"
 #include "UpcomingPage.h"
+#include "DesktopNotifier.h" // the default makeNotifier() builds one
 #include "Notifier.h"
 #include "DebugPanel.h"
 #include "CheckIn.h"
@@ -47,8 +48,9 @@
 #include <QSystemTrayIcon>
 // The three-tier sound ifdef that used to live here went to
 // DesktopNotifier.cpp with the code that used it (v30.6). This file is now
-// free of platform preprocessor entirely — the one place that still asks
-// what platform this is, for notification purposes, is notify::make().
+// free of platform preprocessor for notifications — the one place that asks
+// what platform this is, for that purpose, is AndroidShell::makeNotifier()
+// (slice S7; shell::currentPlatform() below asks it for the shell choice).
 #include "NotificationToast.h"
 #include <QFile>
 #include <functional>
@@ -208,7 +210,7 @@ void Shell::build()
     // HOW THIS APP SPEAKS, decided once (v30.6). Built BEFORE the services
     // that talk through it, and before setupNotifications() wires them —
     // construction order is the cheapest kind of guarantee.
-    m_notifier = notify::make(this);
+    m_notifier = makeNotifier(); // the leaf's choice (slice S7)
 
     // AlarmService and its two providers are built by AppCore.
     // The schedule goes wherever this platform keeps schedules: a no-op on
@@ -573,6 +575,11 @@ void Shell::placeAccountButton(QToolButton* button)
     // to offer "Sign in to sync"), so it must go on existing.
     if (button)
         button->hide();
+}
+
+std::unique_ptr<Notifier> Shell::makeNotifier()
+{
+    return std::make_unique<DesktopNotifier>(this);
 }
 
 QString Shell::username() const

@@ -961,7 +961,8 @@ Read them in this order; each one answers a question the previous one raises.
   lesson: it never got `makeTouchScrollable`, and "I can't scroll, it picks
   the item up" was the report.
 - **`Notifier.h`** → **`DesktopNotifier`** / **`AndroidNotifier`** →
-  **`src/Notifier.cpp`**. The interface, its two implementations, and the
+  **`AndroidShell::makeNotifier()`** (shells slice S7; it was
+  `src/Notifier.cpp`). The interface, its two implementations, and the
   **single selection point**. Read the header comment for why an
   `#ifdef Q_OS_ANDROID` at five call sites was rejected (three targets, and
   an #ifdef is not a seam — no test reaches a branch it did not compile),

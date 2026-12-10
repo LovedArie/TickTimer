@@ -72,8 +72,11 @@ ctest --test-dir build-release -R domain --output-on-failure   # one suite
 ```
 
 The six ctest names are `domain`, `taskmodel`, `nlp`, `ui`, `auth`, `login_live`.
-A seventh entry, `shell_includes`, is a CMake script and not a QTest binary
-(it checks the shells' `#include` lines; see "A shell reaches the core" below).
+Two more entries are CMake scripts, not QTest binaries: `shell_includes`
+(the shells' `#include` lines; see "A shell reaches the core" below) and
+`platform_ifdefs` (slice S7: `Q_OS_ANDROID` / `Q_OS_WASM` / `__EMSCRIPTEN__`
+may appear in a preprocessor line only in `Shell.cpp`, `AndroidShell.cpp`,
+`IosShell.cpp`, `AndroidNotifier.cpp`, `WebNav.cpp`, `WebPerf.cpp`).
 All are headless — the CMake `set_tests_properties(... QT_QPA_PLATFORM=offscreen)`
 lines matter; a Gui-linked suite aborts without them on a display-less machine.
 `login_live` spawns the real `ticktimer-server` binary over a real socket.
@@ -116,7 +119,7 @@ The recurring shape across the networked and AI arcs is **wire / pure brain /
 policy / glass**. When adding a networked feature, follow the existing family
 rather than inventing a fifth pattern.
 
-**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S6 shipped).
+**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S7 shipped).
 The window is `Shell`; nobody builds one directly. `main()` asks the pure
 `shell::kindFor(Platform, compactScreen)` (`ShellKind.h`, no Qt) once, records
 the answer with `shell::choose()`, and `shell::make()` builds the leaf:
@@ -137,7 +140,10 @@ reads those once). A page or dialog that needs the phone variant asks it;
 width questions still go to `ResponsiveWatcher`. In `test_ui.cpp` a test
 forces a shell with `forceShell()` / `releaseShell()` (or the `CompactMode`
 / `ShellHook` structs built on them): setting the variable alone does
-nothing now.
+nothing now. **Platform code goes in a leaf, through a hook** (slice S7):
+`AndroidShell::makeNotifier()` is the model. What must work at the login
+screen (Back, `WebNav`, the probe) stays in `main()`, because no shell
+exists yet there.
 
 **The core is not the window** (slice S3). `AppCore` owns `AppData`,
 `JsonStore`, `TrackerService` and the services (Pomodoro, alarms, nudges,

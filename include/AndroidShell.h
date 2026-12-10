@@ -14,4 +14,11 @@ class AndroidShell final : public PhoneShell
 
 public:
     explicit AndroidShell(CorePort& port);
+
+protected:
+    // Slice S7: on an Android build this shell speaks through the OS
+    // (AndroidNotifier), so an alarm fires with the app closed. On any other
+    // build - the tests construct this class on a desktop - it keeps the
+    // base's answer, because AndroidNotifier does not exist there.
+    std::unique_ptr<Notifier> makeNotifier() override;
 };

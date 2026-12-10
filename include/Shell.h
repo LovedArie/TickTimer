@@ -233,6 +233,12 @@ protected:
     virtual int bottomRightClearance() const { return 0; }
     // A line for someone at a keyboard, shown once at startup.
     virtual QString startupDiagnostic() const { return QString(); }
+    // HOW THIS SHELL SPEAKS (slice S7). Called once, by build(). The base
+    // answer is DesktopNotifier: a toast and a chime, right for the desktop
+    // app and for the web (the toast draws inside the page). AndroidShell
+    // answers with the OS's notifications. This replaced notify::make(),
+    // the app's one #ifdef that picked a platform outside a shell.
+    virtual std::unique_ptr<Notifier> makeNotifier();
 
     // ---- one door for transient status text (v30.7) ------------------------
     // The callers say WHAT happened; the shell decides where a message of

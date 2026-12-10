@@ -90,14 +90,5 @@ public:
     virtual void requestPermission() {}
 };
 
-namespace notify
-{
-
-// THE SINGLE SELECTION POINT. This function's body is the only place in
-// TickTimer that asks which platform it is running on for notification
-// purposes — the whole reason the interface above exists. `parent` is
-// handed to whatever QObjects an implementation needs internally (the
-// desktop chime owns QSoundEffects); the Notifier itself is not one.
-std::unique_ptr<Notifier> make(QObject* parent);
-
-} // namespace notify
+// (notify::make() lived here until shells slice S7. WHICH notifier is now a
+// shell's answer: Shell::makeNotifier(), overridden by AndroidShell.)

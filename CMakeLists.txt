@@ -189,9 +189,9 @@ set(UI_SOURCES
     include/ProbeOverlay.h
     src/ProbeOverlay.cpp
     # v30.6 — how the app SPEAKS, as an interface plus one implementation
-    # per platform. Notifier.cpp holds the only #ifdef that picks one.
+    # per platform. WHICH one is a shell's answer since slice S7:
+    # Shell::makeNotifier(), overridden in AndroidShell.cpp.
     include/Notifier.h
-    src/Notifier.cpp
     include/DesktopNotifier.h
     src/DesktopNotifier.cpp
     include/AndroidNotifier.h
@@ -770,6 +770,11 @@ add_test(NAME ui COMMAND test_ui)
 add_test(NAME shell_includes
     COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}
             -P ${CMAKE_SOURCE_DIR}/tests/check_shell_includes.cmake)
+# Slice S7: a platform #ifdef lives in a leaf shell or in that platform's own
+# implementation file, nowhere else. Also a script.
+add_test(NAME platform_ifdefs
+    COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}
+            -P ${CMAKE_SOURCE_DIR}/tests/check_platform_ifdefs.cmake)
 # ENVIRONMENT is a CMake list, so the ";" separates two VAR=VALUE entries.
 set_tests_properties(ui PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QPA_FONTDIR=${TICKTIMER_TEST_FONTDIR}")
