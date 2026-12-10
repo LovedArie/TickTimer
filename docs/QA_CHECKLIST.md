@@ -327,7 +327,8 @@ that machine could not make.*
 *Built and tested on Linux with Qt 6.4. No pixel should have moved, except
 the last row.*
 
-- [ ] `tools\run-tests.bat` on Windows: all six suites green.
+- [x] `tools\run-tests.bat` on Windows: all six suites green.
+      *Run by the owner 2026-12-10 on `shells-s2` (`d63fb3b`): all pass.*
 - [ ] Desktop: Ctrl+B folds the rail and the choice survives a restart. The
       window reopens at the size and place it was closed. The status bar
       shows "Data file: ..." at start. The tray icon raises the window.

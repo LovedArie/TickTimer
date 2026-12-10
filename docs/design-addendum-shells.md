@@ -444,26 +444,42 @@ has no rail and no toggle, and the same test now also checks the mirror (the
 desktop shell has both and no phone chrome). It was done as one commit, not
 the four listed above: the hooks have nothing to call until the code they
 call has moved. Three `isCompactScreen()` calls moved with their code, unchanged; S6
-retires them. Not verified here: Windows with Qt 6.11, the APK, the web
-build.
+retires them. **Verified on Windows 2026-12-10** by the owner on
+`d63fb3b`: all six suites pass. Not verified: the APK and the web build.
 
 ### S3 · The core leaves the window (SH-3)
+
+*Amended 2026-12-10, before the code. One point of the first write-up could
+not be built as written; it is marked "corrected".*
 
 | | |
 |---|---|
 | **Goal** | `main()` builds an `AppCore` first; a shell borrows it and owns no data |
-| **Adds** | `include/AppCore.h`, `src/AppCore.cpp`, in `DOMAIN_SOURCES` (no Qt Widgets) |
-| **Moves to `AppCore`** | `AppData`, `JsonStore`, `TrackerService` (in that declaration order), `PomodoroEngine`, `PomodoroLink`, `AlarmService`, `AffordabilityService`, `CheckInService`, the sync and share clients and `SyncService`, the autosave `connect`, `recoverInterruptedTracking()`, `plannerRefused()` and `plannerError()` |
-| **Stays in the shell** | the `Notifier` (how this device speaks), every widget |
-| **Changes** | every leaf constructor takes `AppCore&`. `main()` checks the format floor on the core, **before** building a shell |
-| **Contract / features / CMake** | none yet / none / two files added |
-| **Tests** | new in `domain`: `AppCore` loads, mutates and autosaves with no window. `ui`: the 20 sites build a core, then a shell |
-| **Done when** | `Shell.h` includes neither `AppData.h` nor `JsonStore.h` by value, and `test_domain` (no Widgets) links `AppCore` |
+| **Adds** | `include/AppCore.h`, `src/AppCore.cpp`, in a new CMake list `CORE_SOURCES` |
+| **Moves to `AppCore`** | `AppData`, `JsonStore`, `TrackerService` (in that declaration order), `PomodoroEngine`, `PomodoroLink`, `AlarmService` and its two providers, `AffordabilityService`, `CheckInService`, `SyncClient`, `SyncService`, `ShareClient`, the autosave `connect`, the load and `recoverInterruptedTracking()`, the midnight roll, `plannerRefused()` and `plannerError()`, the username |
+| **Stays in the shell** | the `Notifier` and every connection that speaks through it, the offline retry timer, every widget |
+| **How the core speaks** | it cannot call `say()`. It emits `saveFailed(text)` and exposes the startup facts (migrated, adopted, recovery message); the shell says them |
+| **Changes** | every leaf constructor takes `AppCore&`. `shell::make(kind, core)`. `main()` checks the format floor on the core, **before** building a shell |
+| **Contract / features** | none yet / none |
+| **Tests** | `ui`: every site builds a core, then a shell. New: a core loads, mutates and autosaves with no window; a shell built over a core shows that core's data |
+| **Done when** | `Shell.h` includes neither `AppData.h`, `JsonStore.h` nor `TrackerService.h`, and the target `core_without_widgets` compiles |
+
+*Corrected: where `AppCore` is compiled.* The first write-up put it in
+`DOMAIN_SOURCES` and had `test_domain` link it. That cannot work:
+`test_domain` links Qt Core, Gui and Test only, and three things the core
+owns need Qt **Network** (`SyncClient`, `ShareClient`, and the nudge client
+inside `AffordabilityService`). So `AppCore` gets its own list,
+`CORE_SOURCES`: no Widgets, Network allowed.
+
+*The proof that it has no widgets* is a build target, not a seventh test
+suite: `core_without_widgets` compiles `AppCore.cpp` with Qt Core, Gui and
+Network on the include path and **not** Widgets. The day `AppCore` or a header
+it includes reaches for a widget, that target stops compiling. Same idea as
+`test_domain` linking without Widgets, one layer up.
 
 *Risk.* Destruction order. The shell must die before the core it borrows.
-`main()` declares the core first, so it is destroyed last; the tests follow
-the same order, and one test destroys them in the wrong order on purpose to
-prove the shell holds no dangling timer.
+`main()` declares the core first, so it is destroyed last; every test site
+does the same.
 
 ### S4 · The contract (SH-4)
 
