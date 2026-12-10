@@ -13,5 +13,5 @@ class AndroidShell final : public PhoneShell
     Q_OBJECT
 
 public:
-    explicit AndroidShell(AppCore& core);
+    explicit AndroidShell(CorePort& port);
 };

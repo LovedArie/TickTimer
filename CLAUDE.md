@@ -72,6 +72,8 @@ ctest --test-dir build-release -R domain --output-on-failure   # one suite
 ```
 
 The six ctest names are `domain`, `taskmodel`, `nlp`, `ui`, `auth`, `login_live`.
+A seventh entry, `shell_includes`, is a CMake script and not a QTest binary
+(it checks the shells' `#include` lines; see "A shell reaches the core" below).
 All are headless — the CMake `set_tests_properties(... QT_QPA_PLATFORM=offscreen)`
 lines matter; a Gui-linked suite aborts without them on a display-less machine.
 `login_live` spawns the real `ticktimer-server` binary over a real socket.
@@ -114,7 +116,7 @@ The recurring shape across the networked and AI arcs is **wire / pure brain /
 policy / glass**. When adding a networked feature, follow the existing family
 rather than inventing a fifth pattern.
 
-**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S3 shipped).
+**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S4 shipped).
 The window is `Shell`; nobody builds one directly. `main()` asks the pure
 `shell::kindFor(Platform, compactScreen)` (`ShellKind.h`, no Qt) once, records
 the answer with `shell::choose()`, and `shell::make()` builds the leaf:
@@ -134,12 +136,23 @@ ios|android` forces the shell; `TICKTIMER_COMPACT` is kept as an alias for
 **The core is not the window** (slice S3). `AppCore` owns `AppData`,
 `JsonStore`, `TrackerService` and the services (Pomodoro, alarms, nudges,
 check-in, sync); `main()` builds it **first** and a shell only borrows it
-(`DesktopShell w(core);`), so the core must be declared before the shell and
+(`DesktopShell w(core.port());`), so the core must be declared before the shell and
 dies after it. `AppCore` has no widget and no voice: it emits `saveFailed()`
 and the shell says it. It lives in the CMake list `CORE_SOURCES`, and the
 target `core_without_widgets` compiles it without Qt Widgets on the include
 path — the day it includes a widget header, the build breaks. A test builds a
-core, then the leaf it means (`AppCore core; DesktopShell w(core);`).
+core, then the leaf it means (`AppCore core; DesktopShell w(core.port());`).
+
+**A shell reaches the core through `CorePort` only** (slice S4). `CorePort.h`
+is the contract: 24 functions and 9 signals. `CoreAdapter` (built by
+`AppCore`, handed out as `core.port()`) is the one class that implements it
+for the real core; `tests/FakeCore.h` implements it for tests. Three rules:
+**add only** (never rename, retype or remove a function); the S4 list is pure
+(`= 0`); **every function added after S4 gets a do-nothing default body**
+(owner's ruling, 2026-12-10), so an old adapter or fake still compiles. The
+ctest `shell_includes` fails if a shell file includes a core-owned header
+(`AppCore.h`, `AppData.h`, `TrackerService.h`, a service, a sync client).
+Do not "fix" it by trimming its list: add a function to `CorePort` instead.
 
 **UI update strategy is mixed on purpose.** Most pages rebuild/derive on
 `changed()`. The two task lists are Qt model/view (`TaskSnapshotModel` →

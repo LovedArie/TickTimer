@@ -5,6 +5,7 @@
 #include "Alarms.h"
 #include "CheckIn.h"
 #include "CheckInService.h"
+#include "CoreAdapter.h"
 #include "FeatureRegistry.h" // UX-1 - the Features registry
 #include "PomodoroEngine.h"
 #include "PomodoroLink.h"
@@ -154,6 +155,9 @@ AppCore::AppCore(const QString& username, QObject* parent)
                      checkin::Rule().retentionDays); // §G.2: forgetting is
                                                      // a domain promise
     armMidnightRoll();
+
+    // LAST: the adapter connects to every service above, so they must exist.
+    m_port = new CoreAdapter(*this);
 }
 
 AppCore::~AppCore() = default;

@@ -207,7 +207,7 @@ int main(int argc, char* argv[])
             return;
         }
         // Only NOW a window: nothing is ever built over a refused planner.
-        window = shell::make(shellKind, *core);
+        window = shell::make(shellKind, core->port());
 
         // Sync needs two things login just produced: where the server is,
         // and the session token proving who we are. Handed over once, here

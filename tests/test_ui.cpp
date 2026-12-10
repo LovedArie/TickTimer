@@ -75,6 +75,7 @@
 #include "PickActivityDialog.h"
 #include "MobileNavBar.h"
 #include "AppCore.h"
+#include "FakeCore.h"
 #include "AndroidShell.h"
 #include "DesktopShell.h"
 #include "IosShell.h"
@@ -3826,7 +3827,7 @@ private slots:
         } compactMode;
 
         AppCore wCore(QStringLiteral("phanp"));
-        AndroidShell w(wCore);
+        AndroidShell w(wCore.port());
         w.resize(kPhoneWidthPx, kPhoneHeightPx);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -3957,7 +3958,7 @@ private:
         // screen. A test that constructs a window no real user ever sees can
         // certify a layout no real user can use.
         AppCore wCore(QStringLiteral("phanp"));
-        AndroidShell w(wCore);
+        AndroidShell w(wCore.port());
 
         // SIZED BEFORE SHOWN, and this is not a shortcut — it is the only
         // faithful reproduction of a phone. Android hands the app a window
@@ -4877,7 +4878,7 @@ private slots:
         AppCore core;
         const int tasksBefore = core.data().tasks().size();
         {
-            DesktopShell first(core);
+            DesktopShell first(core.port());
             QCOMPARE(first.kind(), shell::Kind::Desktop);
         }
         QCOMPARE(core.data().tasks().size(), tasksBefore);
@@ -4885,10 +4886,85 @@ private slots:
             CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
             ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); clearWindowPrefs(); }
         } compactMode;
-        AndroidShell second(core);
+        AndroidShell second(core.port());
         QCOMPARE(second.kind(), shell::Kind::Android);
         QVERIFY(second.findChild<MobileNavBar*>());
         QCOMPARE(core.data().tasks().size(), tasksBefore);
+    }
+
+    // ---- Shells slice S4: a shell depends on the CONTRACT, nothing else ----
+    //
+    // FakeCore is a CorePort with no AppCore behind it: no store, no alarm
+    // service, no sync service. If a shell builds and works over it, the
+    // shell needs only what CorePort.h lists.
+    static QToolButton* syncButtonOf(QWidget& w)
+    {
+        for (QToolButton* b : w.findChildren<QToolButton*>())
+            if (b->text().endsWith(QStringLiteral("Sync")))
+                return b;
+        return nullptr;
+    }
+
+    void aShellShowsWhatAFakeCoreSays()
+    {
+        struct ShellHook {
+            ShellHook() { qputenv("TICKTIMER_SHELL", "android"); }
+            ~ShellHook() { qunsetenv("TICKTIMER_SHELL"); clearWindowPrefs(); }
+        } hook;
+        FakeCore fake;
+        fake.fakeUsername = QStringLiteral("zed");
+        AndroidShell w(fake);
+        QCOMPARE(w.kind(), shell::Kind::Android);
+        auto* avatar = w.findChild<QAbstractButton*>(QStringLiteral("profileBtn"));
+        QVERIFY2(avatar, "the phone shell builds its avatar over a fake core");
+        QCOMPARE(avatar->text(), QStringLiteral("Z"));
+        QVERIFY2(fake.republishCalls >= 1,
+                 "a new shell asks the core to repeat the alarm schedule");
+    }
+
+    void closingAShellAsksTheCoreToShutDownOnce()
+    {
+        clearWindowPrefs();
+        FakeCore fake;
+        {
+            DesktopShell w(fake);
+            QCOMPARE(fake.shutdownCalls, 0);
+            w.close();
+            QCOMPARE(fake.shutdownCalls, 1);
+        }
+        QCOMPARE(fake.shutdownCalls, 1); // destroying it is not a second ask
+        clearWindowPrefs();
+    }
+
+    void turningSyncOnGoesThroughThePortAndTheButtonFollowsIt()
+    {
+        clearWindowPrefs();
+        FakeCore fake;
+        fake.fakeUsername = QStringLiteral("zed");
+        DesktopShell w(fake);
+        QVERIFY2(!syncButtonOf(w), "no Sync button before sync is on");
+
+        w.enableSync(QStringLiteral("http://example.invalid"), QStringLiteral("t"));
+        QCOMPARE(fake.enableSyncCalls, 1);
+        QCOMPARE(fake.syncUrl, QStringLiteral("http://example.invalid"));
+        QVERIFY2(fake.autoSync, "the shell turns auto-sync on through the port");
+        QToolButton* b = syncButtonOf(w);
+        QVERIFY2(b, "the rail gains a Sync button");
+        QVERIFY(!b->text().contains(QChar(0x26A0)));
+
+        // The guard is asked of the port too: a second call does nothing.
+        w.enableSync(QStringLiteral("http://example.invalid"), QStringLiteral("t"));
+        QCOMPARE(fake.enableSyncCalls, 1);
+
+        // The warning sign is DERIVED from the port after each signal.
+        fake.fakeConflict = true;
+        emit fake.syncStateChanged();
+        QVERIFY2(b->text().contains(QChar(0x26A0)),
+                 "a pending conflict turns the button into a warning");
+        fake.fakeConflict = false;
+        emit fake.syncStateChanged();
+        QVERIFY(!b->text().contains(QChar(0x26A0)));
+        clearWindowPrefs();
     }
 
     void eachShellBuildsAndKnowsWhichOneItIs()
@@ -4902,7 +4978,7 @@ private slots:
         {
             ShellHook hook("desktop");
             AppCore wCore(QStringLiteral("phanp"));
-            DesktopShell w(wCore);
+            DesktopShell w(wCore.port());
             QCOMPARE(w.kind(), shell::Kind::Desktop);
             QVERIFY2(!w.findChild<MobileNavBar*>(),
                      "the desktop shell has no bottom bar");
@@ -4910,7 +4986,7 @@ private slots:
         {
             ShellHook hook("ios");
             AppCore wCore(QStringLiteral("phanp"));
-            IosShell w(wCore);
+            IosShell w(wCore.port());
             QCOMPARE(w.kind(), shell::Kind::Ios);
             QVERIFY2(w.findChild<MobileNavBar*>(),
                      "a phone shell builds a bottom bar");
@@ -4921,7 +4997,7 @@ private slots:
         {
             ShellHook hook("android");
             AppCore wCore(QStringLiteral("phanp"));
-            AndroidShell w(wCore);
+            AndroidShell w(wCore.port());
             QCOMPARE(w.kind(), shell::Kind::Android);
             QVERIFY(w.findChild<MobileNavBar*>());
             QVERIFY(qobject_cast<PhoneShell*>(&w));
@@ -4945,7 +5021,7 @@ private slots:
             QCOMPARE(shell::pick(), kind);
             // ...and make() builds exactly that leaf.
             AppCore core(QStringLiteral("phanp")); // first: it must outlive w
-            const std::unique_ptr<Shell> w = shell::make(kind, core);
+            const std::unique_ptr<Shell> w = shell::make(kind, core.port());
             QVERIFY(w);
             QCOMPARE(w->kind(), kind);
             QCOMPARE(shell::isPhone(kind),
@@ -4987,7 +5063,7 @@ private slots:
         clearWindowPrefs();
 
         AppCore wCore(QStringLiteral("phanp"));
-        AndroidShell w(wCore);
+        AndroidShell w(wCore.port());
         w.resize(360, 800);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -5015,7 +5091,7 @@ private slots:
         // the desktop shell has the rail and the toggle, and no phone chrome.
         qunsetenv("TICKTIMER_COMPACT");
         AppCore dCore(QStringLiteral("phanp"));
-        DesktopShell d(dCore);
+        DesktopShell d(dCore.port());
         bool desktopHasRail = false;
         for (QWidget* c : d.findChildren<QWidget*>())
             desktopHasRail = desktopHasRail || isRail(c);
@@ -5038,7 +5114,7 @@ private slots:
         clearWindowPrefs();
 
         AppCore wCore(QStringLiteral("phanp"));
-        AndroidShell w(wCore);
+        AndroidShell w(wCore.port());
         w.resize(360, 800);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -5070,7 +5146,7 @@ private slots:
         clearWindowPrefs();
 
         AppCore wCore(QStringLiteral("phanp"));
-        AndroidShell w(wCore);
+        AndroidShell w(wCore.port());
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         QTest::qWait(5);
@@ -5102,7 +5178,7 @@ private slots:
         clearWindowPrefs();
 
         AppCore wCore(QStringLiteral("phanp"));
-        AndroidShell w(wCore);
+        AndroidShell w(wCore.port());
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         QTest::qWait(5);
@@ -5131,7 +5207,7 @@ private slots:
         clearWindowPrefs();
 
         AppCore wCore(QStringLiteral("phanp"));
-        AndroidShell w(wCore);
+        AndroidShell w(wCore.port());
         w.resize(360, 800);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -5207,7 +5283,7 @@ private slots:
     {
         clearWindowPrefs();
         AppCore wCore;
-        DesktopShell w(wCore);
+        DesktopShell w(wCore.port());
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
 
@@ -5266,7 +5342,7 @@ private slots:
     {
         clearWindowPrefs();
         AppCore wCore;
-        DesktopShell w(wCore);
+        DesktopShell w(wCore.port());
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
 
@@ -5442,7 +5518,7 @@ private slots:
         clearWindowPrefs();
         {
             AppCore wCore;
-            DesktopShell w(wCore);
+            DesktopShell w(wCore.port());
             auto* toggle = w.findChild<QPushButton*>();
             QVERIFY(toggle); // the ☰ is the first button in the header
             // Rail starts open on a desktop-sized (here: offscreen) display.
@@ -5452,7 +5528,7 @@ private slots:
         // A fresh window, same machine: the choice is honoured.
         {
             AppCore wCore;
-            DesktopShell w(wCore);
+            DesktopShell w(wCore.port());
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));
             // The rail is the fixed-width 190px widget in the body.
@@ -5475,7 +5551,7 @@ private slots:
         QSettings().setValue(QStringLiteral("window/geometry"),
                              QByteArray("not a geometry blob"));
         AppCore wCore;
-        DesktopShell w(wCore);
+        DesktopShell w(wCore.port());
         QCOMPARE(w.size(), QSize(1150, 780));
         clearWindowPrefs();
     }
@@ -5489,7 +5565,7 @@ private slots:
                     .isEmpty());
         {
             AppCore wCore;
-            DesktopShell w(wCore);
+            DesktopShell w(wCore.port());
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));
             w.resize(900, 640);
@@ -5513,7 +5589,7 @@ private slots:
     {
         clearWindowPrefs();
         AppCore wCore;
-        DesktopShell w(wCore);
+        DesktopShell w(wCore.port());
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         w.resize(870, 610);
@@ -5539,7 +5615,7 @@ private slots:
         clearWindowPrefs();
         {
             AppCore wCore;
-            DesktopShell w(wCore);
+            DesktopShell w(wCore.port());
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));
             // The resize is only a nudge so SOMETHING gets saved; its value
@@ -5581,7 +5657,7 @@ private slots:
         QVERIFY(!planted.isEmpty());
         {
             AppCore w2Core;
-            DesktopShell w2(w2Core); // constructor restores from the blob, events fly
+            DesktopShell w2(w2Core.port()); // constructor restores from the blob, events fly
             // Restore ACTED — the size is not the untouched 1150x780
             // default, which is all "acted" needs to mean; the exact size
             // it lands on belongs to the platform and the layout (see the
@@ -5849,7 +5925,7 @@ private slots:
     void assistantPageHighlightsItsOwnButton()
     {
         AppCore windowCore;
-        DesktopShell window(windowCore);
+        DesktopShell window(windowCore.port());
         window.show();
 
         auto* pages = window.findChild<QStackedWidget*>();
@@ -7374,7 +7450,7 @@ private slots:
         } compactMode;
 
         AppCore wCore(QStringLiteral("phanp"));
-        AndroidShell w(wCore);
+        AndroidShell w(wCore.port());
         w.resize(360, 800);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -7474,7 +7550,7 @@ private slots:
         // Desktop: the rail.
         {
             AppCore wCore(QStringLiteral("phanp"));
-            DesktopShell w(wCore);
+            DesktopShell w(wCore.port());
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));
             const auto railButton = [&](const QString& text) -> QToolButton* {
@@ -7513,7 +7589,7 @@ private slots:
                 ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
             } compactMode;
             AppCore wCore(QStringLiteral("phanp"));
-            AndroidShell w(wCore);
+            AndroidShell w(wCore.port());
             w.resize(360, 800);
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));

@@ -1,6 +1,6 @@
 # Design addendum — Three shells, one core, one contract
 
-**Status: slices S1, S2 and S3 shipped 2026-12-10; S4 to S8 are PROPOSED.** Written 2026-12-10 against
+**Status: slices S1, S2, S3 and S4 shipped 2026-12-10; S5 to S8 are PROPOSED.** Written 2026-12-10 against
 `3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
 this arc: *"We do not write code without documentation."* Continues the
 decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
@@ -524,7 +524,7 @@ S3 and is replaced by the table below.*
 | **Features** | none |
 | **CMake** | three files added; a new ctest, `shell_includes` |
 | **Tests** | `ui`: a shell built over `FakeCore` shows what the fake says and calls what a tap should call. `shell_includes` |
-| **Done when** | `shell_includes` passes, and renaming one `TrackerService` function changes only core files (tried once, then reverted) |
+| **Done when** | `shell_includes` passes, and renaming one `TrackerService` function changes no shell file (tried once, then reverted) |
 
 **The recount.** `Shell.cpp` reached into the core at 68 places after S3.
 They become this list. Every row is pure (`= 0`).
@@ -559,6 +559,26 @@ take today (`AppData*`, `TrackerService*`, the Pomodoro pair, the three
 services, sync and share). `Shell.cpp` passes them on **without knowing what
 they are**: it only forward-declares the types. It is the one door through the
 contract, named so it can be found and closed page by page later.
+
+**Shipped 2026-12-10** (branch `shells-s4`). Measured on Linux, Qt 6.4:
+
+| What | Result |
+|---|---|
+| `CorePort.h` | 24 pure functions, 9 signals, the `PageContext` struct |
+| Calls from `Shell.cpp` through the port | 57 (`m_port.`); core-owned headers included by a shell file: 0 |
+| `shell_includes` | passes over 10 shell files. With `#include "TrackerService.h"` added to `PhoneShell.cpp` it **fails and names the file**; removed again |
+| The rename trial | `TrackerService::startDistracted` renamed: 6 files changed (`TrackerService`, `PomodoroLink`, `EventDialog`, `test_ui`), **no shell file**; it built; reverted |
+| New `ui` tests | `aShellShowsWhatAFakeCoreSays`, `closingAShellAsksTheCoreToShutDownOnce`, `turningSyncOnGoesThroughThePortAndTheButtonFollowsIt` |
+| Suites | `domain`, `taskmodel`, `nlp`, `auth`, `login_live`, `shell_includes` pass. `ui`: 176 pass, 2 fail (the two wheel tests Qt 6.4 cannot run; they pass on the project's Qt) |
+
+*Corrected while building.* The "done when" row first said the rename
+"changes only core files". A page (`EventDialog`) calls the tracker too, and
+pages are not behind the contract yet (`pageContext()`, above). The row now
+says what was measured: no **shell** file changes.
+
+*One more ctest name.* `shell_includes` is a seventh ctest entry. It is a
+CMake script, not a QTest binary, so `tools\run-tests.bat` runs it with the
+rest and needs no change.
 
 ### S5 · Each shell lists what it offers (SH-5)
 

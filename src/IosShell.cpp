@@ -1,7 +1,7 @@
 #include "IosShell.h"
 
-IosShell::IosShell(AppCore& core)
-    : PhoneShell(shell::Kind::Ios, core)
+IosShell::IosShell(CorePort& port)
+    : PhoneShell(shell::Kind::Ios, port)
 {
     // LAST, and only in a final class: see DesktopShell.h.
     build();

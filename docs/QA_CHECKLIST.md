@@ -357,6 +357,17 @@ the last row.*
 - [ ] Log in: Sync and Share appear, and a sync completes.
 - [ ] Start offline, then bring the server back: "Back online" and a sync.
 
+### Slice S4 — the contract (`CorePort`)
+
+*Built and tested on Linux with Qt 6.4. Nothing on screen should differ.*
+
+- [ ] `tools\run-tests.bat` on Windows: all seven green (the six suites and
+      the new `shell_includes`).
+- [ ] Sign in: the Sync button appears in the rail, and one edit reaches the
+      server a few seconds later (auto-sync goes through the port now).
+- [ ] Close the app while a block is tracking, start again: the segment was
+      saved (the shell asks the core to shut down through the port).
+
 ## Known and expected — not bugs
 
 - **Memory does not sync.** It stays on this machine. That is the trade the

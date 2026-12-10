@@ -32,8 +32,8 @@ class DesktopShell final : public Shell
     Q_OBJECT
 
 public:
-    // Borrows the core; build the core first (slice S3).
-    explicit DesktopShell(AppCore& core);
+    // Borrows the core through its contract: `DesktopShell w(core.port());`
+    explicit DesktopShell(CorePort& port);
 
 protected:
     // ---- Shell's hooks ----------------------------------------------------
