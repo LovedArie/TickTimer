@@ -4,7 +4,7 @@
 #include "ReorderListView.h" // reorder::kGripWidth — one band, two readers
 #include "Theme.h"
 #include "Touch.h"   // the 48dp minimum, as a value
-#include "Widgets.h" // isCompactScreen
+#include "Widgets.h" // shell::onPhone
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -92,7 +92,7 @@ ActivityRowDelegate::geometryFor(const QStyleOptionViewItem& option,
     int right = r.right() - kPad;
 
     if (m_reorderMode) {
-        placeArrows(g.up, g.down, right, cy, isCompactScreen());
+        placeArrows(g.up, g.down, right, cy, shell::onPhone());
         const int nameLeftR = g.dot.right() + kGap;
         g.name = QRect(nameLeftR, r.top(), right - nameLeftR, r.height());
         return g;
@@ -204,7 +204,7 @@ QSize ActivityRowDelegate::sizeHint(const QStyleOptionViewItem& option,
                                     const QModelIndex&) const
 {
     const int w = option.rect.width() > 0 ? option.rect.width() : 480;
-    return {w, rowHeight(isCompactScreen())};
+    return {w, rowHeight(shell::onPhone())};
 }
 
 bool ActivityRowDelegate::editorEvent(QEvent* event,
@@ -227,7 +227,7 @@ bool ActivityRowDelegate::editorEvent(QEvent* event,
     // test grows. The right-hand pills grow to the full row height but only
     // half the gap sideways, because targets that overlap send a tap to
     // whichever is tested first — which is how an archive becomes a delete.
-    const bool compact = isCompactScreen();
+    const bool compact = shell::onPhone();
     const auto cluster = [&](const QRect& r) {
         if (!compact || r.isNull())
             return r;

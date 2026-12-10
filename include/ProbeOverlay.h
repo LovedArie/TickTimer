@@ -23,7 +23,7 @@
 // into TICKTIMER_PROBE=1 inside the process, because a browser tab has no
 // environment for a person to set one in.
 //
-// THE QUESTION IT WAS BUILT TO ANSWER. `isCompactScreen()` decides the whole
+// THE QUESTION IT WAS BUILT TO ANSWER. `shell::onPhone()` decides the whole
 // phone layout by comparing the short side of
 // QScreen::availableGeometry() against 600. On Android that input turned out
 // to be PHYSICAL pixels on a 1080x2400 device, so the check answered
@@ -70,7 +70,7 @@ bool isRequested();
 // The compact-layout threshold, named once so the overlay can SHOW the rule
 // it is reporting against rather than leaving the reader to remember it.
 // This is a display constant only: the verdict below is never re-derived
-// here, it is passed in from isCompactScreen() so there is exactly one
+// here, it is passed in from shell::onPhone() so there is exactly one
 // implementation of the rule.
 inline constexpr int kCompactThreshold = 600;
 

@@ -48,7 +48,7 @@ PlannerPage::PlannerPage(AppData* data, TrackerService* tracker,
     , m_tracker(tracker)
     , m_date(QDate::currentDate())
 {
-    m_phoneShell = isCompactScreen();
+    m_phoneShell = shell::onPhone();
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(26, 16, 26, 20);

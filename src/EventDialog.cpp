@@ -121,7 +121,7 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     // edge -- no scrollbar, no warning -- so this was the responsive
     // addendum's own trap, still armed in four dialogs after v30.5 fixed it
     // in the pages. On compact the layout decides instead (v30.7).
-    setMinimumWidth(isCompactScreen() ? 0 : 420);
+    setMinimumWidth(shell::onPhone() ? 0 : 420);
     // NO `compactFit` here, and that is a decision made twice (v30.7). The
     // first attempt gave this dialog "card" alongside the block picker,
     // because both open over the planner. It came back from the phone
@@ -197,7 +197,7 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
         {"\u25B2 1h", -2}, {"\u25B2 30m", -1},
         {"30m \u25BC", +1}, {"1h \u25BC", +2},
     };
-    const bool foldMoves = isCompactScreen();
+    const bool foldMoves = shell::onPhone();
     int moveIndex = 0;
     for (const auto& m : moves) {
         auto* b = new QPushButton(QString::fromUtf8(m.text), this);
@@ -236,7 +236,7 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     // keep every control and flip the box's DIRECTION, exactly as the
     // Pomodoro settings strip does. Stacked, these become four full-width
     // targets, which on a touchscreen is better than the row ever was.
-    auto* btnRow = new QBoxLayout(isCompactScreen() ? QBoxLayout::TopToBottom
+    auto* btnRow = new QBoxLayout(shell::onPhone() ? QBoxLayout::TopToBottom
                                                     : QBoxLayout::LeftToRight);
     btnRow->addWidget(m_focusBtn);
     btnRow->addWidget(m_breakBtn);
@@ -313,7 +313,7 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     m_segList = new QVBoxLayout;
     m_segList->setSpacing(2);
 
-    auto* addSegRow = new QBoxLayout(isCompactScreen()
+    auto* addSegRow = new QBoxLayout(shell::onPhone()
                                          ? QBoxLayout::TopToBottom
                                          : QBoxLayout::LeftToRight);
     m_segKind = new QComboBox(this);
@@ -339,7 +339,7 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     addSegRow->addWidget(m_segKind);
     addSegRow->addLayout(timeRange);
     addSegRow->addWidget(addSegBtn);
-    if (!isCompactScreen())
+    if (!shell::onPhone())
         addSegRow->addStretch(1); // stacked, a stretch would only add a gap
 
     auto* deleteBtn = new QPushButton(tr("Delete this block"), this);

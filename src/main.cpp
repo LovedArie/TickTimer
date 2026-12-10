@@ -109,7 +109,7 @@ int main(int argc, char* argv[])
     //
     // BEFORE the login dialog, not after, and that ordering is the whole
     // point: the numbers it reports — availableGeometry, device pixel ratio,
-    // the isCompactScreen() verdict — are what decide the layout, and someone
+    // the shell::onPhone() verdict — are what decide the layout, and someone
     // holding a borrowed phone must be able to read them without an account,
     // a password or a reachable server. It is also the only moment guaranteed
     // to happen: the login below can finish without ever building a

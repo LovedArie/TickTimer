@@ -78,7 +78,7 @@
 // CategoryTaskDelegate's single geometryFor() enforces within a row.
 // ---------------------------------------------------------------------------
 
-#include "Widgets.h" // isCompactScreen — the grip is a mouse affordance
+#include "Widgets.h" // shell::onPhone — the grip is a mouse affordance
 
 #include <QListView>
 #include <QModelIndex>
@@ -105,7 +105,7 @@ inline constexpr int kGripWidth = 22;
 // CategoryTaskDelegate already applies to its right-hand cluster. Asked as
 // a function rather than read as a constant so the delegates and the view
 // cannot answer it differently.
-inline int gripWidth() { return isCompactScreen() ? 32 : kGripWidth; }
+inline int gripWidth() { return shell::onPhone() ? 32 : kGripWidth; }
 } // namespace reorder
 
 class ReorderListView : public QListView

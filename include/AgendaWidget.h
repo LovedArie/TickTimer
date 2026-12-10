@@ -25,7 +25,7 @@
 #include <QWidget>
 
 #include "DayLayout.h" // daylay::Slotting - which column a block draws in
-#include "Widgets.h" // isCompactScreen
+#include "Widgets.h" // shell::onPhone
 
 class AppData;
 class TrackerService;
@@ -60,7 +60,7 @@ public:
     // Still ONE answer app-wide: the week view's shared axis and both sides
     // of the compare dialog line up only because every column asks the same
     // question, and they are all built under the same screen.
-    static int slotHeight() { return isCompactScreen() ? 44 : 30; }
+    static int slotHeight() { return shell::onPhone() ? 44 : 30; }
     static constexpr int kTopPad       = 12; // headroom above the first line
     static constexpr int kDefaultGutter = 64; // hour-label column width
     // A phone's whole width is 360, so 64 of it is 18% spent on "12 PM".
@@ -380,7 +380,7 @@ private:
     const AppData*        m_data;    // read-only view of the data
     const TrackerService* m_tracker; // for the live-growing mini bar
     QDate m_date;
-    int   m_gutter    = gutterWidth(isCompactScreen()); // 0 in week mode
+    int   m_gutter    = gutterWidth(shell::onPhone()); // 0 in week mode
     // The PREFERENCE window (initialized to the full day in the ctor, so
     // every existing caller and test sees the historical widget). What is
     // actually painted is shownWindow() — the preference stretched over the

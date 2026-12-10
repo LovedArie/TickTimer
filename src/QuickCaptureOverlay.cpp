@@ -46,7 +46,7 @@ QuickCaptureOverlay::QuickCaptureOverlay(AppData* data, QWidget* parent)
     // rendered off the edge with its right-hand side unreachable. A minimum
     // width is a PROMISE, and a promise this widget cannot keep on the device
     // it is running on is the bug, not the screen.
-    m_input->setMinimumWidth(isCompactScreen() ? 0 : 520);
+    m_input->setMinimumWidth(shell::onPhone() ? 0 : 520);
     m_input->setStyleSheet(
         "font-size: 15px; padding: 8px 10px; border: 1px solid #D8DDD6; "
         "border-radius: 8px;");

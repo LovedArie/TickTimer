@@ -21,7 +21,7 @@ SettingsDialog::SettingsDialog(QWidget* parent, QString memoryPath,
     setWindowTitle(tr("Settings"));
     setModal(true);
 
-    const bool compact = isCompactScreen();
+    const bool compact = shell::onPhone();
 
     m_nav = new QListWidget(this);
     m_nav->setObjectName("settingsNav");

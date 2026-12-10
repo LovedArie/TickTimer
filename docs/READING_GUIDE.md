@@ -839,7 +839,7 @@ calendar yet.'"
 - **`drawFlowedText`** (`AgendaWidget.cpp`) — budget-aware newspaper flow
   for block text (§3.34): columns appear when they earn something, and
   making room for the neighbour counts.
-- **`isCompactScreen` / `makeTouchScrollable`** (`Widgets.h`) — the whole
+- **`shell::onPhone()` (`ShellKind.h`) / `makeTouchScrollable`** (`Widgets.h`) — the whole
   phone layout hangs off these two helpers.
 - **`tests/test_ui.cpp`** — the first UI suite: real widgets, driven
   offscreen, reserved for bugs only a living widget tree can express.
@@ -941,8 +941,9 @@ Read them in this order; each one answers a question the previous one raises.
   a window-level watcher would miss the case that matters most. The mode
   travels as a custom `QEvent` because half this codebase's widgets
   deliberately have no `Q_OBJECT`.
-- **`Widgets.h::isCompactScreen()`** — the *older* question, still asked
-  once per launch and still load-bearing: "is the SCREEN small?", answered
+- **`Widgets.h::screenIsCompact()`** — the *older* question, still asked
+  once per launch (by `shell::pick()`, shells slice S6; everything else asks
+  `shell::onPhone()`) and still load-bearing: "is the SCREEN small?", answered
   by geometry rather than by `#ifdef`. Read its comment for the argument
   (a 10-inch tablet should get the desktop layout), then read
   `design-addendum-web.md` §F for the sting: on Android the geometry it

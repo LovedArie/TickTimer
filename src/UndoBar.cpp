@@ -1,7 +1,7 @@
 #include "UndoBar.h"
 
 #include "Touch.h"   // the 48dp floor for the button on a phone
-#include "Widgets.h" // isCompactScreen
+#include "Widgets.h" // shell::onPhone
 
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
@@ -42,7 +42,7 @@ UndoBar::UndoBar(QWidget* host) : QWidget(host)
         "#undoBarButton { color:#8FE3CF; background:transparent; border:none;"
         " font-weight:700; padding:4px 10px; }"
         "#undoBarButton:hover { color:#FFFFFF; }"));
-    m_button->setMinimumHeight(touch::sizeFor(32, isCompactScreen()));
+    m_button->setMinimumHeight(touch::sizeFor(32, shell::onPhone()));
     row->addWidget(m_button);
     connect(m_button, &QPushButton::clicked, this, [this]() {
         // Take the action out BEFORE closing: the undo may itself ask this

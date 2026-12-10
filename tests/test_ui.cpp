@@ -136,6 +136,27 @@
 #include <QApplication>
 #include <QtTest>
 
+// ---------------------------------------------------------------------------
+// Forcing a shell in a test (shells slice S6).
+//
+// Until S6 a test set TICKTIMER_COMPACT or TICKTIMER_SHELL and every call
+// site read the word itself. Now "is this a phone?" is shell::onPhone() - the
+// CHOSEN shell and nothing else - so a hook must do what main() does: set the
+// word, let shell::pick() read it, and record the answer. releaseShell()
+// forgets the choice, or a phone test would leak into the desktop test after
+// it (the leak the old CompactMode comments already warn about).
+// ---------------------------------------------------------------------------
+static void forceShell(const char* variable, const QByteArray& word)
+{
+    qputenv(variable, word);
+    shell::choose(shell::pick());
+}
+static void releaseShell(const char* variable)
+{
+    qunsetenv(variable);
+    shell::chosenStorage().reset();
+}
+
 class TestUi : public QObject
 {
     Q_OBJECT
@@ -341,8 +362,8 @@ private slots:
     void aHeldDragEmitsTheRightNeighbourAtEveryDropPoint()
     {
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
         } compactMode;
 
         AppData data;
@@ -447,8 +468,8 @@ private slots:
 
         {   // PHONE — the same gesture is the only way to the menu.
             struct CompactMode {
-                CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-                ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+                CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+                ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
             } compactMode;
 
             ReorderListView view(cattask::IdRole);
@@ -3818,10 +3839,10 @@ private slots:
 
         clearWindowPrefs();
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
             ~CompactMode()
             {
-                qunsetenv("TICKTIMER_COMPACT");
+                releaseShell("TICKTIMER_COMPACT");
                 clearWindowPrefs();
             }
         } compactMode;
@@ -3944,10 +3965,10 @@ private:
         // later tests which failed for reasons that had nothing to do with
         // them. A destructor runs on every path out.
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
             ~CompactMode()
             {
-                qunsetenv("TICKTIMER_COMPACT");
+                releaseShell("TICKTIMER_COMPACT");
                 clearWindowPrefs();
             }
         } compactMode;
@@ -4205,8 +4226,8 @@ private slots:
         }
 
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
         } compactMode;
 
         AppData data;
@@ -4286,8 +4307,8 @@ private slots:
         }
 
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
         } compactMode;
 
         const QDate day = QDate::currentDate();
@@ -4345,8 +4366,8 @@ private slots:
     void thePhoneGetsTheTaskModalNotTheDrawer()
     {
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
         } compactMode;
 
         AppData data;
@@ -4374,10 +4395,10 @@ private slots:
         // ...and the other half of the same rule, or the assertion above
         // would also pass if the function simply always said nullptr and
         // every desktop lost its drawer.
-        qunsetenv("TICKTIMER_COMPACT");
+        releaseShell("TICKTIMER_COMPACT");
         QVERIFY2(dockedTaskPanelFor(&host) == panel,
                  "a desktop lost its docked drawer");
-        qputenv("TICKTIMER_COMPACT", "1"); // CompactMode's dtor still runs
+        forceShell("TICKTIMER_COMPACT", "1"); // CompactMode's dtor still runs
     }
 
     // The week view is the one surface where the phone budget is not a
@@ -4399,8 +4420,8 @@ private slots:
         }
 
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
         } compactMode;
 
         AppData data;
@@ -4468,8 +4489,8 @@ private slots:
         }
 
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
         } compactMode;
 
         AppData data;
@@ -4726,7 +4747,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(&area));
 
         // Desktop: focus moves, the view does not.
-        qunsetenv("TICKTIMER_COMPACT");
+        releaseShell("TICKTIMER_COMPACT");
         deep->setFocus();
         QVERIFY(deep->hasFocus());
         QTest::qWait(1); // the keeper is queued; give it the turn it would use
@@ -4734,8 +4755,8 @@ private slots:
 
         // Phone: the same focus change brings the field into view.
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
         } compactMode;
         top->setFocus();
         QTest::qWait(1);
@@ -4843,7 +4864,7 @@ private slots:
     // of on a phone weeks later.
     //
     // TICKTIMER_SHELL is set for the phone leaves because the pages still ask
-    // isCompactScreen() until slice S6, and a phone shell around desktop
+    // shell::onPhone() until slice S6, and a phone shell around desktop
     // pages is a window no device would ever show.
     // ---- slice S3: the core lives without a window ------------------------
 
@@ -4883,8 +4904,8 @@ private slots:
         }
         QCOMPARE(core.data().tasks().size(), tasksBefore);
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); clearWindowPrefs(); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); clearWindowPrefs(); }
         } compactMode;
         AndroidShell second(core.port());
         QCOMPARE(second.kind(), shell::Kind::Android);
@@ -4908,8 +4929,8 @@ private slots:
     void aShellShowsWhatAFakeCoreSays()
     {
         struct ShellHook {
-            ShellHook() { qputenv("TICKTIMER_SHELL", "android"); }
-            ~ShellHook() { qunsetenv("TICKTIMER_SHELL"); clearWindowPrefs(); }
+            ShellHook() { forceShell("TICKTIMER_SHELL", "android"); }
+            ~ShellHook() { releaseShell("TICKTIMER_SHELL"); clearWindowPrefs(); }
         } hook;
         FakeCore fake;
         fake.fakeUsername = QStringLiteral("zed");
@@ -4970,8 +4991,8 @@ private slots:
     void eachShellBuildsAndKnowsWhichOneItIs()
     {
         struct ShellHook {
-            explicit ShellHook(const char* word) { qputenv("TICKTIMER_SHELL", word); }
-            ~ShellHook() { qunsetenv("TICKTIMER_SHELL"); clearWindowPrefs(); }
+            explicit ShellHook(const char* word) { forceShell("TICKTIMER_SHELL", word); }
+            ~ShellHook() { releaseShell("TICKTIMER_SHELL"); clearWindowPrefs(); }
         };
         clearWindowPrefs();
 
@@ -5009,8 +5030,8 @@ private slots:
     void theFactoryBuildsTheLeafTheKindNames()
     {
         struct ShellHook {
-            explicit ShellHook(const char* word) { qputenv("TICKTIMER_SHELL", word); }
-            ~ShellHook() { qunsetenv("TICKTIMER_SHELL"); clearWindowPrefs(); }
+            explicit ShellHook(const char* word) { forceShell("TICKTIMER_SHELL", word); }
+            ~ShellHook() { releaseShell("TICKTIMER_SHELL"); clearWindowPrefs(); }
         };
         clearWindowPrefs();
 
@@ -5034,8 +5055,8 @@ private slots:
     void theOlderCompactHookMeansTheAndroidShell()
     {
         struct CompactMode {
-            explicit CompactMode(const char* v) { qputenv("TICKTIMER_COMPACT", v); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+            explicit CompactMode(const char* v) { forceShell("TICKTIMER_COMPACT", v); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
         };
         {
             CompactMode on("1");
@@ -5057,8 +5078,8 @@ private slots:
     void theMobileShellReplacesTheRail()
     {
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); clearWindowPrefs(); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); clearWindowPrefs(); }
         } compactMode;
         clearWindowPrefs();
 
@@ -5089,7 +5110,7 @@ private slots:
 
         // And the mirror, so the test cannot pass by nobody building a rail:
         // the desktop shell has the rail and the toggle, and no phone chrome.
-        qunsetenv("TICKTIMER_COMPACT");
+        releaseShell("TICKTIMER_COMPACT");
         AppCore dCore(QStringLiteral("phanp"));
         DesktopShell d(dCore.port());
         bool desktopHasRail = false;
@@ -5108,8 +5129,8 @@ private slots:
     void theMobileBarRoutesToTheRightPages()
     {
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); clearWindowPrefs(); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); clearWindowPrefs(); }
         } compactMode;
         clearWindowPrefs();
 
@@ -5140,8 +5161,8 @@ private slots:
     void theMobileBarHasNoArchiveButKeepsThePage()
     {
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); clearWindowPrefs(); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); clearWindowPrefs(); }
         } compactMode;
         clearWindowPrefs();
 
@@ -5172,8 +5193,8 @@ private slots:
     void theMobileBarClearsItselfOnAPageWithNoTab()
     {
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); clearWindowPrefs(); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); clearWindowPrefs(); }
         } compactMode;
         clearWindowPrefs();
 
@@ -5201,8 +5222,8 @@ private slots:
     void theGlanceLivesInADrawerOnThePhone()
     {
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); clearWindowPrefs(); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); clearWindowPrefs(); }
         } compactMode;
         clearWindowPrefs();
 
@@ -7201,7 +7222,7 @@ private slots:
         // DESKTOP. The offscreen platform's fake screen is 800x600, and the
         // threshold is `< 600`, so this really is the desktop branch.
         {
-            QVERIFY(!isCompactScreen());
+            QVERIFY(!shell::onPhone());
             QListWidget view;
             fill(&view);
             makeTouchScrollable(&view);
@@ -7223,10 +7244,10 @@ private slots:
         // PHONE.
         {
             struct CompactMode {
-                CompactMode()  { qputenv("TICKTIMER_COMPACT", "1"); }
-                ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+                CompactMode()  { forceShell("TICKTIMER_COMPACT", "1"); }
+                ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
             } compactMode;
-            QVERIFY(isCompactScreen());
+            QVERIFY(shell::onPhone());
 
             QListWidget view;
             fill(&view);
@@ -7245,15 +7266,15 @@ private slots:
     void toggleSwitchPadsOnlyForAThumb()
     {
         {
-            QVERIFY(!isCompactScreen());
+            QVERIFY(!shell::onPhone());
             ToggleSwitch sw;
             QCOMPARE(sw.width(), 52);
             QCOMPARE(sw.height(), 32); // the track alone: no dead space
         }
         {
             struct CompactMode {
-                CompactMode()  { qputenv("TICKTIMER_COMPACT", "1"); }
-                ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+                CompactMode()  { forceShell("TICKTIMER_COMPACT", "1"); }
+                ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
             } compactMode;
             ToggleSwitch sw;
             QCOMPARE(sw.width(), 52);
@@ -7288,7 +7309,7 @@ private slots:
         auto* text = overlay->findChild<QLabel*>(QStringLiteral("probeOverlayText"));
         QVERIFY(text != nullptr);
         QVERIFY(text->text().contains(QStringLiteral("available geometry")));
-        QVERIFY(text->text().contains(QStringLiteral("isCompactScreen()")));
+        QVERIFY(text->text().contains(QStringLiteral("phone shell")));
 
         overlay->close(); // WA_DeleteOnClose owns it from here
         QVERIFY(QTest::qWaitFor([&] { return overlay == nullptr
@@ -7299,7 +7320,7 @@ private slots:
     // entire reason the formatting was split out of the widget. The values
     // below are a Galaxy S21 Ultra in device-independent pixels: the exact
     // device whose availableGeometry() came back in PHYSICAL pixels and made
-    // isCompactScreen() answer "desktop" on a phone.
+    // shell::onPhone() answer "desktop" on a phone.
     void theProbeShowsTheNumberTheLayoutRuleActuallyUses()
     {
         const QStringList phone =
@@ -7332,7 +7353,7 @@ private slots:
             probe::lines(QRect(0, 0, 1920, 1080), QRect(0, 0, 1920, 1080),
                          1.0, 96.0, /*compactVerdict=*/true, QSize(1180, 800))
                 .join(QLatin1Char('\n'));
-        QVERIFY(forced.contains(QStringLiteral("FORCED by TICKTIMER_COMPACT")));
+        QVERIFY(forced.contains(QStringLiteral("FORCED: the shell was not chosen by this screen")));
     }
 
     // ======================================================================
@@ -7441,10 +7462,10 @@ private slots:
     {
         clearWindowPrefs();
         struct CompactMode {
-            CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
             ~CompactMode()
             {
-                qunsetenv("TICKTIMER_COMPACT");
+                releaseShell("TICKTIMER_COMPACT");
                 clearWindowPrefs();
             }
         } compactMode;
@@ -7653,8 +7674,8 @@ private slots:
         // Phone: the tabs.
         {
             struct CompactMode {
-                CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
-                ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+                CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+                ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
             } compactMode;
             AppCore wCore(QStringLiteral("phanp"));
             AndroidShell w(wCore.port());

@@ -84,7 +84,7 @@ CategoryTree::CategoryTree(QWidget* parent)
     // Same shape as the agenda's edge-resize decision (§3.31): where a touch
     // gesture and a mouse gesture collide, the touchscreen keeps scrolling and
     // the rarer action finds another door.
-    const bool mouseDriven = !isCompactScreen();
+    const bool mouseDriven = !shell::onPhone();
     setDragEnabled(mouseDriven);   // items with ItemIsDragEnabled can be picked up
     setAcceptDrops(mouseDriven);   // the tree will receive drops
     setDropIndicatorShown(mouseDriven); // the blue line showing where a drop lands
@@ -140,7 +140,7 @@ ActivitiesPage::ActivitiesPage(AppData* data, QWidget* parent)
     : QWidget(parent)
     , m_data(data)
 {
-    m_phoneShell = isCompactScreen();
+    m_phoneShell = shell::onPhone();
 
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(26, 22, 26, 22);

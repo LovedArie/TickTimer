@@ -49,13 +49,13 @@ void PhoneShell::prepareWindow()
     // a 360px screen with a third of every page off the edge.
     //
     // Being born the right size means the first layout is already Compact and
-    // the inflation never happens. isCompactScreen() is the correct question
+    // the inflation never happens. shell::onPhone() is the correct question
     // here: this runs before any layout exists, so no container has a width
     // to ask about yet, and "how big is this machine's screen" is exactly
     // what is being decided.
-    // (isCompactScreen() retires in slice S6; the shell kind will answer.)
+    // (shell::onPhone() retires in slice S6; the shell kind will answer.)
     const QScreen* s = QGuiApplication::primaryScreen();
-    if (isCompactScreen() && s)
+    if (shell::onPhone() && s)
         resize(s->availableGeometry().size());
     else
         resize(1150, 780); // the desktop default, as before this slice
@@ -292,7 +292,7 @@ void PhoneShell::placeCaptureFab()
 
 void PhoneShell::refitToScreen()
 {
-    if (!isCompactScreen() || m_refitQueued)
+    if (!shell::onPhone() || m_refitQueued)
         return;
     m_refitQueued = true;
 

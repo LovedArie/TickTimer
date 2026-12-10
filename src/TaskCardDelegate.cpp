@@ -8,7 +8,7 @@
 #include "TaskListModel.h" // role keys
 #include "Theme.h"
 #include "Touch.h"   // v30.7 — the 48dp minimum
-#include "Widgets.h" // isCompactScreen
+#include "Widgets.h" // shell::onPhone
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -339,7 +339,7 @@ bool TaskCardDelegate::editorEvent(QEvent* event, QAbstractItemModel* /*model*/,
     // both zones take the full minimum, and the card's own "edit" action
     // absorbs whatever they borrow. Paint is untouched — the checkbox still
     // draws at 20, because a 48dp box on this card would look like a bug.
-    const bool compact = isCompactScreen();
+    const bool compact = shell::onPhone();
     if (touch::expand(g.check, compact).contains(p)) {
         emit doneToggled(id, true); // every task here is undone → clicking = done
         return true;

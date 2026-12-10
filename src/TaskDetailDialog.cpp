@@ -1,5 +1,5 @@
 #include "TaskDetailDialog.h"
-#include "Widgets.h" // isCompactScreen
+#include "Widgets.h" // shell::onPhone
 
 #include "AppData.h"         // the free helpers only
 #include "TaskDetailPanel.h" // runTaskDetail's preferred container (v28.6)
@@ -17,7 +17,7 @@ TaskDetailDialog::TaskDetailDialog(const QString& title,
     : QDialog(parent)
 {
     setWindowTitle(tr("Task details"));
-    setMinimumWidth(isCompactScreen() ? 0 : 380); // v30.7: 380 > a 360px phone
+    setMinimumWidth(shell::onPhone() ? 0 : 380); // v30.7: 380 > a 360px phone
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(18, 16, 18, 14);
@@ -184,7 +184,7 @@ void applyTaskDetailAnswers(AppData& data, const QString& taskId,
 // gives it the whole screen — which is Material's own answer for a complex
 // form on a small screen.
 //
-// isCompactScreen(), the DEVICE question, not the container's mode: a
+// shell::onPhone(), the DEVICE question, not the container's mode: a
 // desktop window dragged narrow still has a pointer, a keyboard and a
 // resize handle, and taking its drawer away would be a worse answer than
 // the one it has.
@@ -194,7 +194,7 @@ void applyTaskDetailAnswers(AppData& data, const QString& taskId,
 // ask the question without opening the modal that would block it.
 TaskDetailPanel* dockedTaskPanelFor(QWidget* windowParent)
 {
-    if (isCompactScreen())
+    if (shell::onPhone())
         return nullptr;
     QWidget* w = windowParent ? windowParent->window() : nullptr;
     return w ? w->findChild<TaskDetailPanel*>() : nullptr;

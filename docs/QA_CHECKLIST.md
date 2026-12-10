@@ -384,6 +384,17 @@ first table offers everything.*
       set. The Pomodoro rail button and its Features switch are gone. Start
       without it: both are back, and the switch is where you left it.
 
+### Slice S6 — "is this a phone?" asks the shell
+
+*Built and tested on Linux with Qt 6.4. Nothing on screen should differ.*
+
+- [ ] `tools\run-tests.bat` on Windows: all seven green.
+- [ ] Desktop app: rail, wide dialogs, small rows (the desktop layout).
+- [ ] Android phone: tab bar, full-screen dialogs, tall rows, lists scroll
+      by finger.
+- [ ] `/app/` in a laptop browser: desktop layout. On the iPhone: phone
+      layout.
+
 ## Known and expected — not bugs
 
 - **Memory does not sync.** It stays on this machine. That is the trade the

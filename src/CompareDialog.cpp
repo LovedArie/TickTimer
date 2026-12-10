@@ -54,7 +54,7 @@ CompareDialog::CompareDialog(AppData* mine, TrackerService* tracker,
     m_peerUnreadable =
         !JsonStore::applyJsonObject(m_peer, peerBlob, /*announceChange=*/false);
 
-    const bool compact = isCompactScreen();
+    const bool compact = shell::onPhone();
 
     setWindowTitle(tr("Plan with %1").arg(m_peerName));
     setModal(true);

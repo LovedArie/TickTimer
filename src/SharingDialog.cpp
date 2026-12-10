@@ -1,5 +1,5 @@
 #include "SharingDialog.h"
-#include "Widgets.h" // isCompactScreen
+#include "Widgets.h" // shell::onPhone
 
 #include "CompareDialog.h"
 
@@ -20,7 +20,7 @@ SharingDialog::SharingDialog(ShareClient* client, AppData* myData,
 {
     setWindowTitle(tr("Share & compare"));
     setModal(true);
-    setMinimumWidth(isCompactScreen() ? 0 : 420); // v30.7: 420 > a 360px phone
+    setMinimumWidth(shell::onPhone() ? 0 : 420); // v30.7: 420 > a 360px phone
 
     auto* title = new QLabel(tr("Share & compare planners"), this);
     title->setObjectName("dialogTitle");

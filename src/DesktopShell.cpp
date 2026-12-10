@@ -417,7 +417,7 @@ void DesktopShell::restoreWindowState()
     // The user's INTENT, remembered; whether it is on screen is a separate
     // question the shell answers. Conflating the two persists `false` from a
     // phone session and folds the rail on the next desktop launch.
-    m_railWanted = prefs::sidebarVisible(!isCompactScreen());
+    m_railWanted = prefs::sidebarVisible(!shell::onPhone());
     m_nav->setVisible(m_railWanted);
 
     // ---- the window -------------------------------------------------------
@@ -427,7 +427,7 @@ void DesktopShell::restoreWindowState()
     // restore geometry there at all. Note this is a NON-SYMMETRIC skip that
     // saveWindowState() must match; that's exactly why the two functions are
     // declared side by side in the header.
-    if (isCompactScreen())
+    if (shell::onPhone())
         return;
 
     const QByteArray blob = prefs::windowGeometry();
@@ -465,7 +465,7 @@ void DesktopShell::saveWindowState()
     // Mirror of the restore-side skip. saveGeometry() on a compact device
     // would store a phone-shaped rectangle that a later desktop session on
     // the same settings file would happily restore.
-    if (!isCompactScreen())
+    if (!shell::onPhone())
         prefs::setWindowGeometry(saveGeometry());
 }
 

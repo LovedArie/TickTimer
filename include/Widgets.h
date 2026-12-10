@@ -7,7 +7,7 @@
 // applies to UI code exactly as it does to logic.
 // ---------------------------------------------------------------------------
 
-#include "ShellKind.h" // isCompactScreen() follows the chosen shell (S1)
+#include "ShellKind.h" // shell::onPhone() follows the chosen shell (S1)
 #include "Theme.h" // ToggleSwitch paints itself in the app's palette
 
 #include <QAbstractButton> // ToggleSwitch's base
@@ -25,7 +25,6 @@
 // namespace-scope name has to be visible at the point of use, so the
 // declaration has to come first even though the definition need not.
 // One declaration, one definition, no duplicated logic.
-inline bool isCompactScreen();
 
 // A small stat card: a muted caption over a big coloured value —
 // the "FOCUSED / 2h 05m" boxes from the prototype's sidebar.
@@ -99,7 +98,7 @@ private:
     // sizes draw the identical switch and only the hit area differs.
     static QSize preferredSize()
     {
-        return isCompactScreen() ? QSize(52, 48) : QSize(52, 32);
+        return shell::onPhone() ? QSize(52, 48) : QSize(52, 32);
     }
 };
 
@@ -237,23 +236,14 @@ inline QWidget* wrapLeft(QWidget* panel)
 #include <QFormLayout>
 #include <QScroller>
 
-// "Is this a phone-sized screen?" — asked ONCE per launch, by geometry, not
-// by platform. Why not #ifdef Q_OS_ANDROID: a 10-inch Android tablet has
-// desktop-class room and should get the desktop layout; a future tiny
-// Windows tablet should get the compact one. The QUESTION is "how much
-// space?", so the code asks about space. (Threshold: a phone's short side
-// is ~360-450 logical px; small laptops start well above 600.)
+// "Is the SCREEN small?" - the raw reading, by geometry and not by platform.
+// (Threshold: a phone's short side is ~360-450 logical px; small laptops
+// start well above 600.)
 //
-// SLICE S1 (design-addendum-shells.md): this function now has TWO jobs, and
-// they are split below so the shell decision can use only the first.
-//
-//   screenIsCompact()  the raw reading - is the SCREEN small? Asked by
-//                      shell::kindFor's caller, and only for the web build.
-//   isCompactScreen()  what the 71 older call sites mean - "is this a
-//                      phone?". Once main() has chosen a shell, THAT is the
-//                      answer, so a page can never disagree with the window
-//                      it sits in. Slice S6 replaces these calls with
-//                      shell::kind() and this function retires.
+// ONE CALLER: shell::pick(), and only the web build's answer depends on it
+// (shell::kindFor). Everything else that wants to know "is this a phone?"
+// asks shell::onPhone() (ShellKind.h) - the chosen shell, not the screen.
+// Slice S6 retired the function that used to sit here and answer both.
 inline bool screenIsCompact()
 {
     const QScreen* screen = QGuiApplication::primaryScreen();
@@ -263,36 +253,8 @@ inline bool screenIsCompact()
     return qMin(g.width(), g.height()) < 600;
 }
 
-inline bool isCompactScreen()
-{
-    // Test hook, the newer one: TICKTIMER_SHELL=desktop|ios|android names the
-    // shell outright. A word it does not know is ignored, so a typo falls
-    // through to the real decision instead of quietly meaning "desktop".
-    if (qEnvironmentVariableIsSet("TICKTIMER_SHELL")) {
-        const QByteArray word = qgetenv("TICKTIMER_SHELL");
-        if (const auto kind = shell::parseKind(
-                std::string_view(word.constData(), size_t(word.size()))))
-            return shell::isPhone(*kind);
-    }
-
-    // Test hook: TICKTIMER_COMPACT=1 forces compact mode regardless of the
-    // real screen — the screenshot tool uses it to render "the phone layout"
-    // on a desktop-sized virtual display. Same philosophy as the tool
-    // itself: if a layout mode can't be produced on demand, it can't be
-    // verified or documented repeatably.
-    if (qEnvironmentVariableIsSet("TICKTIMER_COMPACT"))
-        return qEnvironmentVariable("TICKTIMER_COMPACT") != QLatin1String("0");
-
-    // The running app: main() chose a shell before the first window. The
-    // test suites never choose one, so they fall through to the screen.
-    if (const auto kind = shell::chosen())
-        return shell::isPhone(*kind);
-
-    return screenIsCompact();
-}
-
 // "Would a window at this rectangle be reachable on this screen layout?"
-// (v23, window-memory arc.) Sibling of isCompactScreen() above — both answer
+// (v23, window-memory arc.) Sibling of shell::onPhone() above — both answer
 // a question about SPACE, and neither knows anything about widgets.
 //
 // The problem it solves: QWidget::restoreGeometry() validates the saved
@@ -355,7 +317,7 @@ inline void makeTouchScrollable(QScrollArea* area)
     // what finally caught the last of them — the Pomodoro page's wrapper was
     // missed twice because it is a plain QScrollArea rather than a list, and
     // the owner had to report the same stray stripe three times.
-    if (isCompactScreen())
+    if (shell::onPhone())
         area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 }
 
@@ -404,7 +366,7 @@ inline void makeTouchScrollable(QAbstractItemView* view)
     // result. Accepted: this project's devices are two phones and a mouse-
     // driven Windows desktop, and a mouse user losing drag in three lists is
     // a certainty against a hypothetical.
-    if (!isCompactScreen())
+    if (!shell::onPhone())
         return;
 
     view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -435,7 +397,7 @@ inline void makeTouchScrollable(QAbstractItemView* view)
 // whole life, so there is no second arrangement to swap back to.
 inline void makePhoneFriendly(QFormLayout* form)
 {
-    if (!isCompactScreen())
+    if (!shell::onPhone())
         return;
     form->setRowWrapPolicy(QFormLayout::WrapAllRows);
     // With labels on their own line the columns no longer need to align

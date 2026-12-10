@@ -14,7 +14,7 @@
 // and this header has no Qt include at all - which is why test_nlp, the
 // Core-only suite, can pin every row. Same split as Responsive.h.
 //
-// WHAT IT REPLACED. `m_phoneShell = isCompactScreen()` (gone since slice S2) in the window's
+// WHAT IT REPLACED. `m_phoneShell = <a screen check>` (gone since slice S2) in the window's
 // constructor: one bool, decided from the screen alone. Two things were
 // wrong with it. A bool has no room for a third shell. And "is the screen
 // small?" is not "which product is this?" - see the two rows of the table
@@ -103,5 +103,21 @@ inline std::optional<Kind>& chosenStorage()
 }
 inline void choose(Kind kind) { chosenStorage() = kind; }
 inline std::optional<Kind> chosen() { return chosenStorage(); }
+
+// "Is this a phone?" - THE question 62 call sites ask (slice S6). It is asked
+// of the SHELL, never of the screen: a page, a dialog and a delegate then
+// cannot disagree with the window they sit in. It reads no environment and
+// no screen; shell::pick() did that once, in main().
+//
+// No shell chosen (a suite that builds no window, a tool that forgot) reads
+// as DESKTOP - the layout that needs no touch affordance to be usable.
+//
+// It replaced a function named after the screen. The NAME changed because
+// the meaning did (the project's rule): the compiler then listed every call.
+inline bool onPhone()
+{
+    const std::optional<Kind> kind = chosen();
+    return kind && isPhone(*kind);
+}
 
 } // namespace shell

@@ -1,6 +1,6 @@
 # Design addendum — Three shells, one core, one contract
 
-**Status: slices S1 to S5 shipped 2026-12-10; S6 to S8 are PROPOSED.** Written 2026-12-10 against
+**Status: slices S1 to S6 shipped 2026-12-10; S7 and S8 are PROPOSED.** Written 2026-12-10 against
 `3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
 this arc: *"We do not write code without documentation."* Continues the
 decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
@@ -691,6 +691,21 @@ alive beside the new one.
 *Why a rename and not a re-point.* The project's own rule: a predicate whose
 meaning changes gets a new name, so the compiler lists every call site and
 each one is looked at.
+
+**Shipped 2026-12-10** (branch `shells-s6`). Measured on Linux, Qt 6.4:
+
+| What | Result |
+|---|---|
+| `grep -rc "isCompactScreen" src include tests tools` | 0 in every file |
+| Files changed by the rename | 32 in `src/`, `include/`, plus `test_ui.cpp` |
+| Test hooks routed through `forceShell` / `releaseShell` | 53 places |
+| New test | `nlp`: `onPhoneIsTheChosenShellAndNothingElse` |
+| Suites | `domain`, `taskmodel`, `nlp`, `auth`, `login_live`, `shell_includes` pass. `ui`: 177 pass, 2 fail (the two Qt 6.4 wheel tests), the same as before the rename |
+
+*Left on purpose.* `DesktopShell` and `PhoneShell` still ask `onPhone()` in
+five places, although each knows its own answer. A test builds a
+`DesktopShell` under a phone hook to check the mirror case, so those calls
+are not dead yet. They can go when that test is rewritten.
 
 ### S7 · Platform code moves into the leaves
 

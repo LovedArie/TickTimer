@@ -54,7 +54,7 @@ PomodoroPage::PomodoroPage(PomodoroEngine* engine, PomodoroLink* link,
     // built as. Not a container-width question — the cards and the desktop
     // strip are different widget trees, and a ResponsiveModeEvent handler may
     // not create or destroy widgets (ResponsiveWatcher.h's rule).
-    m_phoneShell = isCompactScreen();
+    m_phoneShell = shell::onPhone();
     // Load remembered settings FIRST and TELL the services — the page is
     // the doctrine's reader; the engine and the link stay QSettings-free.
     QSettings settings;
@@ -111,7 +111,7 @@ PomodoroPage::PomodoroPage(PomodoroEngine* engine, PomodoroLink* link,
     // Hidden rather than deleted: on a desktop it does exactly what it
     // promises, and this is a phone-shaped device question, not a
     // container-width one.
-    miniBtn->setVisible(!isCompactScreen());
+    miniBtn->setVisible(!shell::onPhone());
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(8);
     buttons->addStretch(1);
@@ -216,7 +216,7 @@ PomodoroPage::PomodoroPage(PomodoroEngine* engine, PomodoroLink* link,
     // which is why both cases share every line below it.
     //
     // v30.5 — this is THE reference conversion from the responsive addendum.
-    // It used to read isCompactScreen(), asked once, about the SCREEN. Now the
+    // It used to read shell::onPhone(), asked once, about the SCREEN. Now the
     // direction is a function of the width this page was actually handed, and
     // it can change while the app runs: rotate the phone, or open the nav rail
     // on a narrow desktop window, and the strip folds or unfolds to match.
@@ -539,7 +539,7 @@ void PomodoroPage::showMini()
     // sees; this is what makes it true — a shortcut, a restored session or
     // a future caller cannot conjure a card that the platform will only let
     // float over our own dialogs.
-    if (isCompactScreen())
+    if (shell::onPhone())
         return;
 
     if (!m_mini) {

@@ -217,7 +217,7 @@ void ReorderListView::mousePressEvent(QMouseEvent* event)
             // A HANDLE press. On a phone the hold decides what it becomes
             // (see the timer); on a desktop mouseMoveEvent starts a QDrag
             // immediately, which is the gesture a mouse expects.
-            if (isCompactScreen())
+            if (shell::onPhone())
                 m_longPress.start();
             // Swallow it either way. Letting the base see this press would
             // also let the delegate's editorEvent see the matching release
@@ -236,7 +236,7 @@ void ReorderListView::mousePressEvent(QMouseEvent* event)
         //
         // m_pressPos is recorded even though beginPress declined, because
         // the timer needs to know which row was under the finger.
-        if (isCompactScreen() && indexAt(event->pos()).isValid()) {
+        if (shell::onPhone() && indexAt(event->pos()).isValid()) {
             m_pressPos = event->pos();
             m_longPress.start();
         }
@@ -272,7 +272,7 @@ void ReorderListView::mouseMoveEvent(QMouseEvent* event)
     }
     // On a touchscreen a handle press waits for the hold; it must never turn
     // into a QDrag, which is the thing that lost to QScroller.
-    if (isCompactScreen())
+    if (shell::onPhone())
         return;
     if ((event->pos() - m_pressPos).manhattanLength()
         < QApplication::startDragDistance())

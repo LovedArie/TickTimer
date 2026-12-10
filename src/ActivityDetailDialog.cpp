@@ -2,7 +2,7 @@
 
 #include "AppData.h"     // the free helpers only — the dialogs never use it
 #include "Recurrence.h"  // recur::summary, recur::problemWith — one home
-#include "Widgets.h"     // isCompactScreen
+#include "Widgets.h"     // shell::onPhone
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -63,7 +63,7 @@ ScheduleEditDialog::ScheduleEditDialog(const Schedule& seed, QWidget* parent)
     , m_seed(seed)
 {
     setWindowTitle(tr("When does this happen?"));
-    setMinimumWidth(isCompactScreen() ? 0 : 380);
+    setMinimumWidth(shell::onPhone() ? 0 : 380);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(18, 16, 18, 14);
@@ -291,7 +291,7 @@ ActivityDetailDialog::ActivityDetailDialog(const QString& activityId,
     // 0 on a phone, because a 380 minimum on a 360dp screen is a dialog that
     // pans sideways — the same number, and the same reason, as
     // TaskDetailDialog.
-    setMinimumWidth(isCompactScreen() ? 0 : 380);
+    setMinimumWidth(shell::onPhone() ? 0 : 380);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(18, 16, 18, 14);

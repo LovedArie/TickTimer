@@ -173,7 +173,7 @@ AgendaWidget::AgendaWidget(const AppData* data, const TrackerService* tracker,
     // receives touch events only when it asks for them. Asked ONLY on a
     // phone, so a desktop - even one with a touch display - keeps exactly the
     // mouse delivery it had.
-    if (isCompactScreen())
+    if (shell::onPhone())
         setAttribute(Qt::WA_AcceptTouchEvents);
     syncHeight();
 
@@ -903,7 +903,7 @@ void AgendaWidget::paintEvent(QPaintEvent*)
         const QRect room(m_gutter + 16, kTopPad,
                          width() - m_gutter - 32, height() - kTopPad);
         p.drawText(room, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
-                   isCompactScreen()
+                   shell::onPhone()
                        ? tr("Nothing planned yet.\n"
                             "Press and hold a free slot to say what you're doing.")
                        : tr("Nothing planned yet.\n"

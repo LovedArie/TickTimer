@@ -26,7 +26,7 @@ SpecialDaysPage::SpecialDaysPage(AppData* data, QWidget* parent)
 {
     auto* layout = new QVBoxLayout(this);
     // 26px a side is 52px of a 360dp phone spent on nothing. Desktop keeps it.
-    const bool compact = isCompactScreen();
+    const bool compact = shell::onPhone();
     layout->setContentsMargins(compact ? 8 : 26, compact ? 10 : 22,
                                compact ? 8 : 26, compact ? 10 : 22);
 
@@ -61,7 +61,7 @@ QWidget* SpecialDaysPage::buildContent()
     panel->setObjectName("panel");
     panel->setMaximumWidth(720);
 
-    const bool compact = isCompactScreen();
+    const bool compact = shell::onPhone();
 
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(compact ? 10 : 18, compact ? 12 : 16,

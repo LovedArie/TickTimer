@@ -221,7 +221,7 @@ void installCompactDialogFitter(QObject* owner);
 // that holds it: when it gains focus, and again when the screen's room changes
 // (the keyboard that the same tap opened). Separate from the fitter because it
 // is not about dialogs — a page's form inside a scroll area needs it just as
-// much. Desktop is untouched: nothing happens unless isCompactScreen().
+// much. Desktop is untouched: nothing happens unless shell::onPhone().
 void installCompactFocusKeeper(QObject* owner);
 
 // PRECONDITION FOR NESTING, recorded now and deliberately not yet exercised:

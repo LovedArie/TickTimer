@@ -18,7 +18,7 @@ ArchivePage::ArchivePage(AppData* data, QWidget* parent)
 {
     auto* layout = new QVBoxLayout(this);
     // Desktop breathing room is phone overflow: 26 a side is 52 of 360dp.
-    const bool compact = isCompactScreen();
+    const bool compact = shell::onPhone();
     layout->setContentsMargins(compact ? 8 : 26, compact ? 10 : 22,
                                compact ? 8 : 26, compact ? 10 : 22);
 
@@ -46,7 +46,7 @@ QWidget* ArchivePage::buildContent()
     panel->setObjectName("panel");
     panel->setMaximumWidth(720);
 
-    const bool compact = isCompactScreen();
+    const bool compact = shell::onPhone();
 
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(compact ? 10 : 18, compact ? 12 : 16,

@@ -26,7 +26,7 @@ class AgendaAxis : public QWidget
 public:
     explicit AgendaAxis(QWidget* parent = nullptr) : QWidget(parent)
     {
-        setFixedWidth(AgendaWidget::gutterWidth(isCompactScreen()));
+        setFixedWidth(AgendaWidget::gutterWidth(shell::onPhone()));
         setMinimumHeight(sizeHint().height());
     }
 
@@ -46,7 +46,7 @@ public:
     QSize sizeHint() const override
     {
         const int slotCount = (m_end - m_start) / plan::kSlotMinutes; // NB: "slots" is a Qt macro — never a variable name
-        return {AgendaWidget::gutterWidth(isCompactScreen()),
+        return {AgendaWidget::gutterWidth(shell::onPhone()),
                 AgendaWidget::kTopPad
                     + slotCount * AgendaWidget::slotHeight() + 12};
     }

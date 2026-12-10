@@ -1,7 +1,7 @@
 #include "CategoryTaskDelegate.h"
 
 #include "Touch.h"   // v30.7 — the 48dp minimum
-#include "Widgets.h" // isCompactScreen
+#include "Widgets.h" // shell::onPhone
 
 #include "CategoryTaskModel.h"
 #include "ReorderListView.h" // reorder::kGripWidth — one band, two readers
@@ -146,7 +146,7 @@ CategoryTaskDelegate::geometryFor(const QStyleOptionViewItem& option,
     // beside a 24dp × and invite exactly the mis-taps the touch gate warns
     // about.
     if (m_reorderMode) {
-        placeArrows(g.up, g.down, right, cy, isCompactScreen());
+        placeArrows(g.up, g.down, right, cy, shell::onPhone());
         const int titleLeftR = r.left() + reorder::gripWidth() + kPad;
         g.title = QRect(titleLeftR, r.top(), right - titleLeftR, r.height());
         return g; // no checkbox either: not while you are rearranging
@@ -326,7 +326,7 @@ QSize CategoryTaskDelegate::sizeHint(const QStyleOptionViewItem& option,
                                      const QModelIndex&) const
 {
     const int w = option.rect.width() > 0 ? option.rect.width() : 480;
-    return {w, rowHeight(isCompactScreen())};
+    return {w, rowHeight(shell::onPhone())};
 }
 
 bool CategoryTaskDelegate::editorEvent(QEvent* event,
@@ -369,7 +369,7 @@ bool CategoryTaskDelegate::editorEvent(QEvent* event,
     // per row on a phone — moving archive and due into the task's own sheet —
     // which is a behaviour change, not a size change, and is named as the
     // next step in the addendum rather than smuggled in here.
-    const bool compact = isCompactScreen();
+    const bool compact = shell::onPhone();
     const auto cluster = [&](const QRect& r) {
         if (!compact || r.isNull())
             return r;

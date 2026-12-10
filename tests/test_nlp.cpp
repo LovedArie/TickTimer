@@ -1421,6 +1421,29 @@ private slots:
     // have learned anything about widgets. Every row of the SH-1 table is one
     // line, so a changed row is a failed test and not a surprise on a device.
 
+    // Slice S6: "is this a phone?" is the CHOSEN shell and nothing else.
+    void onPhoneIsTheChosenShellAndNothingElse()
+    {
+        struct Forget { ~Forget() { shell::chosenStorage().reset();
+                                    qunsetenv("TICKTIMER_SHELL");
+                                    qunsetenv("TICKTIMER_COMPACT"); } } forget;
+        shell::chosenStorage().reset();
+        QVERIFY2(!shell::onPhone(), "no shell chosen reads as desktop");
+
+        shell::choose(shell::Kind::Android);
+        QVERIFY(shell::onPhone());
+        shell::choose(shell::Kind::Ios);
+        QVERIFY(shell::onPhone());
+        shell::choose(shell::Kind::Desktop);
+        QVERIFY(!shell::onPhone());
+
+        // The environment is read ONCE, by shell::pick(). A word set after
+        // the choice changes nothing here - which is the whole of S6.
+        qputenv("TICKTIMER_SHELL", "android");
+        qputenv("TICKTIMER_COMPACT", "1");
+        QVERIFY2(!shell::onPhone(), "onPhone() does not read the environment");
+    }
+
     void theShellIsChosenByPlatformAndTheWebAlsoAsksTheScreen()
     {
         using namespace shell;

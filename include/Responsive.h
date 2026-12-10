@@ -9,7 +9,7 @@
 // test suite (test_nlp), and why nothing here can quietly learn about widgets.
 //
 // WHAT IT REPLACES, AND WHY THAT WAS WRONG. The app used to ask
-// isCompactScreen() — "is the SCREEN small?" — once, during construction.
+// shell::onPhone() — "is the SCREEN small?" — once, during construction.
 // Three problems, and only the last is about tidiness:
 //
 //   1. Binary. Phone or desktop. A tablet, a landscape phone and a half-width

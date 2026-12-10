@@ -81,7 +81,7 @@ void ResponsiveWatcher::reclassify()
     // desktop window dragged wider than its monitor is a choice its owner
     // made, and this project's rule is that phone work leaves the desktop
     // exactly as it was.
-    if (isCompactScreen()) {
+    if (shell::onPhone()) {
         if (const QScreen* screen = QGuiApplication::primaryScreen())
             w = responsive::reachableWidth(
                 w, screen->availableGeometry().width());
@@ -389,7 +389,7 @@ protected:
         // (Key_Back used to be answered here with dialog->reject(). It is
         // answered above, for every surface at once, through NavStack.)
 
-        if (event->type() == QEvent::Show && isCompactScreen()) {
+        if (event->type() == QEvent::Show && shell::onPhone()) {
             // QUEUED — the third time this project has learned the same rule.
             // A Show event arrives BEFORE the widget has been polished and
             // laid out, so sizeHint() still reflects an unstyled widget: the
@@ -451,7 +451,7 @@ void responsive::installCompactDialogFitter(QObject* owner)
     if (QScreen* screen = QGuiApplication::primaryScreen()) {
         QObject::connect(screen, &QScreen::availableGeometryChanged, fitter,
                          [](const QRect& room) {
-                             if (!isCompactScreen())
+                             if (!shell::onPhone())
                                  return;
                              const QWidgetList tops =
                                  QApplication::topLevelWidgets();
@@ -475,7 +475,7 @@ void responsive::installCompactFocusKeeper(QObject* owner)
     // computed before those finish is computed against the old height.
     // QPointer because focus can leave, and its widget can die, in one turn.
     auto later = [owner](QWidget* w) {
-        if (!w || !isCompactScreen())
+        if (!w || !shell::onPhone())
             return;
         QPointer<QWidget> guarded(w);
         QMetaObject::invokeMethod(

@@ -1,6 +1,6 @@
 #include "ProbeOverlay.h"
 
-#include "Widgets.h" // isCompactScreen — the rule this probe reports on
+#include "Widgets.h" // shell::onPhone — the rule this probe reports on
 
 #include <QGuiApplication>
 #include <QLabel>
@@ -36,7 +36,7 @@ QStringList lines(const QRect& screenGeometry,
             .arg(r.width()).arg(r.height()).arg(r.x()).arg(r.y());
     };
 
-    // The short side is the number isCompactScreen() actually compares, so
+    // The short side is the number shell::onPhone() actually compares, so
     // it gets its own line rather than being left as arithmetic for someone
     // squinting at a photograph.
     const int shortSide =
@@ -58,7 +58,7 @@ QStringList lines(const QRect& screenGeometry,
     // never opened Widgets.h can still tell whether the answer follows from
     // the numbers above it — which is the difference between a probe and a
     // number to be taken on faith.
-    out << QStringLiteral("isCompactScreen()   %1   (short side %2 %3 %4)")
+    out << QStringLiteral("phone shell         %1   (short side %2 %3 %4)")
                .arg(compactVerdict ? QStringLiteral("YES - phone layout")
                                    : QStringLiteral("no  - desktop layout"))
                .arg(shortSide)
@@ -69,8 +69,8 @@ QStringList lines(const QRect& screenGeometry,
     // If those two disagree, the environment forced the answer and the
     // numbers no longer explain it. Say so, or the screenshot lies.
     if (compactVerdict != (shortSide < kCompactThreshold))
-        out << QStringLiteral("  ** FORCED by TICKTIMER_COMPACT - "
-                              "this verdict does not follow from the screen **");
+        out << QStringLiteral("  ** FORCED: the shell was not chosen by this screen "
+                              "(an Android build, or TICKTIMER_SHELL) **");
 
     out << QString();
     out << QStringLiteral("(tap to dismiss)");
@@ -85,11 +85,11 @@ QStringList lines(const QSize& windowSize)
     const QScreen* screen = QGuiApplication::primaryScreen();
     if (!screen) {
         // Headless. Worth reporting rather than crashing or inventing zeros —
-        // isCompactScreen() answers "desktop" in exactly this case, and a
+        // shell::onPhone() answers "desktop" in exactly this case, and a
         // reader should be able to see that that is why.
         return {QStringLiteral("TickTimer layout probe"),
                 QStringLiteral("no primary screen (headless platform)"),
-                QStringLiteral("isCompactScreen() answers 'no' by default"),
+                QStringLiteral("no shell reads the screen here: desktop by default"),
                 QString(),
                 QStringLiteral("(tap to dismiss)")};
     }
@@ -98,7 +98,7 @@ QStringList lines(const QSize& windowSize)
                  screen->availableGeometry(),
                  screen->devicePixelRatio(),
                  screen->logicalDotsPerInch(),
-                 isCompactScreen(), // the ONE implementation of the rule
+                 shell::onPhone(), // the ONE implementation of the rule
                  windowSize);
 }
 

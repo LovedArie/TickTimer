@@ -116,7 +116,7 @@ The recurring shape across the networked and AI arcs is **wire / pure brain /
 policy / glass**. When adding a networked feature, follow the existing family
 rather than inventing a fifth pattern.
 
-**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S5 shipped).
+**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S6 shipped).
 The window is `Shell`; nobody builds one directly. `main()` asks the pure
 `shell::kindFor(Platform, compactScreen)` (`ShellKind.h`, no Qt) once, records
 the answer with `shell::choose()`, and `shell::make()` builds the leaf:
@@ -131,7 +131,13 @@ phases:** `Shell`'s constructor builds no widget; each leaf is
 cannot reach a subclass's virtual. New shell-only chrome goes in the leaf,
 never behind an `if` in `Shell.cpp`. `TICKTIMER_SHELL=desktop|
 ios|android` forces the shell; `TICKTIMER_COMPACT` is kept as an alias for
-`android`.
+`android`. **"Is this a phone?" is `shell::onPhone()`** (slice S6): the
+chosen shell, never the screen and never the environment (`shell::pick()`
+reads those once). A page or dialog that needs the phone variant asks it;
+width questions still go to `ResponsiveWatcher`. In `test_ui.cpp` a test
+forces a shell with `forceShell()` / `releaseShell()` (or the `CompactMode`
+/ `ShellHook` structs built on them): setting the variable alone does
+nothing now.
 
 **The core is not the window** (slice S3). `AppCore` owns `AppData`,
 `JsonStore`, `TrackerService` and the services (Pomodoro, alarms, nudges,

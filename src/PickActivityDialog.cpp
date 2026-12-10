@@ -29,7 +29,7 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
     // Same reasoning as QuickCaptureOverlay's input: 400 is a good desktop
     // shape and an impossible one on a 360px phone, where it pushed the
     // duration chips and the "What exactly?" field off the right edge.
-    setMinimumWidth(isCompactScreen() ? 0 : 400);
+    setMinimumWidth(shell::onPhone() ? 0 : 400);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(20, 18, 20, 18);
