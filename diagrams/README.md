@@ -70,6 +70,7 @@ not the vibe.
 | `task_lifecycle` | state | Task / Activity life stages |
 | `shells_class` | class | PROPOSED: `MainWindow` becomes `Shell`, with `DesktopShell`, and `IosShell` / `AndroidShell` under `PhoneShell` (shells addendum SH-2) |
 | `shells_ownership` | component | PROPOSED: who owns `AppData` before and after the core leaves the window (shells addendum SH-3) |
+| `shells_build` | component | PROPOSED: which shell classes each platform build compiles; the APK has no `DesktopShell` (shells addendum SH-7) |
 | `shells_contract` | component | PROPOSED: three shells reach the core only through `CorePort` and `CoreAdapter` (shells addendum SH-4) |
 | `repeat_chain` | component | recurrence: the rule on the newest link |
 | `block_alarm_flow` | component | block-start alarms, derive-don't-store |

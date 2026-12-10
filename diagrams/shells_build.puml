@@ -1,0 +1,48 @@
+@startuml shells_build
+' ---------------------------------------------------------------------------
+' shells_build — SH-7 of design-addendum-shells.md (PROPOSED 2026-12-10).
+' Each platform build compiles only the shells it can show. A shell that is
+' not compiled is not in the binary at all.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title What each build compiles (SH-7, proposed)
+
+package "Android APK" {
+  component "Core" as a_core
+  component "Shell" as a_shell
+  component "PhoneShell" as a_phone
+  component "AndroidShell" as a_leaf
+}
+
+package "Web app (WebAssembly)" {
+  component "Core" as w_core
+  component "Shell" as w_shell
+  component "PhoneShell" as w_phone
+  component "IosShell" as w_leaf
+  component "DesktopShell" as w_desk
+}
+
+package "Desktop app" {
+  component "Core" as d_core
+  component "Shell" as d_shell
+  component "DesktopShell" as d_desk
+}
+
+package "Test suites and screenshot-tool" {
+  component "Core" as t_core
+  component "all five shell classes" as t_all
+}
+
+a_shell <|-- a_phone
+a_phone <|-- a_leaf
+w_shell <|-- w_phone
+w_phone <|-- w_leaf
+w_shell <|-- w_desk
+d_shell <|-- d_desk
+
+note bottom of w_desk
+  A laptop browser opens the same
+  web app, so it needs this one too.
+end note
+@enduml

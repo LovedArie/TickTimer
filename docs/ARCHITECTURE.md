@@ -355,7 +355,7 @@ three lifetimes: a plan (before), a queue (until shipped), a record (forever).
 **Decisions made for the UX work** are UX-1 … UX-14 in
 `design-addendum-ux-simplification.md`, indexed at the end of design-doc §3.
 
-**Decisions for the shell split** (PROPOSED 2026-12-10) are SH-1 … SH-6 in
+**Decisions for the shell split** (PROPOSED 2026-12-10) are SH-1 … SH-7 in
 `design-addendum-shells.md`: three shells chosen once by platform, the core
 out of the window, and one contract (`CorePort`) between them. §5.2, §6.4 and
 §6.5 above describe the code as it is; they are rewritten when slice S1 ships.

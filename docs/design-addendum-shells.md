@@ -268,6 +268,50 @@ both exist. Width is still the right question for a page.
 
 ---
 
+## SH-7 · Each build compiles only its own shells
+
+![What each build compiles](../diagrams/shells_build.svg)
+
+*Source: `diagrams/shells_build.puml`.*
+
+| Build | `Shell` | `DesktopShell` | `PhoneShell` | `IosShell` | `AndroidShell` |
+|---|---|---|---|---|---|
+| Android APK | yes | no | yes | no | yes |
+| Web app (WebAssembly) | yes | yes | yes | yes | no |
+| Desktop app | yes | yes | no | no | no |
+| Test suites, `screenshot-tool` | yes | yes | yes | yes | yes |
+
+*Choice.* `CMakeLists.txt` splits `UI_SOURCES` into one list per shell. Each
+platform adds only the lists in its row, behind the checks the file already
+has (`if(ANDROID)`, `if(EMSCRIPTEN)`, and neither). A shell that is not in the
+row is never compiled, so it is not in the binary.
+
+*Why.* The APK should not carry desktop code it can never run. It also makes
+the separation physical: `AndroidShell.cpp` cannot call into
+`DesktopShell.cpp`, because on Android that file does not exist.
+
+*Two choices, at two times.* The build decides which shells **exist**. Then
+`shell::kindFor` (SH-1) decides which one **runs**. On Android and the desktop
+app only one exists, so the second choice has one answer. The web app has two,
+and picks by screen.
+
+*Why the web app keeps `DesktopShell`.* A laptop browser opens the same web
+app as the iPhone (SH-1). Dropping it there would give laptops the phone UI.
+
+*Why tests compile everything.* `test_ui` builds every shell offscreen on the
+desktop. Without that, the phone shells would only ever be compiled by a
+phone build, and a break would be found late.
+
+*Alternative rejected.* **Compile all shells everywhere and pick at startup.**
+It is simpler, and it is what S1 to S7 do while the split is in progress. It
+is rejected as the end state for the reasons above.
+
+*Limit, named.* `TICKTIMER_SHELL` can only force a shell the binary contains.
+Forcing a missing one prints a sentence naming the shells that are present,
+and falls back to the platform's own.
+
+---
+
 ## The change plan — slices, in order
 
 Each slice ends with all six suites green and no visible change, except where
@@ -282,6 +326,7 @@ it says so.
 | **S5** | `shell::offers` table; Features page filters by it (SH-5) | `test_domain`: not-offered reads as off. `test_ui`: the row is absent |
 | **S6** | `isCompactScreen()` → `shell::kind()`, one file family per commit (SH-6) | none new; the suites are the guard |
 | **S7** | Platform leaves: Back key and `AndroidNotifier` into `AndroidShell`; `WebNav` into `IosShell` | `test_ui`: Back on each phone shell |
+| **S8** | `CMakeLists.txt`: one source list per shell; each platform compiles only its row (SH-7) | the Android, web and desktop builds each succeed; the APK is checked for the absence of `DesktopShell` symbols |
 
 S1 and S2 are pure moves. S3 and S4 are where a mistake can change behaviour,
 so each lands alone.
@@ -292,8 +337,8 @@ so each lands alone.
 
 - **No second copy of any page.** One `PlannerPage`, used by all three shells.
 - **No QML and no native iOS app.** `IosShell` is Qt Widgets in the web build.
-- **No separate executables.** Each platform already builds its own binary;
-  it will contain all three shell classes until a later slice trims that.
+- **No new executables.** Each platform already builds its own binary. SH-7
+  changes what goes into each one, not how many there are.
 - **No feature removed from any device** by this arc. SH-5 builds the switch;
   using it is a separate decision.
 - **No format bump, no server change.**
@@ -304,5 +349,6 @@ so each lands alone.
 |---|---|
 | A move in S2 changes construction order, and a widget is used before it exists | S2 moves one member group per commit; `test_ui` builds every shell |
 | `CorePort` grows into a copy of `AppData`'s whole API | It holds only what a **shell** calls. Pages stay on `AppData` (SH-4 limit) |
+| A platform build breaks because a shared file names a shell it does not compile | S8 lands alone; all three platform builds are run before it is called done |
 | The web build cannot be tested by the suites | QA rows: open `/app/` on the iPhone and on a laptop browser, confirm the shell |
 | Two phone shells drift apart | Anything both need lives in `PhoneShell`; a leaf holds only platform code |

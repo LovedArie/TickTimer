@@ -121,7 +121,7 @@ lines below.*
 *One line of intent only. The reasoning belongs in the design addendum you
 write when you pick it up — never here.*
 
-- **F28** **Three shells, one core, one contract** — `MainWindow` → `Shell` + `DesktopShell` / `IosShell` / `AndroidShell`, `AppCore`, `CorePort` + `CoreAdapter`, a per-shell feature table. Slices S1–S7 in `design-addendum-shells.md` (PROPOSED); S1 also repoints the `mobile-shell` citation in `MainWindow.h` (H2, row 9).
+- **F28** **Three shells, one core, one contract** — `MainWindow` → `Shell` + `DesktopShell` / `IosShell` / `AndroidShell`, `AppCore`, `CorePort` + `CoreAdapter`, a per-shell feature table. Slices S1–S8 in `design-addendum-shells.md` (PROPOSED); S1 also repoints the `mobile-shell` citation in `MainWindow.h` (H2, row 9).
 - **F24** **Small-surface pass** — capture gets Add/Done and removable chips; undo on every delete; one painted icon set, labelled phone tabs, 48 dp floors, a copy pass. Slice 5 (UX-9, UX-12, UX-13); closes B12, B13.
 - **F25** **Calendar legibility** — inline block creation + a block sheet (absorbs F10, settles F9 halfway, opens F20), Today + `T`, a direct view picker, a three-day phone week with tappable headers, a density setting before F19. Slice 6 (UX-5, UX-6, UX-14); closes B14.
 - **F26** **Cards as per-item triage, and manners for the assistant** — gate default off, Today/Later/Done/Skip with undo, nudge/check-in budget + snooze + inline off. Slice 7 (UX-7, UX-8).
