@@ -1,7 +1,9 @@
 # Design addendum — one command from source to the phone
 
-**Status: PROPOSED 2026-12-10. Nothing is built.** No script exists yet; this
-is the design the owner asked to see first.
+**Status: the script is WRITTEN, 2026-12-10, and has NOT been run.** It was
+written on a Linux machine, which cannot run a `.bat` file or reach a phone.
+Its first run on the owner's PC is the test; the checks are in
+`QA_CHECKLIST.md`.
 
 The owner's words: *"when the android shell is ready, i want to connect my
 android phone and have the apk install"*, and *"the release keystore, would it
