@@ -309,8 +309,9 @@ Every line below is a hand on the device.*
 *Slice S1 was built and tested on Linux with Qt 6.4. These are the checks
 that machine could not make.*
 
-- [ ] `tools\run-tests.bat` on Windows with the project's Qt: all six suites
+- [x] `tools\run-tests.bat` on Windows with the project's Qt: all six suites
       green, including the two wheel tests Qt 6.4 could not run.
+      *Run by the owner 2026-12-10 on `shells-s1` (`80a2e8a`): all green.*
 - [ ] Desktop app: starts as before - rail, tray, status bar, the window
       remembers its size.
 - [ ] Android phone (APK): bottom bar, the big +, no rail. Back closes the top

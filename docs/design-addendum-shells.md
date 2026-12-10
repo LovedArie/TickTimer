@@ -516,12 +516,14 @@ are untouched until S6.
 | `ui` | `theFactoryBuildsTheLeafTheKindNames` | `pick()` and `make()` agree |
 | `ui` | `theOlderCompactHookMeansTheAndroidShell` | the `TICKTIMER_COMPACT` alias |
 
-**What is not verified here.** The suites were run on Linux with Qt 6.4, not
-the project's Qt 6.11 on Windows. Qt 6.4 has no `QTest::wheelEvent`, so two
-wheel tests fail there before and after this slice, identically. The Android
-and WebAssembly builds were not built. All three are QA rows: run
-`tools\run-tests.bat`, build the APK, and open `/app/` on the iPhone and on a
-laptop browser.
+**Verified on Windows, 2026-12-10.** The owner ran `tools\run-tests.bat` on
+`shells-s1` (`80a2e8a`) with the project's Qt: all six suites green. That
+includes the two wheel tests the Linux Qt 6.4 machine could not run (it has no
+`QTest::wheelEvent`).
+
+**What is still not verified.** The Android and WebAssembly builds were not
+built. Both are QA rows: build the APK, and open `/app/` on the iPhone and on
+a laptop browser.
 
 ---
 
