@@ -158,7 +158,7 @@ inline void setPomodoroMiniPos(QPoint pos)
 // silently, and only for the people who maximize, which is the worst kind of
 // bug to hear about. No getter validation here on purpose: this value is not
 // ours to repair, and Qt's own restoreGeometry() is the only thing that can
-// judge it. It returns false on garbage, and MainWindow treats false as
+// judge it. It returns false on garbage, and Shell treats false as
 // "no memory" — the repair-on-read rule, delegated to the one code that can
 // actually do the reading.
 inline QByteArray windowGeometry()

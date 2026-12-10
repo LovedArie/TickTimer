@@ -4,7 +4,7 @@
 //
 // Everything in the .cpp is inside `#ifdef Q_OS_ANDROID`, and the class is
 // still listed unconditionally in CMakeLists. That is the same shape
-// MainWindow used for its winmm chime, and it is deliberate: a file that
+// Shell used for its winmm chime, and it is deliberate: a file that
 // only exists on one platform is a file nobody on the other platform ever
 // reads, and this one is the security-and-lifetime-sensitive part of the
 // feature. Compiling to nothing is cheaper than compiling conditionally.

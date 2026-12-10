@@ -14,7 +14,7 @@
 //     in version::decideBanner then keeps THAT version silent forever while
 //     letting the next one speak — dismissal is per-version, not global.
 //
-// The widget itself holds no judgement: whoever creates it (MainWindow) has
+// The widget itself holds no judgement: whoever creates it (Shell) has
 // already run decideBanner. Glass renders verdicts; it doesn't reach them.
 // ---------------------------------------------------------------------------
 

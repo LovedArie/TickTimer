@@ -556,7 +556,7 @@ public:
 
     // Materialise every occurrence due in [today, today + horizonDays] that
     // does not exist yet, as a real Event. Returns how many were created.
-    // Called at startup and at each midnight by MainWindow, where
+    // Called at startup and at each midnight by Shell, where
     // rollRepeats used to be, and again after any schedule edit.
     //
     // THE PAST IS NEVER BACKFILLED. A rule that starts in August, entered in

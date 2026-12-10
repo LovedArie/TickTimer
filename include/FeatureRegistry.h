@@ -13,7 +13,7 @@
 // for each feature, its settings key, its user-facing name, one line of
 // "what appears", its group and its default. Two free functions, enabled()
 // and setEnabled(), are the only readers and writers. The Settings dialog's
-// first page renders the table; MainWindow::applyFeatures() rebuilds the
+// first page renders the table; Shell::applyFeatures() rebuilds the
 // navigation from it; every policy service asks enabled() at the top of its
 // sweep(); every card asks it at the top of its refresh(). "Off" therefore
 // means GONE - no tab, no card, no chip, no settings page, no sweep - and

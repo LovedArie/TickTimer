@@ -652,7 +652,7 @@ private slots:
         const QString act = data.addActivity("Study", cat);
         const QString ev  = data.addEvent(kT0.date(), 9 * 60, 10 * 60, act);
 
-        // The own-hands rule, which lived in MainWindow until v30.6. It had
+        // The own-hands rule, which lived in Shell until v30.6. It had
         // to move here to survive the app being closed: the schedule the
         // phone holds is the only thing that can carry it.
         const auto out = alarms::upcoming(data, kT0.addSecs(-3600), ev);

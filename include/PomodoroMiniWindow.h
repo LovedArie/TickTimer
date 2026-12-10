@@ -59,7 +59,7 @@ protected:
 private:
     void refresh();
 
-    PomodoroEngine* m_engine = nullptr; // not owned; owned by MainWindow
+    PomodoroEngine* m_engine = nullptr; // not owned; owned by Shell
 
     QPushButton* m_playBtn    = nullptr;
     QToolButton* m_phaseBtn   = nullptr; // "Focus ›" — a quiet skip button

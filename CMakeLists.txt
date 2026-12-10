@@ -33,7 +33,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Test Network)
 find_package(Qt6 QUIET COMPONENTS Multimedia)
 
 # The sound tier as an INTERFACE library (v19.9.1 — the owner's Windows
-# build taught the lesson: MainWindow.cpp is compiled into THREE targets,
+# build taught the lesson: Shell.cpp is compiled into THREE targets,
 # and hanging winmm on just the app left test_ui.exe with an undefined
 # `__imp_PlaySoundW`). An INTERFACE library owns no code; it carries
 # usage requirements — link lines, compile definitions — to every target
@@ -147,7 +147,12 @@ set(UI_SOURCES
     include/DueDateDialog.h
     include/EventDialog.h
     include/GlancePanel.h
-    include/MainWindow.h
+    include/Shell.h
+    include/ShellKind.h
+    include/DesktopShell.h
+    include/PhoneShell.h
+    include/IosShell.h
+    include/AndroidShell.h
     include/PickActivityDialog.h
     include/PlannerPage.h
     include/PomodoroPage.h
@@ -223,7 +228,11 @@ set(UI_SOURCES
     src/NeedsBlockCard.cpp
     include/SlidePanel.h
     src/SlidePanel.cpp
-    src/MainWindow.cpp
+    src/Shell.cpp
+    src/DesktopShell.cpp
+    src/PhoneShell.cpp
+    src/IosShell.cpp
+    src/AndroidShell.cpp
     src/PickActivityDialog.cpp
     src/PlannerPage.cpp
     src/PomodoroPage.cpp

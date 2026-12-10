@@ -10,7 +10,7 @@
 //
 // The transcript is a plain member because nothing outside this page needs to
 // read it. The moment a second surface wants the same conversation — a
-// Pomodoro-break check-in, say — it moves up to MainWindow and this page
+// Pomodoro-break check-in, say — it moves up to Shell and this page
 // takes a pointer, exactly the journey PomodoroEngine already made. Writing
 // it as a value now is not a bet that it will never move; it is a refusal to
 // pay for a move that has not happened.
@@ -124,7 +124,7 @@ public:
     verbs::World currentWorld() const;
 
     // Runs immediately before any Apply mutates (§B's cheap insurance —
-    // MainWindow copies data.json aside). A std::function member, the
+    // Shell copies data.json aside). A std::function member, the
     // nowProvider precedent: the page knows WHEN, the composition root
     // knows WHAT.
     std::function<void()> preApplyHook;
@@ -147,7 +147,7 @@ public:
     std::function<QString()> memoryBandProvider;
 
     // v28.2p2 — the check-in entry: appends the opener bubble (a question
-    // with three answer buttons) to the transcript. Public: MainWindow
+    // with three answer buttons) to the transcript. Public: Shell
     // calls it from the toast's action. The whole exchange is localOnly —
     // buttons record the mood through the domain door and no model is in
     // the loop, which is how §E.4's "local, always" is satisfied in part

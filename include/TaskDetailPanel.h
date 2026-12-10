@@ -51,7 +51,7 @@ class TaskDetailPanel : public QWidget
     Q_OBJECT
 
 public:
-    // host: the widget this drawer overlays (MainWindow passes the body).
+    // host: the widget this drawer overlays (Shell passes the body).
     // Null = hostless mode: plain widget, no scrim, no sliding — the
     // logic tests' harness.
     explicit TaskDetailPanel(AppData* data, QWidget* host = nullptr);

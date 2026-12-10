@@ -138,7 +138,7 @@ tested (domain + storage, headless, milliseconds) and what isn't (widgets)
 | `ReviewWidgets.h/.cpp` | week/month derived from the same segments — §3.5's payoff; hand-painted bar/pie/dot-grid charts |
 | `PlannerPage.h/.cpp` | a coordinator class; UC1's whole click chain |
 | `PomodoroPage.h/.cpp` | a second state machine (countdown-driven) to compare with the tracker (command-driven) |
-| `MainWindow.h/.cpp` | composition root; ownership diagram; member declaration order = destruction order; the one autosave `connect`; `enableSync` — a capability the window *gains* after login, not a constructor concern |
+| `Shell.h/.cpp` | composition root; ownership diagram; member declaration order = destruction order; the one autosave `connect`; `enableSync` — a capability the window *gains* after login, not a constructor concern |
 | `AssistantVerbs.h/.cpp` | v29.0 — the write boundary's heart: the per-role closed verb set (one screen = the whole security review), fail-safe HandleMap, validate/apply with the additive rule and re-validation at the tap; the header comment is the design abstract |
 | `ProposalCard.h/.cpp` | v29.0 — §B stage 3 as a widget; glass (shows, emits, decides nothing); summary composed from the request's own fields, never the proposer's prose |
 | `Intake.h` + `Intake.cpp` / `IntakeExtract.cpp` | v29.1 — one header, TWO translation units split by dependency group (the linker's lesson, addendum §H): the interview's C++ brain (guess, triage, question, crisp parser) compiles with the domain; the pure extraction (`intake::llm`, values-only prompt) sits with the nlp sources |
@@ -215,10 +215,10 @@ spots, then click *Start focus* in the app):
 2. `TrackerService::startFocus` → `beginInterval` → insurance written
 3. click *Take a break* → `commitCurrentInterval` → `AppData::appendSegment`
 4. `AppData` emits `changed()` →
-   `MainWindow`'s lambda saves; `PlannerPage::refresh` repaints;
+   `Shell`'s lambda saves; `PlannerPage::refresh` repaints;
    `EventDialog::refresh` re-reads
 5. kill the app mid-focus (Task Manager), restart →
-   `MainWindow` ctor → `recoverInterruptedTracking` → status-bar message
+   `Shell` ctor → `recoverInterruptedTracking` → status-bar message
 
 If you can narrate those five steps from memory, you understand the app.
 
@@ -259,7 +259,7 @@ Deliberate simplifications (candidates for your first solo features):
   their own categories.
 - Saving on every `changed()` includes **every keystroke in a note** —
   correct but chatty. A debounce timer (coalesce saves 500 ms apart) is a
-  tidy exercise in `MainWindow`.
+  tidy exercise in `Shell`.
 - UI updates are **rebuild/derive-on-change** on most pages — simple at this
   data size, and impossible to leave stale. The two task lists are the
   exception: Upcoming (v20.0) and the Activities task pane (v20.2) went
@@ -350,7 +350,7 @@ calendar yet.'"
   sizes; on Android the platform offers one, at startup. A window born at the
   desktop default laid out wide, took the minimum that implied, and then would
   not shrink when the minimum later fell — 571px on a 360px screen
-  (`MainWindow.cpp`, the constructor's compact-device size and the re-fit in
+  (`Shell.cpp`, the constructor's compact-device size and the re-fit in
   `applyChromeMode`).
 - **A touch widget must not act on `mousePressEvent`.** A tap and a scroll
   start identically, so acting on press means every attempt to scroll opens
@@ -377,17 +377,17 @@ calendar yet.'"
 - **`obj->disconnect()` severs EVERY connection an object has**, Qt's internal
   ones included — not just yours. Keep the `QMetaObject::Connection` and
   disconnect that. The damage surfaces later, as a crash somewhere else
-  (`MainWindow::m_headerActionConn`).
+  (`Shell::m_headerActionConn`).
 - **During `~QWidget` the children die one at a time**, and a `QStackedWidget`
   emits `currentChanged` while it happens — so a handler that is correct for
   the whole life of the window will run once against half-deleted siblings
-  (`MainWindow::m_tearingDown`).
+  (`Shell::m_tearingDown`).
 - **`SlidePanel` ends its content with `addStretch(1)`**, so a second stretch-1
   item splits the sheet fifty-fifty; zero the trailing stretch when your widget
   IS the content. And never `clearContent()` a panel you filled once — it
   deletes what it holds.
 - **A `QDialog` is its own top-level window**, so container-driven layout does
-  not reach it — `MainWindow`'s watcher governs `MainWindow`. Dialogs are a
+  not reach it — `Shell`'s watcher governs `Shell`. Dialogs are a
   separate surface with a separate budget and a separate test
   (`installCompactDialogFitter`, `dialogsFitAPhoneScreen`).
 - **`QDialog::exec()` is a NESTED event loop, and the codebase has none left
@@ -418,7 +418,7 @@ calendar yet.'"
   able to shrink PAST the breakpoint that enters the class below, or that class
   is unreachable. A 236px unwrappable tagline hidden only at Compact kept
   Medium's floor above the threshold for entering Compact, so Compact never
-  happened (`MainWindow.cpp::applyChromeMode`).
+  happened (`Shell.cpp::applyChromeMode`).
 - Qt takes the app font from the system, and **Android's default is 19pt**
   against a desktop's ~9pt. It moves only what the stylesheet does not size in
   `px` — which is the chrome, and therefore the last place anyone looks
@@ -445,7 +445,7 @@ calendar yet.'"
   chime, the block alarm and the block-finished toast at once. Nothing
   logged it: a guard doing what it says is not an error. When you change
   what a mechanism IS, re-read every test of whether it is available
-  (`MainWindow::setupNotifications`, `docs/design-addendum-notifications.md`
+  (`Shell::setupNotifications`, `docs/design-addendum-notifications.md`
   §A).
 - **A `QTimer` is not an alarm on a phone.** Android freezes a backgrounded
   process (Doze, app standby), so an in-process timer does not fire — and
@@ -770,7 +770,7 @@ calendar yet.'"
   (`design-addendum-overlapping-blocks.md` §V.3).
 
 - **A remembered position is a promise about hardware that may be gone — and
-  the second window is where you forget to check.** `MainWindow` has
+  the second window is where you forget to check.** `Shell` has
   validated restored geometry against today's screens since window memory
   shipped (`isReachable`, over the pure `overlapsAnyScreen` in `Widgets.h`,
   which even has an unplug-the-monitor test). `PomodoroMiniWindow` was given
@@ -967,7 +967,7 @@ Read them in this order; each one answers a question the previous one raises.
   and for the explicit, argued **departure** from the geometry-not-platform
   rule: the variable here is what an OS permits a frozen process, and no
   width answers that. `Notifier` is not a `QObject`, so it is owned by
-  `std::unique_ptr` in `MainWindow` — the plain C++ tool for exclusive
+  `std::unique_ptr` in `Shell` — the plain C++ tool for exclusive
   ownership, where Qt's parent-child is the tool for a widget tree.
 - **`Alarms.h`** — the inversion of v19.7's ids-not-text rule, and worth
   the detour for *why* a rule gets inverted. It derives a forward window of

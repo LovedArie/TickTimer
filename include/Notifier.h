@@ -6,7 +6,7 @@
 // TickTimer that genuinely differs per platform, and until v30.6 the app
 // had exactly one implementation of it — a frameless always-on-top QWidget
 // parked top-right of the primary screen — wired directly into five call
-// sites in MainWindow. On a desktop that is correct and unsuppressible,
+// sites in Shell. On a desktop that is correct and unsuppressible,
 // which was the entire point of v19.9. On Android it is meaningless: an
 // ordinary app cannot draw a floating window, and the process is frozen
 // when the alarm is supposed to ring.
@@ -33,8 +33,8 @@
 //
 // OWNERSHIP. Notifier is NOT a QObject: it has no signals, no slots, no
 // parent, and no reason to sit in the meta-object system. So it is owned
-// the plain C++ way, by std::unique_ptr in MainWindow, and destroyed when
-// MainWindow is — deterministically, at the closing brace of the
+// the plain C++ way, by std::unique_ptr in Shell, and destroyed when
+// Shell is — deterministically, at the closing brace of the
 // destructor, in reverse order of construction. Qt's parent-child
 // ownership is the right tool when a QObject's lifetime must be tied to a
 // widget tree it lives in; a unique_ptr is the right tool when one object
@@ -71,7 +71,7 @@ public:
     // place instead of five.
     //
     //   false (desktop) — the app's own QTimer is the only thing that will
-    //     ever ring, so MainWindow must announce() when AlarmService says
+    //     ever ring, so Shell must announce() when AlarmService says
     //     an alarm came due.
     //   true (Android)  — the OS holds the schedule and will post the
     //     notification itself, with this process dead if need be. The

@@ -14,7 +14,7 @@
 #include "WheelGuard.h"
 #include "WebNav.h"  // UX-3: the web build's Back
 #include "WebPerf.h" // UX-11: the web build's probe HUD marks
-#include "MainWindow.h"
+#include "Shell.h"
 
 #include <QMessageBox>
 #include "ProbeOverlay.h"
@@ -71,6 +71,16 @@ int main(int argc, char* argv[])
     // calendar black on dark-mode Windows (the story is in Theme.h).
     theme::applyTheme(app);
     webperf::mark("theme");
+
+    // WHICH SHELL (design-addendum-shells.md, SH-1). Decided here, once,
+    // before the dialog fitter below, the login dialog and any
+    // window: three questions (a test
+    // hook? which platform? is the screen small?) go into one pure function
+    // and the answer never changes for the rest of the run. Recording it with
+    // choose() is what lets a dialog or a page that has no window to ask
+    // still get the same answer the window was built from.
+    const shell::Kind shellKind = shell::pick();
+    shell::choose(shellKind);
 
     // Phones: a QDialog is its own top-level window, so none of the
     // container-driven layout machinery reaches it. This gives every dialog
@@ -155,7 +165,7 @@ int main(int argc, char* argv[])
     LoginDialog login(serverUrl, fixedServer.isEmpty()
                                      ? LoginDialog::ServerField::Editable
                                      : LoginDialog::ServerField::Fixed);
-    std::unique_ptr<MainWindow> window;
+    std::unique_ptr<Shell> window;
 
     QObject::connect(&login, &QDialog::finished, &app, [&](int result) {
         if (result != QDialog::Accepted) {
@@ -172,7 +182,7 @@ int main(int argc, char* argv[])
         if (!login.deviceToken().isEmpty())
             session::setDeviceToken(login.loggedInUser(), login.deviceToken());
 
-        window = std::make_unique<MainWindow>(login.loggedInUser());
+        window = shell::make(shellKind, login.loggedInUser());
 
         // THE FORMAT FLOOR (design-addendum-format-floor.md). Checked before
         // any of the sync wiring below and before show(): a planner written

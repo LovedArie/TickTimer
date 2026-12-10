@@ -25,7 +25,7 @@
 // WHY a service object separate from the UI: the timer must keep running
 // when the event dialog closes, when you switch to the Pomodoro tab —
 // its lifetime is the app's, not any window's. One instance, owned by
-// MainWindow, shared by reference with any screen that needs it.
+// Shell, shared by reference with any screen that needs it.
 // ---------------------------------------------------------------------------
 
 #include "Segment.h"
@@ -132,7 +132,7 @@ private:
     void beginInterval(const QString& eventId, SegmentKind kind);
     void commitCurrentInterval(); // finished fact -> Segment -> AppData
 
-    AppData*  m_data = nullptr;   // not owned; owned by MainWindow
+    AppData*  m_data = nullptr;   // not owned; owned by Shell
     State     m_state = State::Idle;
     QString   m_eventId;
     SegmentKind m_kind = SegmentKind::Focus;

@@ -19,6 +19,7 @@
 #include "LlmQuickAdd.h"
 #include "QuickAddParser.h"
 #include "Responsive.h"
+#include "ShellKind.h" // shells S1 - which shell, as a pure function
 #include "Touch.h" // v30.7 — the Android touch-target standard
 
 #include <QJsonArray>
@@ -1412,6 +1413,60 @@ private slots:
         QVERIFY(p.contains(QStringLiteral("the app decides which move")));
         // And still bound by the tap, in words it must echo.
         QVERIFY(p.contains(QStringLiteral("never \"I've put it back\"")));
+    }
+
+    // ---- shell:: - which of the three shells (design-addendum-shells) -----
+    // Here for the same reason as responsive:: below: ShellKind.h has no Qt
+    // include, and a decision that compiles into the Core-only suite cannot
+    // have learned anything about widgets. Every row of the SH-1 table is one
+    // line, so a changed row is a failed test and not a surprise on a device.
+
+    void theShellIsChosenByPlatformAndTheWebAlsoAsksTheScreen()
+    {
+        using namespace shell;
+
+        // The APK is always the Android shell - a tablet included, because
+        // the APK will not carry a desktop shell at all (SH-7).
+        QCOMPARE(kindFor(Platform::Android, true), Kind::Android);
+        QCOMPARE(kindFor(Platform::Android, false), Kind::Android);
+
+        // The web build is the only one that asks the screen: an iPhone and a
+        // laptop browser open the same URL and deserve different shells.
+        QCOMPARE(kindFor(Platform::Web, true), Kind::Ios);
+        QCOMPARE(kindFor(Platform::Web, false), Kind::Desktop);
+
+        // A desktop build is a desktop app on any screen. A small one narrows
+        // by width (responsive::) - it does not become another product.
+        QCOMPARE(kindFor(Platform::Desktop, false), Kind::Desktop);
+        QCOMPARE(kindFor(Platform::Desktop, true), Kind::Desktop);
+    }
+
+    void aPhoneShellIsEitherOfTheTwoThatAreNotTheDesktop()
+    {
+        using namespace shell;
+        QVERIFY(!isPhone(Kind::Desktop));
+        QVERIFY(isPhone(Kind::Ios));
+        QVERIFY(isPhone(Kind::Android));
+    }
+
+    // TICKTIMER_SHELL is typed by a person. A word it knows names the shell;
+    // anything else is NO answer, so a typo falls back to the real decision
+    // rather than silently meaning "desktop".
+    void theShellHookKnowsThreeWordsAndRefusesTheRest()
+    {
+        using namespace shell;
+        QCOMPARE(parseKind("desktop"), std::optional<Kind>(Kind::Desktop));
+        QCOMPARE(parseKind("ios"), std::optional<Kind>(Kind::Ios));
+        QCOMPARE(parseKind("android"), std::optional<Kind>(Kind::Android));
+
+        QVERIFY(!parseKind("").has_value());
+        QVERIFY(!parseKind("Android").has_value()); // case matters
+        QVERIFY(!parseKind("phone").has_value());
+
+        // name() and parseKind() are inverses - what the probe prints is
+        // what the hook accepts.
+        for (Kind k : {Kind::Desktop, Kind::Ios, Kind::Android})
+            QCOMPARE(parseKind(name(k)), std::optional<Kind>(k));
     }
 
     // ---- responsive:: — the layout size class -----------------------------

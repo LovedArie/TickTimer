@@ -59,8 +59,8 @@ private:
     void refreshLinkStatus(); // the one line that makes the link VISIBLE
     void showMini();       // create-on-first-use, then just raise
 
-    PomodoroEngine* m_engine = nullptr; // not owned; owned by MainWindow
-    PomodoroLink*   m_link   = nullptr; // not owned; owned by MainWindow
+    PomodoroEngine* m_engine = nullptr; // not owned; owned by Shell
+    PomodoroLink*   m_link   = nullptr; // not owned; owned by Shell
     TrackerService* m_tracker = nullptr; // read-only here (status line)
     const AppData*  m_data    = nullptr; // read-only here (block's name)
     PomodoroMiniWindow* m_mini = nullptr; // lazily created; owned BY HAND —

@@ -9,7 +9,7 @@
 // It holds no truth of its own — so it can never disagree with the data.
 //
 // Closing the dialog does NOT stop the timer (deliberately): TrackerService
-// is owned by MainWindow and outlives any window. You close the card, go
+// is owned by Shell and outlives any window. You close the card, go
 // live your block, and the mini bar keeps growing on the agenda.
 // ---------------------------------------------------------------------------
 

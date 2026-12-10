@@ -167,7 +167,7 @@ inline QString keyFor(const QString& source, const QString& entityId,
 //
 //   START ("your 9:00 is beginning") for every planned block, EXCEPT the
 //   one you are already tracking — the own-hands rule, which lived in
-//   MainWindow until v30.6 and is now pure and pinned. It moved because it
+//   Shell until v30.6 and is now pure and pinned. It moved because it
 //   has to survive the app being closed: republishing a schedule that
 //   drops the tracked block is what makes the mute work out-of-process,
 //   and starting to track emits changed(), so the republish happens at

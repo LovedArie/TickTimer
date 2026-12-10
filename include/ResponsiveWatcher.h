@@ -105,11 +105,11 @@ private:
 //
 // WHERE TO ATTACH IT — and this is the whole argument for container-driven
 // layout in one sentence: toggling the nav rail (Ctrl+B / the hamburger)
-// changes the page's width by 190px and produces no MainWindow resize event
+// changes the page's width by 190px and produces no Shell resize event
 // at all, because hiding the rail merely re-runs the body layout. A watcher
 // on the window would miss the single most common width change in the app.
 // So it attaches to the widget whose width actually governs the content —
-// MainWindow's page stack.
+// Shell's page stack.
 //
 // LIFETIME: the watcher parents itself to the container, so it dies with it.
 class ResponsiveWatcher : public QObject
@@ -124,7 +124,7 @@ public:
 
 signals:
     // For the watcher's OWNER only — chrome that is NOT inside the watched
-    // container and so cannot receive the event (MainWindow's header is a
+    // container and so cannot receive the event (Shell's header is a
     // sibling of the page stack, not a descendant of it).
     void modeChanged(responsive::Mode mode);
 
@@ -167,7 +167,7 @@ extern const char* const kModeProperty;
 // ---- dialogs on a phone -----------------------------------------------------
 //
 // A QDialog is its OWN top-level window with its own minimum, so none of the
-// machinery above reaches it: MainWindow's watcher governs MainWindow's page
+// machinery above reaches it: Shell's watcher governs Shell's page
 // stack and nothing else. On a desktop that is fine — a dialog floats at a
 // comfortable size over the window. On a phone a floating panel sized for a
 // desktop is simply a panel with its right-hand side off the screen.

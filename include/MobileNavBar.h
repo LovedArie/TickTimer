@@ -20,7 +20,7 @@
 // which is page indices 0, 1, 6, 2, 4. It is deliberately NOT the stack's
 // order, because a phone's most-used destinations are not the desktop's.
 //
-// So each tab STORES the page it opens. MainWindow::m_navButtons can get away
+// So each tab STORES the page it opens. Shell::m_navButtons can get away
 // with being indexed by position because its order happens to match the stack
 // — and its own comment records the off-by-one that cost, plus the rule that
 // Archive must be appended before the Assistant to keep the two aligned.
@@ -73,7 +73,7 @@ public:
     explicit MobileNavBar(QWidget* parent = nullptr);
 
     // `pageIndex` is the QStackedWidget index this tab opens. The bar never
-    // learns what lives there — MainWindow owns that table.
+    // learns what lives there — Shell owns that table.
     void addTab(int pageIndex, NavIcon icon, const QString& tooltip);
 
     // Light the tab for `pageIndex`, or none at all if no tab owns it.

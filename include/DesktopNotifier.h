@@ -6,7 +6,7 @@
 // app-owned NotificationToast (a window no notification pipeline can
 // decline) plus a chime that degrades in three visible steps. Nothing about
 // what the user sees or hears on Windows changes here; the code simply
-// moved out of MainWindow::setupNotifications so that a second platform
+// moved out of Shell::setupNotifications so that a second platform
 // could exist beside it.
 //
 // WHY publish() DOES NOTHING HERE, which looks like a bug and is the point.
@@ -15,7 +15,7 @@
 // schedule outward would be handing it to nobody. On Android publish() is
 // the ONLY thing that matters, because the process will be frozen at fire
 // time. That asymmetry is the whole reason the interface has two methods
-// instead of one, and deliversSchedule() below is how MainWindow knows
+// instead of one, and deliversSchedule() below is how Shell knows
 // which half is load-bearing today.
 // ---------------------------------------------------------------------------
 

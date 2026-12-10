@@ -185,7 +185,7 @@ source lists and in what each target is *allowed to link*.
 | **wire** | `AuthClient`, `SyncClient`, `ShareClient`, `UpdateClient`, `ChatClient`, `LlmQuickAddClient`, `NudgeClient`, `IntakeClient` | Qt Network | POST + timeout → typed `Outcome` signal; no policy |
 | **policy** | `SyncService`, `AffordabilityService`, `CheckInService`, `BlockAlarmService`, `AlarmService` | wire + brains + domain | owns the clock seam (`setNowProvider`) and a public `sweep()` |
 | **glass (UI)** | pages, dialogs, custom-painted widgets, `SettingsPages`, `MobileNavBar`, `SlidePanel` | everything above | reports through signals, decides nothing |
-| **composition root** | `MainWindow`, `main.cpp` | all | the one place objects are created and wired |
+| **composition root** | `Shell` (was `MainWindow`; moves to `AppCore` in shells S3), `main.cpp` | all | the one place objects are created and wired |
 
 Two UI sub-strategies coexist on purpose: most pages rebuild on `changed()`;
 the two task lists are Qt model/view with a snapshot-and-diff
@@ -265,7 +265,8 @@ can become a mutation, and only for the Intake role, additively.
 
 ```
 main() → LoginDialog::exec()  (web: no server field; remembered device → POST /session)
-      → MainWindow(username) → JsonStore::load() → LoadResult
+      → shell::pick() → shell::kindFor(platform, compact screen) → Desktop | Ios | Android
+      → shell::make(kind, username) → Shell(kind, username) → JsonStore::load() → LoadResult
             Refused (file newer than kFormatVersion) → window never shown, sentence names both versions
             Ok / Seeded / Migrated → pages built eagerly, ResponsiveWatcher classifies width
       → enableSync() if a token exists, else beginOffline() with a quiet retry timer
@@ -357,8 +358,9 @@ three lifetimes: a plan (before), a queue (until shipped), a record (forever).
 
 **Decisions for the shell split** (PROPOSED 2026-12-10) are SH-1 … SH-7 in
 `design-addendum-shells.md`: three shells chosen once by platform, the core
-out of the window, and one contract (`CorePort`) between them. §5.2, §6.4 and
-§6.5 above describe the code as it is; they are rewritten when slice S1 ships.
+out of the window, and one contract (`CorePort`) between them. Slice S1 has
+shipped: §5.2 and §6.4 above name `Shell` and the shell choice. §6.5 still
+describes the phone chrome as it is until slice S2 moves it into `PhoneShell`.
 
 ## 10. Quality requirements
 
@@ -376,7 +378,7 @@ wish.
 | Usability | the user turns the Assistant off | any | its tab, page, settings pages and cards are gone; nothing else changes (UX-1) |
 | Performance | the web app is opened on an iPhone with a warm cache | iOS Safari, home-screen | the first interactive frame is on screen within a measured, *displayed* budget (UX-11 — measure first) |
 | Performance | a day with 20 blocks is scrolled with a finger | Android, web | no visible tearing or dropped frames in a recorded clip |
-| Modifiability | a new optional feature is added | dev | one `Feature` enum entry, one registry row, one page: no edit to `MainWindow` navigation code |
+| Modifiability | a new optional feature is added | dev | one `Feature` enum entry, one registry row, one page: no edit to `Shell` navigation code |
 | Testability | a proactive card's gate is changed | dev | a table test in `test_domain` pins it without a widget |
 
 ## 11. Risks and technical debt

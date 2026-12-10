@@ -62,8 +62,8 @@ class QTimeEdit;
 // The contract every pane honours.
 //
 // TWO virtuals, and note what is NOT here: there is no load(). Pages load in
-// their constructors, because a page is built exactly once — MainWindow
-// constructs a fresh SettingsDialog on every ⚙ click (see MainWindow.cpp).
+// their constructors, because a page is built exactly once — Shell
+// constructs a fresh SettingsDialog on every ⚙ click (see Shell.cpp).
 // A load() would be ceremony for a lifecycle this dialog doesn't have; add
 // it the day a page needs re-reading, not before.
 //

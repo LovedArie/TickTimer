@@ -20,7 +20,7 @@
 //
 // WHAT CHANGED UNDERNEATH (the v30.6 inversion — see Alarms.h for the full
 // argument). This class used to hold the judgement itself: it scanned
-// events, applied the grace window, and emitted event IDS for MainWindow to
+// events, applied the grace window, and emitted event IDS for Shell to
 // re-resolve into text at fire time. All of that is now pure free functions
 // in Alarms.h, and this class is reduced to what genuinely needs to be an
 // object: it owns the CLOCK, the high-water MARK, and one QTimer, and it

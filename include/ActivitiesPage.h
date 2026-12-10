@@ -111,7 +111,7 @@ private slots:
     void updateQuickAddPreview();              // live parse of the task input
 
 signals:
-    // "A sheet is covering me" — MainWindow hides the capture FAB, which
+    // "A sheet is covering me" — Shell hides the capture FAB, which
     // lives in a different parent and so cannot be ordered behind it.
     void overlayOpenChanged(bool open);
 

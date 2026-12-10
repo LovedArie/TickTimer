@@ -1,6 +1,6 @@
 # Design addendum — Three shells, one core, one contract
 
-**Status: PROPOSED — nothing here has shipped.** Written 2026-12-10 against
+**Status: slice S1 shipped 2026-12-10; S2 to S8 are PROPOSED.** Written 2026-12-10 against
 `3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
 this arc: *"We do not write code without documentation."* Continues the
 decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
@@ -78,6 +78,19 @@ every row above, the same shape as `SyncPlan::decide`.
 (today's design, `design-addendum-responsive.md` §3.41). It is what produced
 the 18 branches. It also made a desktop user who narrows a window risk losing
 desktop features, which `MainWindow.h` already calls wrong.
+
+*What this reverses, named.* `Widgets.h` chose "by geometry, not by
+platform": the old rule asked only whether the screen was small. Two devices
+get a different answer now.
+
+| Device | Before | After |
+|---|---|---|
+| Android tablet (large screen) | desktop window | `AndroidShell` |
+| Desktop build on a very small screen | phone layout | `DesktopShell` |
+
+The first follows from SH-7: the APK will not contain a desktop shell. The
+second follows from SH-6: a desktop app narrows by width, it does not become
+another product. Phones, laptops and browsers are unchanged.
 
 *Test hook.* `TICKTIMER_SHELL=desktop|ios|android` forces the kind. It
 replaces `TICKTIMER_COMPACT`, which stays as an alias for `android` until the
@@ -330,6 +343,50 @@ it says so.
 
 S1 and S2 are pure moves. S3 and S4 are where a mistake can change behaviour,
 so each lands alone.
+
+---
+
+## Slice S1 — shipped 2026-12-10: the classes exist, and `main()` picks one
+
+**What changed.**
+
+| File | Change |
+|---|---|
+| `include/Shell.h`, `src/Shell.cpp` | `MainWindow` renamed. The constructor is protected and takes a `shell::Kind` |
+| `include/ShellKind.h` | new, no Qt: `Kind`, `Platform`, `kindFor`, `isPhone`, `parseKind`, `choose` / `chosen` |
+| `DesktopShell`, `PhoneShell`, `IosShell`, `AndroidShell` | new, empty: a constructor each |
+| `src/main.cpp` | `shell::pick()` once, before the dialog fitter; `shell::make()` builds the leaf |
+| `include/Widgets.h` | `isCompactScreen()` follows the chosen shell; `screenIsCompact()` is the raw screen reading |
+| `tools/screenshot.cpp` | uses the same `pick()` and `make()` |
+| `tests/` | 20 sites build `DesktopShell` or `AndroidShell`; 6 new tests |
+
+**What did not change.** Every phone-or-desktop branch is still in
+`Shell.cpp`, reading the same `bool`. Only where the `bool` comes from moved:
+from the screen, to the class being constructed.
+
+**A decision made while building.** A page asks `isCompactScreen()` and the
+window asks its `Kind`. Left alone, an Android tablet would have got a phone
+shell around desktop pages. So `isCompactScreen()` now answers from the chosen
+shell first. That is SH-6 arriving early for one function; the 71 call sites
+are untouched until S6.
+
+**What was tested.**
+
+| Suite | Test | Pins |
+|---|---|---|
+| `nlp` | `theShellIsChosenByPlatformAndTheWebAlsoAsksTheScreen` | all six cells of the SH-1 table |
+| `nlp` | `aPhoneShellIsEitherOfTheTwoThatAreNotTheDesktop` | `isPhone` |
+| `nlp` | `theShellHookKnowsThreeWordsAndRefusesTheRest` | a typo in `TICKTIMER_SHELL` is no answer |
+| `ui` | `eachShellBuildsAndKnowsWhichOneItIs` | all three leaves construct offscreen |
+| `ui` | `theFactoryBuildsTheLeafTheKindNames` | `pick()` and `make()` agree |
+| `ui` | `theOlderCompactHookMeansTheAndroidShell` | the `TICKTIMER_COMPACT` alias |
+
+**What is not verified here.** The suites were run on Linux with Qt 6.4, not
+the project's Qt 6.11 on Windows. Qt 6.4 has no `QTest::wheelEvent`, so two
+wheel tests fail there before and after this slice, identically. The Android
+and WebAssembly builds were not built. All three are QA rows: run
+`tools\run-tests.bat`, build the APK, and open `/app/` on the iPhone and on a
+laptop browser.
 
 ---
 

@@ -89,7 +89,7 @@ diagram is `diagrams/app_architecture.*`.
 **The core spine — one signal drives everything.** `AppData` is the aggregate
 root: it privately owns every container, exposes read-only accessors, enforces
 every integrity rule in its mutation methods, and ends each mutation with
-`emit changed()`. `MainWindow` connects that one signal to the autosave; pages
+`emit changed()`. `Shell` (the window, `MainWindow` until shells slice S1) connects that one signal to the autosave; pages
 connect it to their refresh. AppData never knows the UI exists. **Put new rules
 in AppData, never in a page** — otherwise the next screen re-implements them and
 one day forgets.
@@ -108,6 +108,16 @@ one day forgets.
 The recurring shape across the networked and AI arcs is **wire / pure brain /
 policy / glass**. When adding a networked feature, follow the existing family
 rather than inventing a fifth pattern.
+
+**Three shells, one base** (`design-addendum-shells.md`, slice S1 shipped).
+The window is `Shell`; nobody builds one directly. `main()` asks the pure
+`shell::kindFor(Platform, compactScreen)` (`ShellKind.h`, no Qt) once, records
+the answer with `shell::choose()`, and `shell::make()` builds the leaf:
+`DesktopShell`, or `IosShell` / `AndroidShell` under `PhoneShell`. The leaves
+are empty until slice S2; the phone-or-desktop branches still sit in
+`Shell.cpp` and read the `Kind` the leaf passed up. `TICKTIMER_SHELL=desktop|
+ios|android` forces the shell; `TICKTIMER_COMPACT` is kept as an alias for
+`android`. A test builds the leaf it means (`DesktopShell w;`), never `Shell`.
 
 **UI update strategy is mixed on purpose.** Most pages rebuild/derive on
 `changed()`. The two task lists are Qt model/view (`TaskSnapshotModel` →
@@ -208,7 +218,7 @@ that tests already pin — never a second implementation of them.
 - **A switchable feature is a row in `FeatureRegistry.h`, nothing else** (UX-1). A new
   optional feature adds one enumerator and one table row (the `static_assert`
   insists), reads `features::enabled()` at its own tap (the service's
-  `sweep()`, the card's `refresh()`), and lets `MainWindow::applyFeatures()`
+  `sweep()`, the card's `refresh()`), and lets `Shell::applyFeatures()`
   hide its tab. "Off" removes the surface and keeps the data; a feature that
   interrupts or leaves the machine defaults off.
 - Documentation numbers (test counts, versions, diagram counts) have drifted

@@ -17,7 +17,7 @@
 // in order:
 //   1. a '#tag' routes explicitly (AppData::categoryIdByName — exact,
 //      case-insensitive);
-//   2. otherwise the DEFAULT set via setDefaultCategoryId() — MainWindow
+//   2. otherwise the DEFAULT set via setDefaultCategoryId() — Shell
 //      passes the last category captured into (persisted in QSettings), so
 //      the bar remembers where you usually throw things;
 //   3. otherwise the first category.
@@ -63,7 +63,7 @@ protected:
 
 signals:
     // Fired after each successful commit with the category the task landed
-    // in — MainWindow persists it as the next default ("capture memory").
+    // in — Shell persists it as the next default ("capture memory").
     void taskCaptured(const QString& categoryId);
 
 private slots:

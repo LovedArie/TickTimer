@@ -23,7 +23,7 @@
 // QSettings once, Cancel writes nothing. It is now spread across pages and
 // still happens exactly once, because save() walks the pages in one pass.
 // Nothing here touches AppData — closing this dialog can't dirty the planner
-// or trigger a sync. The caller (MainWindow) re-applies prefs to the pages
+// or trigger a sync. The caller (Shell) re-applies prefs to the pages
 // after accept(); the dialog doesn't know who listens, which keeps it
 // reusable and dumb.
 //

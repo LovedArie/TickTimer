@@ -1,11 +1,26 @@
 #pragma once
 // ---------------------------------------------------------------------------
-// MainWindow — the composition root: the ONE place where the app's parts
-// are created and wired together.
+// Shell — the window every shell shares, and (for now) the composition
+// root: the ONE place where the app's parts are created and wired together.
+//
+// This class was MainWindow until slice S1 of design-addendum-shells.md. It
+// is now the BASE of three shells:
+//
+//   Shell
+//    ├── DesktopShell
+//    └── PhoneShell
+//          ├── IosShell       (the web build on a small screen)
+//          └── AndroidShell
+//
+// You cannot build a bare Shell - its constructor is protected. main() asks
+// shell::kindFor() which one this run is and builds that leaf. In S1 the
+// leaves are empty and every phone-or-desktop branch still lives here,
+// reading the Kind it was constructed with; slice S2 moves each branch to the
+// class that owns it, and slice S3 moves the core out to AppCore.
 //
 // Ownership picture (worth drawing once and remembering forever):
 //
-//   MainWindow
+//   Shell
 //    ├── AppData        (the data, and its rules)
 //    ├── JsonStore      (how the data reaches the disk)
 //    ├── TrackerService (the live timer)
@@ -33,6 +48,7 @@
 #include <memory>
 
 #include "Responsive.h"
+#include "ShellKind.h"
 
 #include <QMainWindow>
 
@@ -57,7 +73,29 @@ class ShareClient;
 class SyncClient;
 class SyncService;
 
-class MainWindow : public QMainWindow
+class Shell;
+
+namespace shell {
+
+// What this binary was built for - the half of SH-1 only the preprocessor
+// can answer.
+Platform currentPlatform();
+
+// The impure half of the shell decision: read the test hooks, the platform
+// and the screen, and hand them to the pure shell::kindFor. In order:
+//   1. TICKTIMER_SHELL=desktop|ios|android  - names the shell outright;
+//   2. TICKTIMER_COMPACT                    - the older hook, kept as an
+//      alias: set means android, "0" means desktop;
+//   3. kindFor(currentPlatform(), screenIsCompact()).
+Kind pick();
+
+// Build the leaf class for `kind`. The ONE place that maps a Kind to a
+// class, so main() and the screenshot tool cannot drift apart.
+std::unique_ptr<Shell> make(Kind kind, const QString& username = QString());
+
+} // namespace shell
+
+class Shell : public QMainWindow
 {
     Q_OBJECT
 
@@ -65,7 +103,7 @@ public:
     // Called by main() once login has produced a session token. Sync is a
     // capability the window GAINS, not a constructor concern — the window
     // builds identically with or without it, which also keeps every existing
-    // test that constructs a MainWindow working untouched.
+    // test that constructs a Shell working untouched.
     void enableSync(const QString& serverUrl, const QString& token);
 
     // v30.2 — start with NO session, on this machine's local planner.
@@ -103,11 +141,23 @@ private:
 
 public:
 
+    // Which of the three shells this window is. Set once by the leaf's
+    // constructor and never changed (SH-1).
+    shell::Kind kind() const { return m_kind; }
+
+protected:
+    // PROTECTED: only a leaf (DesktopShell, IosShell, AndroidShell) may
+    // construct this, and each passes its own Kind. That is what makes
+    // "which shell am I?" a fact of the object's type rather than something
+    // re-asked from the screen.
+    //
     // The logged-in username scopes local storage to this account
-    // (data-<username>.json) and the sync-state keys. Defaults to empty so
-    // the every existing caller — and every test that builds a bare
-    // MainWindow — keeps using the legacy global file unchanged.
-    explicit MainWindow(const QString& username = QString());
+    // (data-<username>.json) and the sync-state keys. An empty one - what
+    // every test that builds a bare shell passes - keeps using the legacy
+    // global file unchanged.
+    Shell(shell::Kind kind, const QString& username);
+
+public:
 
     // Exists for ONE reason, and it is not resource cleanup — Qt's parent
     // tree handles that. During ~QWidget the children are destroyed one by
@@ -115,7 +165,7 @@ public:
     // reflectCurrentPage(), which then touches header widgets that have
     // already been deleted: a segfault at the very end of every session, in a
     // handler that is perfectly correct while the window is alive.
-    ~MainWindow() override;
+    ~Shell() override;
 
     // Show a page by index (0 Calendar, 1 Upcoming, 2 Activities,
     // 3 Special days, 4 Pomodoro, 5 Archive, 6 Assistant),
@@ -245,8 +295,13 @@ private:
     // Decided ONCE, at construction, from the device — not from the container
     // width. A desktop user who narrows a window is rearranging a desktop app;
     // they must not lose Archive, Ctrl+B or the rail because of it. See
-    // docs/design-addendum-mobile-shell.md.
+    // docs/design-addendum-shells.md, SH-1.
+    //
+    // m_kind is the decision; m_phoneShell is the same fact as the bool the
+    // branches in Shell.cpp already read (shell::isPhone(m_kind)). It goes
+    // away in slice S2, when those branches move into PhoneShell.
     bool m_plannerRefused = false; // set in the constructor by a TooNew load
+    const shell::Kind m_kind;
     bool m_phoneShell = false;
 
     ActivitiesPage* m_activities = nullptr; // typed: its life-area sheet

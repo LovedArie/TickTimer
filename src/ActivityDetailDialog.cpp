@@ -552,7 +552,7 @@ void runActivityDetail(AppData& data, const QString& activityId,
     dialog->seedSchedules(seeds);
 
     // `data` by reference: the aggregate outlives every window it is shown
-    // in (MainWindow owns it by value and the dialog is window-parented).
+    // in (Shell owns it by value and the dialog is window-parented).
     QObject::connect(dialog, &QDialog::accepted, dialog,
                      [&data, activityId, dialog]() {
                          applyActivityDetailAnswers(data, activityId, *dialog,

@@ -63,7 +63,7 @@ public:
 
     // With auto-sync a conflict can now arrive while NO dialog is open —
     // the held-conflict state must be queryable, not just signalled, so a
-    // later-opened SyncDialog (and MainWindow's nudge) can find it.
+    // later-opened SyncDialog (and Shell's nudge) can find it.
     bool hasPendingConflict() const { return m_heldServerRevision != 0; }
 
     // The two conflict resolutions, called by the dialog's buttons.

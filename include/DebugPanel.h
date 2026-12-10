@@ -48,19 +48,19 @@ public:
     //               the assistant starts with reading what it was told).
     // `applyClock`— rewires every service's now-provider to the given fixed
     //               moment, or back to the wall clock on nullopt. Lives in
-    //               MainWindow because WHICH services have clocks is
+    //               Shell because WHICH services have clocks is
     //               composition knowledge, not panel knowledge.
     // `injectProposal` (v29.0) — composes and presents a sample intake
     //    proposal through the REAL boundary (validate → card → tap →
     //    apply), returning a status line for the panel. The composition
-    //    lives in MainWindow because choosing a target needs AppData and
+    //    lives in Shell because choosing a target needs AppData and
     //    the chat's handle world — wiring knowledge, as ever.
     // `alarms` (v30.6) — the alarm service itself, the raw-pointer shape,
     //    because "fire the next one" and "republish" are plain public
     //    methods on one object. `showSchedule` is the callback shape for
     //    the same reason injectProposal is: rendering the schedule needs to
     //    say whether the PLATFORM is holding it, and that fact lives on the
-    //    Notifier, which MainWindow owns and the panel has no business
+    //    Notifier, which Shell owns and the panel has no business
     //    knowing about.
     DebugPanel(AffordabilityService* afford, CheckInService* checkIn,
                AlarmService* alarms,

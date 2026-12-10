@@ -13,7 +13,7 @@
 // It emits a SIGNAL rather than showing the toast itself, for the same
 // reason ChatClient doesn't paint bubbles: a service that touches UI can't
 // be constructed in a headless test, and the wire/surface split is the
-// house style (provider addendum). MainWindow owns the connection to
+// house style (provider addendum). Shell owns the connection to
 // NotificationToast.
 //
 // BOOKKEEPING LIVES IN QSettings, NOT data.json — a deliberate call worth
@@ -54,7 +54,7 @@ public:
     // v28.1 — the persona band, INJECTED rather than read from chat::
     // directly. Not ceremony: the direct include would drag ChatSession
     // (and through the client, Qt Network) into DOMAIN_SOURCES, undoing
-    // the test-target split the CMake file celebrates. MainWindow wires
+    // the test-target split the CMake file celebrates. Shell wires
     // the real chat::configuredPersonaBand; the default (empty band) is
     // itself valid — the locked rules alone are a complete prompt.
     void setPersonaProvider(std::function<QString()> provider);

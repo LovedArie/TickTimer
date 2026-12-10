@@ -9,7 +9,7 @@
 // block's label, the live clock, and Stop. A tap on it goes to the block.
 //
 // It shows while the tracker is not Idle, except where the Now card already
-// says the same thing (the calendar page) - MainWindow tells it so through
+// says the same thing (the calendar page) - Shell tells it so through
 // setPageSuppressed(). A layout child, not a floater: it must RESERVE its
 // strip so no page paints under it (the MobileNavBar rule), and it sits
 // above the phone's tab bar.

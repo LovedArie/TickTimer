@@ -74,7 +74,11 @@
 #include "SlidePanel.h"
 #include "PickActivityDialog.h"
 #include "MobileNavBar.h"
-#include "MainWindow.h"
+#include "AndroidShell.h"
+#include "DesktopShell.h"
+#include "IosShell.h"
+#include "PhoneShell.h"
+#include "Shell.h"
 #include "PlannerPage.h"
 #include "PomodoroPage.h"
 #include "ProbeOverlay.h" // the layout probe, drawn for platforms with no stdout
@@ -1492,7 +1496,7 @@ private slots:
     // v31.3.1 - the mini card remembered WHERE it was and never asked
     // whether that place still exists.
     //
-    // MainWindow has checked this since the window-memory work; the card was
+    // Shell has checked this since the window-memory work; the card was
     // given the same memory and not the same check, so it was the one window
     // in the app that could still restore onto an unplugged monitor. It was
     // reported as "the mini timer doesn't work any more", which is precisely
@@ -3037,7 +3041,7 @@ private slots:
         QTest::keyClick(input, Qt::Key_Return);
 
         QCOMPARE(data.tasks()[0].categoryId, school); // tag beat the default
-        QCOMPARE(captured.count(), 1);                // MainWindow's memory hook
+        QCOMPARE(captured.count(), 1);                // Shell's memory hook
         QVERIFY(overlay.isVisible());                 // batch: still open…
         QVERIFY(input->text().isEmpty());             // …input ready for more
 
@@ -3756,7 +3760,7 @@ private slots:
     // reachable rectangle) is a pure function, so it gets cheap exhaustive
     // tests against monitor layouts nobody here owns. The WIRING (does the
     // window actually write and read it) gets a small number of expensive
-    // tests that build a real MainWindow. That ratio is the point: push the
+    // tests that build a real Shell. That ratio is the point: push the
     // thinking into something pure, and the slow tests only have to prove
     // the plumbing is connected.
     // ======================================================================
@@ -3820,7 +3824,7 @@ private slots:
             }
         } compactMode;
 
-        MainWindow w(QStringLiteral("phanp"));
+        AndroidShell w(QStringLiteral("phanp"));
         w.resize(kPhoneWidthPx, kPhoneHeightPx);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -3945,12 +3949,12 @@ private:
             }
         } compactMode;
 
-        // A USERNAME, deliberately. A bare MainWindow builds no "Welcome, x"
+        // A USERNAME, deliberately. A bare Shell builds no "Welcome, x"
         // label, and the header is where this bug actually ended up hiding
         // once every page was under budget — 386px of chrome on a 360px
         // screen. A test that constructs a window no real user ever sees can
         // certify a layout no real user can use.
-        MainWindow w(QStringLiteral("phanp"));
+        AndroidShell w(QStringLiteral("phanp"));
 
         // SIZED BEFORE SHOWN, and this is not a shortcut — it is the only
         // faithful reproduction of a phone. Android hands the app a window
@@ -3961,7 +3965,7 @@ private:
         // out in Expanded, acquires the minimum that mode implies, and then
         // cannot shrink past it — so it settles in an equilibrium at Medium
         // and Compact becomes unreachable by resizing alone. That is real
-        // behaviour worth knowing (it is why MainWindow's constructor sizes
+        // behaviour worth knowing (it is why Shell's constructor sizes
         // itself to the screen on a compact device), but it is not what this
         // test is about.
         w.resize(kPhoneWidthPx, kPhoneHeightPx);
@@ -4172,7 +4176,7 @@ private slots:
         checkEveryPageFitsAPhone();
     }
 
-    // The gate above walks a MainWindow built on whatever data.json the test
+    // The gate above walks a Shell built on whatever data.json the test
     // account happens to hold — which is EMPTY. So Archive and Special days
     // were measured as three "nothing here yet" labels, passed, and shipped a
     // page that clipped every row the moment it had rows ("2 activitie",
@@ -4357,7 +4361,7 @@ private slots:
         // closed a dialog nothing is going to close. (The first draft did
         // exactly that and hung the suite for five minutes.) So the routing
         // is a public function and this asks it directly.
-        QVERIFY(panel); // the drawer exists, as MainWindow builds one
+        QVERIFY(panel); // the drawer exists, as Shell builds one
         QVERIFY2(dockedTaskPanelFor(&host) == nullptr,
                  "a phone was routed to the 200dp docked drawer; "
                  "dockedTaskPanelFor() in TaskDetailDialog.cpp is the one "
@@ -4442,7 +4446,7 @@ private slots:
     }
 
     // A DIALOG IS ITS OWN TOP-LEVEL WINDOW with its own minimum, so
-    // everyPageFitsAPhoneScreen() — which measures MainWindow — says nothing
+    // everyPageFitsAPhoneScreen() — which measures Shell — says nothing
     // about any of these. That gap was not theoretical: with every page under
     // budget, the phone still clipped the quick-capture bar, the "what are you
     // doing?" picker and the login screen, because each is a separate surface
@@ -4828,6 +4832,95 @@ private slots:
         QCOMPARE(mouseSpy.count(), 1);
     }
 
+    // ---- the three shells (design-addendum-shells.md, slice S1) ------------
+    // Each leaf class builds offscreen and reports its own kind. This is the
+    // guard that lets the next slices MOVE members between these classes: a
+    // move that breaks construction order fails here, on the desktop, instead
+    // of on a phone weeks later.
+    //
+    // TICKTIMER_SHELL is set for the phone leaves because the pages still ask
+    // isCompactScreen() until slice S6, and a phone shell around desktop
+    // pages is a window no device would ever show.
+    void eachShellBuildsAndKnowsWhichOneItIs()
+    {
+        struct ShellHook {
+            explicit ShellHook(const char* word) { qputenv("TICKTIMER_SHELL", word); }
+            ~ShellHook() { qunsetenv("TICKTIMER_SHELL"); clearWindowPrefs(); }
+        };
+        clearWindowPrefs();
+
+        {
+            ShellHook hook("desktop");
+            DesktopShell w(QStringLiteral("phanp"));
+            QCOMPARE(w.kind(), shell::Kind::Desktop);
+            QVERIFY2(!w.findChild<MobileNavBar*>(),
+                     "the desktop shell has no bottom bar");
+        }
+        {
+            ShellHook hook("ios");
+            IosShell w(QStringLiteral("phanp"));
+            QCOMPARE(w.kind(), shell::Kind::Ios);
+            QVERIFY2(w.findChild<MobileNavBar*>(),
+                     "a phone shell builds a bottom bar");
+            // The inheritance the addendum draws: one home for what both
+            // phones share.
+            QVERIFY(qobject_cast<PhoneShell*>(&w));
+        }
+        {
+            ShellHook hook("android");
+            AndroidShell w(QStringLiteral("phanp"));
+            QCOMPARE(w.kind(), shell::Kind::Android);
+            QVERIFY(w.findChild<MobileNavBar*>());
+            QVERIFY(qobject_cast<PhoneShell*>(&w));
+        }
+    }
+
+    // The factory main() and the screenshot tool both use: one place maps a
+    // Kind to a class, so the two cannot drift apart.
+    void theFactoryBuildsTheLeafTheKindNames()
+    {
+        struct ShellHook {
+            explicit ShellHook(const char* word) { qputenv("TICKTIMER_SHELL", word); }
+            ~ShellHook() { qunsetenv("TICKTIMER_SHELL"); clearWindowPrefs(); }
+        };
+        clearWindowPrefs();
+
+        for (shell::Kind kind : {shell::Kind::Desktop, shell::Kind::Ios,
+                                 shell::Kind::Android}) {
+            ShellHook hook(shell::name(kind));
+            // The hook is what pick() reads first...
+            QCOMPARE(shell::pick(), kind);
+            // ...and make() builds exactly that leaf.
+            const std::unique_ptr<Shell> w =
+                shell::make(kind, QStringLiteral("phanp"));
+            QVERIFY(w);
+            QCOMPARE(w->kind(), kind);
+            QCOMPARE(shell::isPhone(kind),
+                     w->findChild<MobileNavBar*>() != nullptr);
+        }
+    }
+
+    // The older hook still works, as an alias: every phone test in this file
+    // sets TICKTIMER_COMPACT, and it now means "the Android shell".
+    void theOlderCompactHookMeansTheAndroidShell()
+    {
+        struct CompactMode {
+            explicit CompactMode(const char* v) { qputenv("TICKTIMER_COMPACT", v); }
+            ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
+        };
+        {
+            CompactMode on("1");
+            QCOMPARE(shell::pick(), shell::Kind::Android);
+        }
+        {
+            CompactMode off("0");
+            QCOMPARE(shell::pick(), shell::Kind::Desktop);
+        }
+        // With no hook at all the platform decides, and this suite is a
+        // desktop build.
+        QCOMPARE(shell::pick(), shell::Kind::Desktop);
+    }
+
     // ---- the phone shell ---------------------------------------------------
     // Gated on the DEVICE (TICKTIMER_COMPACT), not on container width, so
     // these construct a genuinely different window rather than a narrow one.
@@ -4840,7 +4933,7 @@ private slots:
         } compactMode;
         clearWindowPrefs();
 
-        MainWindow w(QStringLiteral("phanp"));
+        AndroidShell w(QStringLiteral("phanp"));
         w.resize(360, 800);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -4877,7 +4970,7 @@ private slots:
         } compactMode;
         clearWindowPrefs();
 
-        MainWindow w(QStringLiteral("phanp"));
+        AndroidShell w(QStringLiteral("phanp"));
         w.resize(360, 800);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -4908,7 +5001,7 @@ private slots:
         } compactMode;
         clearWindowPrefs();
 
-        MainWindow w(QStringLiteral("phanp"));
+        AndroidShell w(QStringLiteral("phanp"));
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         QTest::qWait(5);
@@ -4939,7 +5032,7 @@ private slots:
         } compactMode;
         clearWindowPrefs();
 
-        MainWindow w(QStringLiteral("phanp"));
+        AndroidShell w(QStringLiteral("phanp"));
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         QTest::qWait(5);
@@ -4967,7 +5060,7 @@ private slots:
         } compactMode;
         clearWindowPrefs();
 
-        MainWindow w(QStringLiteral("phanp"));
+        AndroidShell w(QStringLiteral("phanp"));
         w.resize(360, 800);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -5042,7 +5135,7 @@ private slots:
     void resizingTheWindowChangesThePagesLayoutMode()
     {
         clearWindowPrefs();
-        MainWindow w;
+        DesktopShell w;
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
 
@@ -5100,7 +5193,7 @@ private slots:
     void togglingTheRailRelayoutsWithoutResizingTheWindow()
     {
         clearWindowPrefs();
-        MainWindow w;
+        DesktopShell w;
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
 
@@ -5265,7 +5358,7 @@ private slots:
     {
         // Degenerate but real (a headless session mid-teardown). The answer
         // must be false, not a crash and not an accidental true — false
-        // routes MainWindow to its default size, which is the safe outcome.
+        // routes Shell to its default size, which is the safe outcome.
         QVERIFY(!overlapsAnyScreen(QRect(0, 0, 800, 600), QList<QRect>{}));
     }
 
@@ -5275,7 +5368,7 @@ private slots:
     {
         clearWindowPrefs();
         {
-            MainWindow w;
+            DesktopShell w;
             auto* toggle = w.findChild<QPushButton*>();
             QVERIFY(toggle); // the ☰ is the first button in the header
             // Rail starts open on a desktop-sized (here: offscreen) display.
@@ -5284,7 +5377,7 @@ private slots:
         }
         // A fresh window, same machine: the choice is honoured.
         {
-            MainWindow w;
+            DesktopShell w;
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));
             // The rail is the fixed-width 190px widget in the body.
@@ -5306,7 +5399,7 @@ private slots:
         // preference is not an error the user can act on.
         QSettings().setValue(QStringLiteral("window/geometry"),
                              QByteArray("not a geometry blob"));
-        MainWindow w;
+        DesktopShell w;
         QCOMPARE(w.size(), QSize(1150, 780));
         clearWindowPrefs();
     }
@@ -5319,7 +5412,7 @@ private slots:
                     .toByteArray()
                     .isEmpty());
         {
-            MainWindow w;
+            DesktopShell w;
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));
             w.resize(900, 640);
@@ -5342,7 +5435,7 @@ private slots:
     void geometryIsWrittenWithoutAClose()
     {
         clearWindowPrefs();
-        MainWindow w;
+        DesktopShell w;
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         w.resize(870, 610);
@@ -5367,7 +5460,7 @@ private slots:
     {
         clearWindowPrefs();
         {
-            MainWindow w;
+            DesktopShell w;
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));
             // The resize is only a nudge so SOMETHING gets saved; its value
@@ -5408,7 +5501,7 @@ private slots:
             QSettings().value(QStringLiteral("window/geometry")).toByteArray();
         QVERIFY(!planted.isEmpty());
         {
-            MainWindow w2; // constructor restores from the blob, events fly
+            DesktopShell w2; // constructor restores from the blob, events fly
             // Restore ACTED — the size is not the untouched 1150x780
             // default, which is all "acted" needs to mean; the exact size
             // it lands on belongs to the platform and the layout (see the
@@ -5675,7 +5768,7 @@ private slots:
     // catch it.
     void assistantPageHighlightsItsOwnButton()
     {
-        MainWindow window;
+        DesktopShell window;
         window.show();
 
         auto* pages = window.findChild<QStackedWidget*>();
@@ -7199,7 +7292,7 @@ private slots:
             }
         } compactMode;
 
-        MainWindow w(QStringLiteral("phanp"));
+        AndroidShell w(QStringLiteral("phanp"));
         w.resize(360, 800);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -7298,7 +7391,7 @@ private slots:
 
         // Desktop: the rail.
         {
-            MainWindow w(QStringLiteral("phanp"));
+            DesktopShell w(QStringLiteral("phanp"));
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));
             const auto railButton = [&](const QString& text) -> QToolButton* {
@@ -7336,7 +7429,7 @@ private slots:
                 CompactMode() { qputenv("TICKTIMER_COMPACT", "1"); }
                 ~CompactMode() { qunsetenv("TICKTIMER_COMPACT"); }
             } compactMode;
-            MainWindow w(QStringLiteral("phanp"));
+            AndroidShell w(QStringLiteral("phanp"));
             w.resize(360, 800);
             w.show();
             QVERIFY(QTest::qWaitForWindowExposed(&w));

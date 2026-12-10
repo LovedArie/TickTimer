@@ -9,7 +9,7 @@
 //     disagree would be a lie),
 //   - the tracker LINK needs something signal-emitting to listen to.
 // State whose lifetime is the app's belongs in a service owned by
-// MainWindow; windows are views of it. The page keeps its widgets and its
+// Shell; windows are views of it. The page keeps its widgets and its
 // QSettings reads (doctrine: pages own settings) and TELLS the engine its
 // durations — the engine reads nothing and records nothing, so it is still
 // liftable into another project unchanged.

@@ -263,7 +263,7 @@ void runTaskDetail(AppData& data, QString taskId, QWidget* windowParent)
     // findChild from the top-level window — which is exactly the handle
     // every call site already passes (the window-not-row ownership rule),
     // so adding the panel changed ZERO call sites. One panel per window by
-    // construction (MainWindow builds it); other windows have none and
+    // construction (Shell builds it); other windows have none and
     // fall through to the modal loop below.
     if (auto* panel = dockedTaskPanelFor(windowParent)) {
         panel->openTask(taskId);

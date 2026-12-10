@@ -370,7 +370,7 @@ PlannerPage::PlannerPage(AppData* data, TrackerService* tracker,
         m_glance->setCardDrawerHost(this);
         // The sheet's own title already says "At a glance".
         m_glance->setHeadingVisible(false);
-        // The FAB lives in a different parent (MainWindow's body), so raise()
+        // The FAB lives in a different parent (Shell's body), so raise()
         // cannot order it behind this sheet. It has to be told to leave.
         connect(m_glanceDrawer, &SlidePanel::openStateChanged,
                 this, &PlannerPage::overlayOpenChanged);
@@ -970,7 +970,7 @@ void PlannerPage::onEventSwapRequested(const QString& id,
 
 void PlannerPage::offerUndo(const QString& what)
 {
-    // The bar that stores this callback belongs to MainWindow, not to this
+    // The bar that stores this callback belongs to Shell, not to this
     // page, so it can outlive the page (a test, or a window torn down with
     // the bar still up). The callback therefore holds a QPointer - which
     // reads as null once the page is destroyed - never a raw `this`. And

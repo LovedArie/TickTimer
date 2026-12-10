@@ -20,7 +20,7 @@ class QCheckBox;
 //
 // On success it accept()s; main() only shows the main window if the dialog was
 // accepted. That makes login a genuine gate without tangling auth logic into
-// MainWindow — the dialog is a checkpoint, not a dependency the rest of the
+// Shell — the dialog is a checkpoint, not a dependency the rest of the
 // app has to know about.
 // ---------------------------------------------------------------------------
 

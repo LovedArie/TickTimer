@@ -1,4 +1,8 @@
-#include "MainWindow.h"
+#include "Shell.h"
+
+#include "AndroidShell.h"
+#include "DesktopShell.h"
+#include "IosShell.h"
 
 #include "NavStack.h" // UX-3 - the one Back stack
 #include "FeatureRegistry.h" // UX-1 - the Features registry
@@ -97,20 +101,25 @@ bool isReachable(const QRect& frame)
 }
 } // namespace
 
-MainWindow::MainWindow(const QString& username)
+Shell::Shell(shell::Kind kind, const QString& username)
     // Per-account file when logged in; the global data.json when not. This
     // one line is what makes two accounts on one machine keep separate local
     // planners.
     : m_username(username)
     , m_store(JsonStore::filePathForUser(username))
     , m_tracker(&m_data)
+    , m_kind(kind)
 {
     setWindowTitle(tr("TickTimer"));
 
     // THE SHELL DECISION, made once and never revisited. Everything that is
     // "a phone is a different product" hangs off this line; everything that is
     // "this container got narrower" still goes through applyLayoutMode().
-    m_phoneShell = isCompactScreen();
+    //
+    // Slice S1: the decision is no longer made HERE. The leaf class that is
+    // being constructed already is the answer (shell::kindFor chose it in
+    // main()); this line only turns it into the bool the branches below read.
+    m_phoneShell = shell::isPhone(m_kind);
 
     // NO STATUS BAR ON A PHONE (v30.7). QMainWindow creates one lazily on the
     // first statusBar() call and it then reserves its strip forever, saying
@@ -513,7 +522,7 @@ MainWindow::MainWindow(const QString& username)
 
     // Schedules materialise HERE (v31; was rollRepeats, v19.10) — at
     // startup, and again at each midnight for sessions that outlive the
-    // day. The work is a domain door (AppData::syncSchedules); MainWindow
+    // day. The work is a domain door (AppData::syncSchedules); Shell
     // only owns the CALENDAR of when to knock, the same division as the
     // alarm service. What changed underneath is the reach: the old call
     // advanced ONE occurrence per repeating block, this one fills the next
@@ -562,7 +571,7 @@ MainWindow::MainWindow(const QString& username)
     // very first highlight stale, which looks like "the rail forgot where I
     // am" and is invisible in code review.
     connect(m_pages, &QStackedWidget::currentChanged,
-            this, &MainWindow::reflectCurrentPage);
+            this, &Shell::reflectCurrentPage);
 
     m_responsive = new ResponsiveWatcher(m_pages);
     central->installEventFilter(this); // see refitToScreen()
@@ -657,7 +666,7 @@ MainWindow::MainWindow(const QString& username)
     settingsBtn->setCursor(Qt::PointingHandCursor);
     settingsBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(settingsBtn, &QToolButton::clicked, this,
-            &MainWindow::openSettings);
+            &Shell::openSettings);
     navLayout->addWidget(settingsBtn);
 
     bodyLayout->addWidget(nav);
@@ -781,7 +790,7 @@ MainWindow::MainWindow(const QString& username)
         m_mobileNav->addTab(2, NavIcon::Activities, tr("Life areas"));
         m_mobileNav->addTab(4, NavIcon::Pomodoro,   tr("Pomodoro"));
         connect(m_mobileNav, &MobileNavBar::pageRequested,
-                this, &MainWindow::showPage);
+                this, &Shell::showPage);
         rootLayout->addWidget(m_mobileNav);
     }
 
@@ -957,7 +966,7 @@ MainWindow::MainWindow(const QString& username)
     m_windowStateRestored = true;
 }
 
-void MainWindow::applyChromeMode(responsive::Mode mode)
+void Shell::applyChromeMode(responsive::Mode mode)
 {
     const bool compact = mode == responsive::Mode::Compact;
 
@@ -1023,13 +1032,13 @@ void MainWindow::applyChromeMode(responsive::Mode mode)
 // screen is the window manager's business and the user's choice; taking it
 // upon ourselves to shrink it broke the documented 1150px default the moment
 // the test suite's virtual screen was narrower than that.
-void MainWindow::updateCaptureFabVisibility()
+void Shell::updateCaptureFabVisibility()
 {
     if (m_captureFab)
         m_captureFab->setVisible(m_fabPageAllows && !m_fabCovered);
 }
 
-void MainWindow::placeCaptureFab()
+void Shell::placeCaptureFab()
 {
     if (!m_captureFab)
         return;
@@ -1038,14 +1047,14 @@ void MainWindow::placeCaptureFab()
         return;
     // 24, not 16: the bar's rightmost tab sits directly below this circle, and
     // the extra clearance is what stops the two becoming one fat-finger
-    // target. See the risks section of the mobile-shell addendum.
+    // target. See "What could go wrong" in design-addendum-shells.md.
     const int margin = 24;
     m_captureFab->move(host->width() - m_captureFab->width() - margin,
                        host->height() - m_captureFab->height() - margin);
     m_captureFab->raise();
 }
 
-void MainWindow::refitToScreen()
+void Shell::refitToScreen()
 {
     if (!isCompactScreen() || m_refitQueued)
         return;
@@ -1073,7 +1082,7 @@ void MainWindow::refitToScreen()
         Qt::QueuedConnection);
 }
 
-bool MainWindow::eventFilter(QObject* watched, QEvent* event)
+bool Shell::eventFilter(QObject* watched, QEvent* event)
 {
     // LayoutRequest is Qt's own "a layout below me has been invalidated"
     // notification — the general form of "the minimum may just have changed".
@@ -1091,7 +1100,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     return QMainWindow::eventFilter(watched, event);
 }
 
-void MainWindow::restoreWindowState()
+void Shell::restoreWindowState()
 {
     // ---- the rail ---------------------------------------------------------
     // The remembered choice, falling back to what this SCREEN wants when
@@ -1138,7 +1147,7 @@ void MainWindow::restoreWindowState()
     }
 }
 
-void MainWindow::saveWindowState()
+void Shell::saveWindowState()
 {
     // The rail is already written on every toggle (see the ☰ handler); this
     // is the belt-and-braces pass, and it also covers any future code path
@@ -1173,7 +1182,7 @@ void MainWindow::saveWindowState()
 // how the process dies; closeEvent's save remains as the final word for the
 // (common) case where the app outlives its last resize by hours.
 
-void MainWindow::scheduleWindowStateSave()
+void Shell::scheduleWindowStateSave()
 {
     // The gate (see the header): during construction and restore, these
     // events describe the DEFAULT rectangle, and saving that would erase the
@@ -1196,19 +1205,19 @@ void MainWindow::scheduleWindowStateSave()
                                 // that one Qt fact is the entire debounce
 }
 
-void MainWindow::moveEvent(QMoveEvent* event)
+void Shell::moveEvent(QMoveEvent* event)
 {
     QMainWindow::moveEvent(event);
     scheduleWindowStateSave();
 }
 
-void MainWindow::resizeEvent(QResizeEvent* event)
+void Shell::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
     scheduleWindowStateSave();
 }
 
-void MainWindow::changeEvent(QEvent* event)
+void Shell::changeEvent(QEvent* event)
 {
     QMainWindow::changeEvent(event);
     // Maximize/restore/full-screen arrive HERE, not as a move or resize —
@@ -1218,7 +1227,7 @@ void MainWindow::changeEvent(QEvent* event)
         scheduleWindowStateSave();
 }
 
-void MainWindow::say(const QString& text, int msecs)
+void Shell::say(const QString& text, int msecs)
 {
     // On a desktop the status bar is exactly right for this: a quiet strip
     // that is already part of the window's furniture, costing nothing
@@ -1239,7 +1248,7 @@ void MainWindow::say(const QString& text, int msecs)
     statusBar()->showMessage(text, msecs);
 }
 
-void MainWindow::setupNotifications()
+void Shell::setupNotifications()
 {
     // The notifier lives HERE, not in the engine (which must stay liftable
     // and UI-free) and not in the page (which may be hidden — being hidden
@@ -1396,7 +1405,7 @@ void MainWindow::setupNotifications()
     }
 }
 
-void MainWindow::closeEvent(QCloseEvent* event)
+void Shell::closeEvent(QCloseEvent* event)
 {
     // Clean shutdown: stop() commits any live interval as a Segment and
     // clears the crash insurance — both of which emit changed() and hence
@@ -1412,7 +1421,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
     event->accept();
 }
 
-MainWindow::~MainWindow()
+Shell::~Shell()
 {
     m_tearingDown = true;
     // The pushed page's closer captures `this`; NavStack::app() outlives us.
@@ -1440,7 +1449,7 @@ MainWindow::~MainWindow()
         disconnect(m_alarms, nullptr, this, nullptr);
 }
 
-void MainWindow::showPage(int index)
+void Shell::showPage(int index)
 {
     if (index < 0 || index >= m_pages->count())
         return;
@@ -1450,7 +1459,7 @@ void MainWindow::showPage(int index)
     // it was changed from here, from a rail button, or from a toast's action.
 }
 
-void MainWindow::pushPage(int index)
+void Shell::pushPage(int index)
 {
     const int from = m_pages ? m_pages->currentIndex() : -1;
     if (from == index || from < 0)
@@ -1473,7 +1482,7 @@ void MainWindow::pushPage(int index)
     showPage(index);
 }
 
-void MainWindow::reflectCurrentPage(int index)
+void Shell::reflectCurrentPage(int index)
 {
     if (m_tearingDown)
         return; // the widgets below are being deleted out from under us
@@ -1562,7 +1571,7 @@ void MainWindow::reflectCurrentPage(int index)
 
 // ---- the four actions, one body each ---------------------------------------
 
-void MainWindow::buildProfileMenu(QMenu* menu)
+void Shell::buildProfileMenu(QMenu* menu)
 {
     // Rebuilt from scratch every time it opens. Nothing has to notify it when
     // a session begins: it simply asks what exists at the moment of asking.
@@ -1597,22 +1606,22 @@ void MainWindow::buildProfileMenu(QMenu* menu)
     menu->addAction(tr("Archive"), this, [this]() { pushPage(5); });
     menu->addSeparator();
 
-    menu->addAction(tr("Settings"), this, &MainWindow::openSettings);
+    menu->addAction(tr("Settings"), this, &Shell::openSettings);
 
     if (m_sync) {
         // The ⚠ is derived here, the same way the rail's Sync button derives
         // it — asked at the moment of display, never stored.
         menu->addAction(m_sync->hasPendingConflict() ? tr("⚠  Sync")
                                                      : tr("Sync"),
-                        this, &MainWindow::openSyncDialog);
+                        this, &Shell::openSyncDialog);
     }
     if (m_shareClient)
-        menu->addAction(tr("Share"), this, &MainWindow::openSharingDialog);
+        menu->addAction(tr("Share"), this, &Shell::openSharingDialog);
     if (m_signInBtn)
-        menu->addAction(tr("Sign in to sync"), this, &MainWindow::promptSignIn);
+        menu->addAction(tr("Sign in to sync"), this, &Shell::promptSignIn);
 }
 
-void MainWindow::openSettings()
+void Shell::openSettings()
 {
     // open(), not exec() (UX-3): no nested event loop, so Back can reach
     // the dialog and the web kit no longer needs asyncify. Heap-allocated
@@ -1629,11 +1638,11 @@ void MainWindow::openSettings()
         applyFeatures(); // UX-1
     });
     connect(dialog, &SettingsDialog::signOutRequested, this,
-            &MainWindow::signOut);
+            &Shell::signOut);
     dialog->open();
 }
 
-void MainWindow::applyFeatures()
+void Shell::applyFeatures()
 {
     using features::Feature;
     const bool special   = features::enabled(Feature::SpecialDays);
@@ -1642,7 +1651,7 @@ void MainWindow::applyFeatures()
     const bool glance    = features::enabled(Feature::Glance);
 
     // The rail: m_navButtons is indexed by PAGE (3 Special days, 4 Pomodoro,
-    // 6 Assistant - see the index comment in MainWindow.h).
+    // 6 Assistant - see the index comment in Shell.h).
     if (m_navButtons.size() > 6) {
         m_navButtons[3]->setVisible(special);
         m_navButtons[4]->setVisible(pomodoro);
@@ -1671,7 +1680,7 @@ void MainWindow::applyFeatures()
         m_planner->applyDisplayPrefs();
 }
 
-void MainWindow::signOut()
+void Shell::signOut()
 {
     // Forget what lets this device skip the password, forget who was last
     // here, and close. Not a mid-life identity change: this window is
@@ -1683,7 +1692,7 @@ void MainWindow::signOut()
     QTimer::singleShot(0, qApp, &QCoreApplication::quit);
 }
 
-void MainWindow::openSyncDialog()
+void Shell::openSyncDialog()
 {
     if (!m_sync)
         return; // no session: the caller should not have offered it
@@ -1692,7 +1701,7 @@ void MainWindow::openSyncDialog()
     dialog->open();
 }
 
-void MainWindow::openSharingDialog()
+void Shell::openSharingDialog()
 {
     if (!m_shareClient)
         return;
@@ -1702,7 +1711,7 @@ void MainWindow::openSharingDialog()
     dialog->open();
 }
 
-void MainWindow::promptSignIn()
+void Shell::promptSignIn()
 {
     auto* dialog = new LoginDialog(m_offlineServerUrl, m_offlineServerField, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -1733,7 +1742,7 @@ void MainWindow::promptSignIn()
     dialog->open();
 }
 
-void MainWindow::goOnline(const QString& serverUrl, const QString& token)
+void Shell::goOnline(const QString& serverUrl, const QString& token)
 {
     if (m_reconnect)
         m_reconnect->stop();
@@ -1770,7 +1779,7 @@ void MainWindow::goOnline(const QString& serverUrl, const QString& token)
     }
 }
 
-void MainWindow::addSignInButton()
+void Shell::addSignInButton()
 {
     m_signInBtn = new QToolButton(this);
     m_signInBtn->setObjectName("nav"); // same name, same stylesheet, for free
@@ -1778,11 +1787,11 @@ void MainWindow::addSignInButton()
     m_signInBtn->setCursor(Qt::PointingHandCursor);
     m_signInBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(m_signInBtn, &QToolButton::clicked, this,
-            &MainWindow::promptSignIn);
+            &Shell::promptSignIn);
     m_navLayout->addWidget(m_signInBtn);
 }
 
-void MainWindow::beginOffline(const QString& serverUrl,
+void Shell::beginOffline(const QString& serverUrl,
                               LoginDialog::ServerField serverField)
 {
     m_offlineServerUrl   = serverUrl;
@@ -1876,12 +1885,12 @@ void MainWindow::beginOffline(const QString& serverUrl,
     m_reconnect->start();
 }
 
-QString MainWindow::plannerError() const
+QString Shell::plannerError() const
 {
     return m_store.errorMessage();
 }
 
-void MainWindow::enableSync(const QString& serverUrl, const QString& token)
+void Shell::enableSync(const QString& serverUrl, const QString& token)
 {
     // v30.2 — beginOffline()'s retry can reach this mid-session, and the
     // window may only have one sync stack: a second would mean two services
@@ -1900,7 +1909,7 @@ void MainWindow::enableSync(const QString& serverUrl, const QString& token)
     b->setText(tr("⇅  Sync"));
     b->setCursor(Qt::PointingHandCursor);
     b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    connect(b, &QToolButton::clicked, this, &MainWindow::openSyncDialog);
+    connect(b, &QToolButton::clicked, this, &Shell::openSyncDialog);
     m_navLayout->addWidget(b);
 
     // v30.4.4 — work stranded by an offline session. Checked HERE rather than
@@ -1966,7 +1975,7 @@ void MainWindow::enableSync(const QString& serverUrl, const QString& token)
     shareBtn->setCursor(Qt::PointingHandCursor);
     shareBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(shareBtn, &QToolButton::clicked, this,
-            &MainWindow::openSharingDialog);
+            &Shell::openSharingDialog);
     m_navLayout->addWidget(shareBtn);
 
     // ---- update check (networked arc part 4) ------------------------------
@@ -1999,3 +2008,54 @@ void MainWindow::enableSync(const QString& serverUrl, const QString& token)
             });
     updates->checkForUpdate();
 }
+
+// ---------------------------------------------------------------------------
+// shell:: - choosing and building a shell (design-addendum-shells.md, SH-1).
+//
+// These three live in Shell.cpp rather than in ShellKind.h because they are
+// the IMPURE half: they read the environment, the preprocessor and the
+// screen. The decision itself, shell::kindFor, stays a pure function in a
+// header with no Qt include, where a table of tests pins it.
+// ---------------------------------------------------------------------------
+namespace shell {
+
+Platform currentPlatform()
+{
+#if defined(Q_OS_ANDROID)
+    return Platform::Android;
+#elif defined(Q_OS_WASM)
+    return Platform::Web;
+#else
+    return Platform::Desktop;
+#endif
+}
+
+Kind pick()
+{
+    if (qEnvironmentVariableIsSet("TICKTIMER_SHELL")) {
+        const QByteArray word = qgetenv("TICKTIMER_SHELL");
+        if (const auto kind = parseKind(
+                std::string_view(word.constData(), size_t(word.size()))))
+            return *kind;
+    }
+    if (qEnvironmentVariableIsSet("TICKTIMER_COMPACT"))
+        return qEnvironmentVariable("TICKTIMER_COMPACT") != QLatin1String("0")
+                   ? Kind::Android
+                   : Kind::Desktop;
+    return kindFor(currentPlatform(), screenIsCompact());
+}
+
+std::unique_ptr<Shell> make(Kind kind, const QString& username)
+{
+    switch (kind) {
+    case Kind::Ios:
+        return std::make_unique<IosShell>(username);
+    case Kind::Android:
+        return std::make_unique<AndroidShell>(username);
+    case Kind::Desktop:
+        break;
+    }
+    return std::make_unique<DesktopShell>(username);
+}
+
+} // namespace shell

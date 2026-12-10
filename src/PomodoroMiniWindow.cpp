@@ -102,7 +102,7 @@ PomodoroMiniWindow::PomodoroMiniWindow(PomodoroEngine* engine)
     // Reopen where it was last left (invalid point on first ever run —
     // then Qt's default placement is fine).
     //
-    // ...but ONLY IF THAT PLACE STILL EXISTS. MainWindow has checked this
+    // ...but ONLY IF THAT PLACE STILL EXISTS. Shell has checked this
     // since the window-memory work (its isReachable / restoreWindowState
     // pair); the card was given the same memory and not the same check, so
     // it was the half of the app that could still restore onto a monitor

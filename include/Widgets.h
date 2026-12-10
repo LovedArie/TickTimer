@@ -7,6 +7,7 @@
 // applies to UI code exactly as it does to logic.
 // ---------------------------------------------------------------------------
 
+#include "ShellKind.h" // isCompactScreen() follows the chosen shell (S1)
 #include "Theme.h" // ToggleSwitch paints itself in the app's palette
 
 #include <QAbstractButton> // ToggleSwitch's base
@@ -229,6 +230,8 @@ inline QWidget* wrapLeft(QWidget* panel)
 
 #include <QGuiApplication>
 #include <QScreen>
+
+#include <string_view>
 #include <QAbstractItemView>
 #include <QScrollArea>
 #include <QFormLayout>
@@ -240,8 +243,38 @@ inline QWidget* wrapLeft(QWidget* panel)
 // Windows tablet should get the compact one. The QUESTION is "how much
 // space?", so the code asks about space. (Threshold: a phone's short side
 // is ~360-450 logical px; small laptops start well above 600.)
+//
+// SLICE S1 (design-addendum-shells.md): this function now has TWO jobs, and
+// they are split below so the shell decision can use only the first.
+//
+//   screenIsCompact()  the raw reading - is the SCREEN small? Asked by
+//                      shell::kindFor's caller, and only for the web build.
+//   isCompactScreen()  what the 71 older call sites mean - "is this a
+//                      phone?". Once main() has chosen a shell, THAT is the
+//                      answer, so a page can never disagree with the window
+//                      it sits in. Slice S6 replaces these calls with
+//                      shell::kind() and this function retires.
+inline bool screenIsCompact()
+{
+    const QScreen* screen = QGuiApplication::primaryScreen();
+    if (!screen)
+        return false; // headless/offscreen: behave like desktop
+    const QRect g = screen->availableGeometry();
+    return qMin(g.width(), g.height()) < 600;
+}
+
 inline bool isCompactScreen()
 {
+    // Test hook, the newer one: TICKTIMER_SHELL=desktop|ios|android names the
+    // shell outright. A word it does not know is ignored, so a typo falls
+    // through to the real decision instead of quietly meaning "desktop".
+    if (qEnvironmentVariableIsSet("TICKTIMER_SHELL")) {
+        const QByteArray word = qgetenv("TICKTIMER_SHELL");
+        if (const auto kind = shell::parseKind(
+                std::string_view(word.constData(), size_t(word.size()))))
+            return shell::isPhone(*kind);
+    }
+
     // Test hook: TICKTIMER_COMPACT=1 forces compact mode regardless of the
     // real screen — the screenshot tool uses it to render "the phone layout"
     // on a desktop-sized virtual display. Same philosophy as the tool
@@ -250,11 +283,12 @@ inline bool isCompactScreen()
     if (qEnvironmentVariableIsSet("TICKTIMER_COMPACT"))
         return qEnvironmentVariable("TICKTIMER_COMPACT") != QLatin1String("0");
 
-    const QScreen* screen = QGuiApplication::primaryScreen();
-    if (!screen)
-        return false; // headless/offscreen: behave like desktop
-    const QRect g = screen->availableGeometry();
-    return qMin(g.width(), g.height()) < 600;
+    // The running app: main() chose a shell before the first window. The
+    // test suites never choose one, so they fall through to the screen.
+    if (const auto kind = shell::chosen())
+        return shell::isPhone(*kind);
+
+    return screenIsCompact();
 }
 
 // "Would a window at this rectangle be reachable on this screen layout?"

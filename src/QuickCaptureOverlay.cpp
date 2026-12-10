@@ -241,7 +241,7 @@ void QuickCaptureOverlay::commit()
                            p.priority);
     }
 
-    emit taskCaptured(catId); // MainWindow persists this as the new default
+    emit taskCaptured(catId); // Shell persists this as the new default
     m_aiParse.reset();
 
     // Batch mode: clear and stay. The flash in the hint line is the receipt —

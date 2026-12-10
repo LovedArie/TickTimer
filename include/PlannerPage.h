@@ -77,14 +77,14 @@ public:
     // Re-read the display preferences (prefs::) and TELL every widget that
     // cares — the day agenda and week view get the hours window; the week
     // view, week review, month grid, and the "Week of …" label get the
-    // week start. Called once from the constructor and again by MainWindow
+    // week start. Called once from the constructor and again by Shell
     // whenever the Settings dialog is accepted. This is the doctrine's
     // choke point: only pages read QSettings; widgets are told (§ the
     // task-notes toggle, same file, same rule).
     void applyDisplayPrefs();
 
 signals:
-    // "Something sheet-like is covering me." MainWindow hides the capture FAB
+    // "Something sheet-like is covering me." Shell hides the capture FAB
     // while this is true: a floating + over a modal drawer is a button that
     // looks tappable and is not what the user meant. They live in different
     // parents, so z-order cannot separate them.
@@ -258,7 +258,7 @@ private:
 
 signals:
     // "Say this in the window's corner, with an Undo when `onUndo` is set"
-    // (31.2.0, §M.12). MainWindow owns the bar; the page only asks. It is
+    // (31.2.0, §M.12). Shell owns the bar; the page only asks. It is
     // deliberately NOT the reminder toast - UndoBar.h says why.
     void undoBarRequested(const QString& text, const UndoAction& onUndo);
 

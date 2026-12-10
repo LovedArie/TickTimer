@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // screenshot.cpp — a developer TOOL, not part of the app: it opens the real
-// MainWindow (with whatever data.json you have), waits half a second for
+// Shell (with whatever data.json you have), waits half a second for
 // layout and first paint, renders the window into an image, saves it, and
 // quits. Used to produce docs/screenshots/*.png for the README.
 //
@@ -37,7 +37,7 @@
 
 #include "AppData.h"
 #include "JsonStore.h"
-#include "MainWindow.h"
+#include "Shell.h"
 #include "PlannerPage.h"
 #include "Segment.h"
 #include "Theme.h"
@@ -164,7 +164,13 @@ int main(int argc, char* argv[])
         QApplication::setFont(f);
     }
 
-    MainWindow window;
+    // The shell the environment asks for (TICKTIMER_SHELL, or the older
+    // TICKTIMER_COMPACT) - the same picker and factory main() uses, so a
+    // screenshot is of the shell a device would really get.
+    const shell::Kind shellKind = shell::pick();
+    shell::choose(shellKind);
+    const std::unique_ptr<Shell> windowOwner = shell::make(shellKind);
+    Shell& window = *windowOwner;
     // Optional 4th/5th arguments: window size — lets the tool render the
     // COMPACT layout ("what will this look like on a phone?") without
     // owning a phone. Pair with TICKTIMER_COMPACT=1 in the environment.

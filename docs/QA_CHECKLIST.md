@@ -304,6 +304,23 @@ Every line below is a hand on the device.*
 - [ ] Edit the rule's time afterwards: the moved occurrence stays put; the
       untouched ones follow the rule.
 
+## 6. Three shells, slice S1 *(`design-addendum-shells.md`)*
+
+*Slice S1 was built and tested on Linux with Qt 6.4. These are the checks
+that machine could not make.*
+
+- [ ] `tools\run-tests.bat` on Windows with the project's Qt: all six suites
+      green, including the two wheel tests Qt 6.4 could not run.
+- [ ] Desktop app: starts as before - rail, tray, status bar, the window
+      remembers its size.
+- [ ] Android phone (APK): bottom bar, the big +, no rail. Back closes the top
+      surface.
+- [ ] iPhone, `/app/`: the phone shell. With `?probe`, the HUD still draws.
+- [ ] Laptop browser, the same `/app/` URL: the **desktop** shell, not the
+      phone one.
+- [ ] `TICKTIMER_SHELL=android` on the desktop app shows the phone shell;
+      `TICKTIMER_SHELL=nonsense` is ignored and the desktop shell appears.
+
 ## Known and expected — not bugs
 
 - **Memory does not sync.** It stays on this machine. That is the trade the
