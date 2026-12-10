@@ -374,7 +374,10 @@ the last row.*
 *Built and tested on Linux with Qt 6.4. Nothing on screen should differ: the
 first table offers everything.*
 
-- [ ] `tools\run-tests.bat` on Windows: all seven green.
+- [x] `tools\run-tests.bat` on Windows: all seven green.
+      *Run by the owner 2026-12-10 on `shells-s5` (`04df491`): all seven
+      green. The first run had one `domain` failure; the test was wrong
+      (no settings store on Windows), not the app.*
 - [ ] Settings, Features: the same nine switches as before, on the desktop
       and on the phone.
 - [ ] Optional trial: start the desktop app with `TICKTIMER_WITHHOLD=pomodoro`

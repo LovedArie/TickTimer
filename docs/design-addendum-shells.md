@@ -637,20 +637,56 @@ it passed there. The test now names a throwaway store for itself (the names
 `test_ui` uses) and restores the old names. The app was never affected:
 `main()` names its store.
 
+**Verified on Windows, 2026-12-10.** After the fix above (`04df491`) the owner
+ran `tools\run-tests.bat` on `shells-s5`: all seven green.
+
 *The flip trial tests the table and the door, not a real tab on a phone.* The
 tab, the settings row and the missing heading are tested through the hook
 (`TICKTIMER_WITHHOLD`), which takes the same path as a "no" cell.
 
 ### S6 · `isCompactScreen()` retires (SH-6)
 
+*Amended 2026-12-10, before the code: a recount, the new name, and what the
+tests must do instead.*
+
 | | |
 |---|---|
 | **Goal** | "is this a phone?" is asked of the shell kind, never of the screen |
-| **Changes** | the 71 calls in 31 files become `shell::isPhone(shell::chosen-or-kind)`. One file family per commit: dialogs, delegates, pages, `ResponsiveWatcher`, `ProbeOverlay` |
+| **Adds** | `shell::onPhone()` in `ShellKind.h`: `isPhone()` of the chosen shell. No Qt, no environment, no screen. No shell chosen reads as desktop |
+| **Changes** | the 62 calls in 28 files become `shell::onPhone()` |
 | **Removes** | `isCompactScreen()`. `screenIsCompact()` stays, used only by `shell::pick()` |
-| **Tests** | `CompactMode` in `test_ui.cpp` becomes `ShellHook("android")`; `TICKTIMER_COMPACT` stays as an alias in `pick()` |
+| **Tests** | a test hook now also **chooses** the shell (see below). `TICKTIMER_COMPACT` stays as an alias in `pick()` |
 | **Contract / features / CMake** | none |
-| **Done when** | `grep -c "isCompactScreen" src include tests` prints 0 |
+| **Done when** | `grep -rc "isCompactScreen" src include tests` prints 0 everywhere, comments included |
+
+**What the running app sees: nothing.** Since S1, `isCompactScreen()` already
+returned the chosen shell whenever `main()` had chosen one, and `main()`
+always has. S6 deletes the three older answers underneath it:
+
+| Old answer, in order | Who still reached it | After S6 |
+|---|---|---|
+| `TICKTIMER_SHELL` read at the call | tests | read once, by `shell::pick()` |
+| `TICKTIMER_COMPACT` read at the call | tests, the screenshot tool | read once, by `shell::pick()` |
+| the chosen shell | the app | **the only answer** |
+| the screen (`< 600`) | tests that set no hook | gone; no shell chosen reads as desktop |
+
+**What the tests must do.** A test used to set an environment word and every
+call site read it. Now nothing reads it at the call, so the hook has to do
+what `main()` does: `shell::choose(shell::pick())`, and forget the choice
+when it ends. Two helpers in `test_ui.cpp` (`forceShell`, `releaseShell`) do
+both, and every existing hook (`CompactMode`, `ShellHook`) goes through them.
+*The first write-up said `CompactMode` becomes `ShellHook("android")`. The
+structs keep their names: 30 of them changing name would hide the one change
+that matters, which is inside them.*
+
+**The layout probe** printed the line `isCompactScreen()`. It now prints
+`phone shell`, and its warning says the shell was not chosen by the screen
+(an Android build on a tablet, or a hook), instead of naming one variable.
+
+**One commit, not one per file family.** The first write-up asked for five.
+The rename is the same edit 62 times and its completeness is checked by
+`grep`, not by review; five commits would each need the old function kept
+alive beside the new one.
 
 *Why a rename and not a re-point.* The project's own rule: a predicate whose
 meaning changes gets a new name, so the compiler lists every call site and
