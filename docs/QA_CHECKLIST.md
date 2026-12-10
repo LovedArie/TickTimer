@@ -314,8 +314,12 @@ that machine could not make.*
       *Run by the owner 2026-12-10 on `shells-s1` (`80a2e8a`): all green.*
 - [ ] Desktop app: starts as before - rail, tray, status bar, the window
       remembers its size.
-- [ ] Android phone (APK): bottom bar, the big +, no rail. Back closes the top
+- [x] Android phone (APK): bottom bar, the big +, no rail. Back closes the top
       surface.
+      *Owner, 2026-12-10, Galaxy S21, TickTimer 31.2.0 built from
+      `docs/android-install` (contains S3 `b5c0b04`): the bar is at the bottom;
+      Back closes the top pop-up first and leaves the app only when nothing
+      is open.*
 - [ ] iPhone, `/app/`: the phone shell. With `?probe`, the HUD still draws.
 - [ ] iPhone, `/app/?probe`: the `ratio` line reads `2 (device 3)` and
       `upload` reads about 1.3 Mpx each. Flick the day and the task list;
@@ -347,7 +351,8 @@ the last row.*
 
 *Built and tested on Linux with Qt 6.4. Nothing on screen should differ.*
 
-- [ ] `tools\run-tests.bat` on Windows: all six suites green.
+- [x] `tools\run-tests.bat` on Windows: all six suites green.
+      *Run by the owner 2026-12-10 on `shells-s3` (`b5c0b04`): all pass.*
 - [ ] Start, add a task, close, start again: the task is there (autosave).
 - [ ] Kill the app while a block is tracking, start again: the "recovered"
       note shows and the segment exists.
@@ -355,6 +360,17 @@ the last row.*
       app closed (the schedule reached the OS).
 - [ ] Log in: Sync and Share appear, and a sync completes.
 - [ ] Start offline, then bring the server back: "Back online" and a sync.
+
+### Slice S4 — the contract (`CorePort`)
+
+*Built and tested on Linux with Qt 6.4. Nothing on screen should differ.*
+
+- [ ] `tools\run-tests.bat` on Windows: all seven green (the six suites and
+      the new `shell_includes`).
+- [ ] Sign in: the Sync button appears in the rail, and one edit reaches the
+      server a few seconds later (auto-sync goes through the port now).
+- [ ] Close the app while a block is tracking, start again: the segment was
+      saved (the shell asks the core to shut down through the port).
 
 ## Known and expected — not bugs
 
@@ -380,3 +396,21 @@ usually contains the answer:
 Plus `test-results.txt`, and — for anything touching stored data — the actual
 `data-<you>.json` or `memory-<you>.md`. **The files are the evidence; a
 description of them is not.**
+
+## 7. `tools\install-android.bat` *(`design-addendum-android-install.md`)*
+
+*Written on Linux. The full run passed on the owner's PC on 2026-12-10; the
+failure-path rows below have not been tried.*
+
+- [ ] No `secrets\signing.env`: the script stops and says to copy the
+      template. Nothing else happens.
+- [ ] A value left empty: it names the **variable**, and no password is
+      printed anywhere in the window.
+- [ ] Phone unplugged: it stops at "No phone found", **before** building.
+- [ ] Phone plugged in, "Allow USB debugging?" not answered: it says so.
+- [x] Full run: `[1/5]` to `[5/5]`, then `[OK]`, and the app opens on the
+      phone at the version in `Version.h` with the planner still there.
+      *Owner, 2026-12-10: first real run on Windows built, signed and
+      installed TickTimer 31.2.0 on a Galaxy S21.*
+- [ ] `git status` after creating `secrets\`: nothing under it is listed.
+- [ ] Wrong `KEY_PASS`: "Signing failed", and the password is not shown.

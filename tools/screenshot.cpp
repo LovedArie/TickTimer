@@ -171,7 +171,7 @@ int main(int argc, char* argv[])
     const shell::Kind shellKind = shell::pick();
     shell::choose(shellKind);
     AppCore core; // first: the window borrows it (slice S3)
-    const std::unique_ptr<Shell> windowOwner = shell::make(shellKind, core);
+    const std::unique_ptr<Shell> windowOwner = shell::make(shellKind, core.port());
     Shell& window = *windowOwner;
     // Optional 4th/5th arguments: window size — lets the tool render the
     // COMPACT layout ("what will this look like on a phone?") without

@@ -53,7 +53,7 @@
 
 #include <QMainWindow>
 
-class AppCore;
+class CorePort;
 class AlarmService;
 class Notifier;
 class AffordabilityService;
@@ -94,7 +94,7 @@ Kind pick();
 // Build the leaf class for `kind`. The ONE place that maps a Kind to a
 // class, so main() and the screenshot tool cannot drift apart.
 // The shell BORROWS `core`: build the core first, destroy it last.
-std::unique_ptr<Shell> make(Kind kind, AppCore& core);
+std::unique_ptr<Shell> make(Kind kind, CorePort& port);
 
 } // namespace shell
 
@@ -151,7 +151,7 @@ protected:
     // The core is BORROWED (slice S3): it was built before this window and
     // must outlive it. It carries the account - an empty username, which is
     // what a bare test core has, means the legacy global data file.
-    Shell(shell::Kind kind, AppCore& core);
+    Shell(shell::Kind kind, CorePort& port);
 
 public:
 
@@ -249,7 +249,7 @@ protected:
     QWidget*     centralArea() const { return m_central; }
     PlannerPage*    planner() const { return m_planner; }
     ActivitiesPage* activities() const { return m_activities; }
-    const QString&  username() const;
+    QString username() const;
     QString dataFilePath() const;
     bool    pageIsPushed() const { return m_pageNavToken != 0; }
     void    openCapture(); // the quick-add overlay (Ctrl+N)
@@ -282,7 +282,9 @@ private:
 
     // THE CORE, borrowed (slice S3). The data, the store, the tracker and
     // the services live there now; this window owns widgets and a voice.
-    AppCore& m_core;
+    // Since S4 it is seen only through the CONTRACT (CorePort.h): this class
+    // names no core class.
+    CorePort& m_port;
 
     QStackedWidget* m_pages = nullptr;
 

@@ -110,6 +110,13 @@ app to a friend.
 You still need steps 1–2 and 4 above ONCE — something has to *compile* the
 APK, and that's your PC. But the phone never needs a cable for this route.
 
+### 0. The one-command way (`tools\install-android.bat`)
+
+With the phone on USB: `tools\install-android.bat` checks the phone, builds,
+signs from `secrets\signing.env`, verifies and runs `adb install -r`. Setup
+and the reasons are in `design-addendum-android-install.md`. The steps below
+are the same thing by hand.
+
 ### 1. Build the APK
 
 In Qt Creator on the **Android kit**, just press **Build** (hammer icon —

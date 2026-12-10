@@ -135,6 +135,9 @@ set(DOMAIN_SOURCES
 set(CORE_SOURCES
     include/AppCore.h
     src/AppCore.cpp
+    include/CorePort.h      # the contract (S4): shells include THIS
+    include/CoreAdapter.h
+    src/CoreAdapter.cpp
 )
 
 set(UI_SOURCES
@@ -725,6 +728,7 @@ qt_add_executable(test_ui
     ${DOMAIN_SOURCES}
     ${CORE_SOURCES}
     ${UI_SOURCES}
+    tests/FakeCore.h   # listed so AUTOMOC sees its Q_OBJECT (slice S4)
     tests/test_ui.cpp
 )
 target_include_directories(test_ui PRIVATE include)
@@ -754,6 +758,12 @@ else()
 endif()
 
 add_test(NAME ui COMMAND test_ui)
+
+# The contract's architecture test (shells slice S4): no shell file includes
+# the header of a class the core owns. A script, not a binary - see the file.
+add_test(NAME shell_includes
+    COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}
+            -P ${CMAKE_SOURCE_DIR}/tests/check_shell_includes.cmake)
 # ENVIRONMENT is a CMake list, so the ";" separates two VAR=VALUE entries.
 set_tests_properties(ui PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QPA_FONTDIR=${TICKTIMER_TEST_FONTDIR}")

@@ -36,6 +36,7 @@
 class AffordabilityService;
 class AlarmService;
 class CheckInService;
+class CorePort;
 class PomodoroEngine;
 class PomodoroLink;
 class ShareClient;
@@ -58,6 +59,11 @@ public:
     ~AppCore() override;
 
     const QString& username() const { return m_username; }
+
+    // THE CONTRACT (slice S4). A shell is built over this, never over the
+    // core itself: `DesktopShell w(core.port());`. The adapter behind it is a
+    // child of the core, so it lives exactly as long.
+    CorePort& port() { return *m_port; }
 
     AppData&        data() { return m_data; }
     JsonStore&      store() { return m_store; }
@@ -123,4 +129,5 @@ private:
     SyncClient*           m_syncClient   = nullptr;
     SyncService*          m_sync         = nullptr;
     ShareClient*          m_shareClient  = nullptr; // needs the token too
+    CorePort*             m_port         = nullptr; // a CoreAdapter
 };

@@ -1,6 +1,6 @@
 # Design addendum — Three shells, one core, one contract
 
-**Status: slices S1, S2 and S3 shipped 2026-12-10; S4 to S8 are PROPOSED.** Written 2026-12-10 against
+**Status: slices S1, S2, S3 and S4 shipped 2026-12-10; S5 to S8 are PROPOSED.** Written 2026-12-10 against
 `3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
 this arc: *"We do not write code without documentation."* Continues the
 decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
@@ -200,9 +200,8 @@ intent, not by object.
 | Rule | Why |
 |---|---|
 | **Add only.** A function in `CorePort` is never renamed, re-typed or removed. | A shell written last year still compiles. |
-| **Every function in the first version (S4) is pure (`= 0`).** | `CoreAdapter` cannot forget one. The compiler stops the build. |
-| **Every function added after S4 has a do-nothing default body.** *(owner's decision, 2026-12-10)* | A shell or a fake written before the addition still compiles and runs. |
-| **A shell file never includes `AppCore.h`, `AppData.h` or a service header.** | The contract is real only if nothing can go around it. A ctest reads the shell sources and fails on such an include. |
+| **The first list is pure (`= 0`); every function added later has a do-nothing body.** (Owner's ruling, 2026-12-10.) | Pure for the S4 list: `CoreAdapter` cannot forget one, the compiler stops the build. A default body for later ones: adding a function then breaks **no** existing adapter, fake or shell. The cost is named: a later function the adapter forgets does nothing, silently. So each later function gets one test that calls it through `CoreAdapter`. |
+| **A shell file never includes the header of a class the core owns.** | The contract is real only if nothing can go around it. A ctest reads the shell sources and fails on such an include. Value headers (`Task.h`, `Alarms.h`) are allowed: a value has no behaviour to go around. |
 
 *What a core change costs.* Rename `TrackerService::stop()`: edit one line in
 `CoreAdapter.cpp`. Shell lines changed: 0.
@@ -211,16 +210,10 @@ intent, not by object.
 `CoreAdapter`. The shell that wants it calls it. The others change by 0 lines,
 because shells are **callers** of the contract, not implementers.
 
-*Why not a do-nothing default on the S4 functions.* A default body would let
+*Why not a do-nothing default on `CorePort`.* A default body would let
 `CoreAdapter` silently skip a function, and the button that calls it would do
 nothing with no error. The do-nothing defaults live on the **shell** side
 (SH-2), where "this shell chose not to" is a real answer.
-
-*Amended 2026-12-10 by the owner.* That reasoning holds for the 34 calls of
-S4. A function added **later** gets a do-nothing default, so the contract can
-grow without touching every implementer. The cost named above (a silent
-no-op if `CoreAdapter` skips it) is accepted for later additions; each one
-gets a test that calls it through `CoreAdapter`.
 
 *Alternative rejected.* **Shells keep calling `AppData` directly.** `AppData`
 is already a careful facade, and for the *pages* that stays true (see the
@@ -363,9 +356,9 @@ seven rows. "Done when" is the check that closes it.
 
 *Source: `diagrams/shells_slices.puml`.*
 
-**One rule holds in every slice.** `CorePort` only grows, and every function
-on it is pure (SH-4). The do-nothing defaults are on the **shell's** virtual
-hooks (SH-2). So "what changes in the contract" below is always a list of
+**One rule holds in every slice.** `CorePort` only grows. Its first list (S4)
+is pure; a function added after S4 has a do-nothing body (SH-4). The shell's
+virtual hooks have do-nothing bodies from the start (SH-2). So "what changes in the contract" below is always a list of
 additions.
 
 ### S2 · The chrome moves to the shell that uses it
@@ -452,7 +445,9 @@ desktop shell has both and no phone chrome). It was done as one commit, not
 the four listed above: the hooks have nothing to call until the code they
 call has moved. Three `isCompactScreen()` calls moved with their code, unchanged; S6
 retires them. **Verified on Windows 2026-12-10** by the owner on
-`d63fb3b`: all six suites pass. Not verified: the APK and the web build.
+`d63fb3b`: all six suites pass. **On a phone, 2026-12-10:** the APK built from S3 runs on a
+Galaxy S21, with the tab bar at the bottom and Back closing the top pop-up
+first. Not verified: the web build (iPhone and laptop browser).
 
 ### S3 · The core leaves the window (SH-3)
 
@@ -509,24 +504,81 @@ the shell until `CorePort` (S4) gives the core a way to ask.
 One ordering fact changed. The core now rolls the schedules **before** any
 page exists, where the window used to do it after. The alarm schedule it
 derived then had no listener, so the shell asks for one `republish()` after it
-connects its notifier. Not verified here: Windows with Qt 6.11, the APK, the
-web build.
+connects its notifier. **Verified on Windows 2026-12-10** by the owner on
+`b5c0b04`: all six suites pass. **On a phone, 2026-12-10:** the APK built from S3 runs on a
+Galaxy S21, with the tab bar at the bottom and Back closing the top pop-up
+first. Not verified: the web build (iPhone and laptop browser).
 
 ### S4 · The contract (SH-4)
 
+*Amended 2026-12-10, before the code: the owner's ruling on default bodies,
+and a recount. The first write-up said "34 calls"; that was counted before
+S3 and is replaced by the table below.*
+
 | | |
 |---|---|
-| **Goal** | no shell file names a core class. Shells call `CorePort` only |
-| **Adds** | `include/CorePort.h` (interface, `DOMAIN_SOURCES`), `include/CoreAdapter.h`, `src/CoreAdapter.cpp`, `tests/FakeCore.h` |
-| **`CorePort`, first version** | exactly today's 34 calls, grouped: **session** (who is signed in, sign out, data file path), **tracking** (is tracking, tracked block, stop, time text), **sync** (enabled, sync now, pending conflict, mark dirty), **notices** (what to announce, permission state), **pages** (`pageContext()`: the pointers pages still need), **signals** (`changed()`, `trackingChanged()`, `syncStateChanged()`) |
+| **Goal** | no shell file names a class the core owns. Shells call `CorePort` only |
+| **Adds** | `include/CorePort.h`, `include/CoreAdapter.h`, `src/CoreAdapter.cpp` (all in `CORE_SOURCES`), `tests/FakeCore.h` |
+| **Who owns the adapter** | `AppCore` builds its own `CoreAdapter` and hands it out as `core.port()`. A shell is built as `DesktopShell w(core.port());` |
 | **Changes** | shell constructors take `CorePort&` instead of `AppCore&` |
-| **Features / CMake** | none / four files added; a new ctest, `shell_includes`, that fails if a `*Shell.cpp` or `*Shell.h` includes `AppCore.h`, `AppData.h`, `TrackerService.h`, or any `*Service.h` or `*Client.h` |
+| **Features** | none |
+| **CMake** | three files added; a new ctest, `shell_includes` |
 | **Tests** | `ui`: a shell built over `FakeCore` shows what the fake says and calls what a tap should call. `shell_includes` |
-| **Done when** | `shell_includes` passes, and renaming one `TrackerService` function changes only `CoreAdapter.cpp` (tried once, then reverted) |
+| **Done when** | `shell_includes` passes, and renaming one `TrackerService` function changes no shell file (tried once, then reverted) |
 
-*Limit, repeated.* `pageContext()` hands pages the `AppData*` they use today.
-It is the one door through the contract, and it is named so it can be found
-and closed page by page later.
+**The recount.** `Shell.cpp` reached into the core at 68 places after S3.
+They become this list. Every row is pure (`= 0`).
+
+| Group | Functions | Signals |
+|---|---|---|
+| **Session** | `username()`, `dataFilePath()` | |
+| **Startup facts** | `migrated()`, `adopted()`, `recoveryMessage()`, `earlySaveError()` | `saveFailed(text)` |
+| **Lifetime** | `shutdown()` (commit the live interval, final save), `backupBeforeApply()` | `dataChanged()` |
+| **Pomodoro** | `pomodoroTimeText()`, `pomodoroRound()` | `pomodoroPhaseEnded(toBreak)` |
+| **Alarms** | `schedule()`, `alarmHorizonHours()`, `republishSchedule()` | `alarmsDue(list)`, `scheduleChanged(list)` |
+| **Nudge and check-in** | `setPersonaProvider(fn)`, `setNowProvider(fn)` | `nudge(title, body, taskId)`, `checkInOffered(title, body)` |
+| **Sync** | `enableSync(url, token)`, `syncEnabled()`, `shareEnabled()`, `hasPendingConflict()`, `markDirty()`, `syncNow()`, `setAutoSync(on)` | `syncStateChanged()`, `syncFinished(ok)` |
+| **Reading** | `tasks()` (values, for the debug panel's sample proposal) | |
+| **Pages** | `pageContext()`: the pointers pages and dialogs still take | |
+
+That is 24 functions and 9 signals.
+
+**The check, exactly.** `shell_includes` fails if `Shell.h`, `Shell.cpp` or
+any `*Shell.h` / `*Shell.cpp` includes one of: `AppCore.h`, `AppData.h`,
+`JsonStore.h`, `TrackerService.h`, `PomodoroEngine.h`, `PomodoroLink.h`,
+`AlarmService.h`, `AffordabilityService.h`, `CheckInService.h`,
+`SyncService.h`, `SyncClient.h`, `ShareClient.h`.
+
+**Two clients stay in the shell, on purpose.** `AuthClient` (the offline
+retry) and `UpdateClient` (the update banner) are built by the shell today and
+the core does not own them. Moving them is a later addition to the contract;
+by the ruling above, those functions arrive with do-nothing bodies.
+
+*Limit, repeated.* `pageContext()` hands pages and dialogs the pointers they
+take today (`AppData*`, `TrackerService*`, the Pomodoro pair, the three
+services, sync and share). `Shell.cpp` passes them on **without knowing what
+they are**: it only forward-declares the types. It is the one door through the
+contract, named so it can be found and closed page by page later.
+
+**Shipped 2026-12-10** (branch `shells-s4`). Measured on Linux, Qt 6.4:
+
+| What | Result |
+|---|---|
+| `CorePort.h` | 24 pure functions, 9 signals, the `PageContext` struct |
+| Calls from `Shell.cpp` through the port | 57 (`m_port.`); core-owned headers included by a shell file: 0 |
+| `shell_includes` | passes over 10 shell files. With `#include "TrackerService.h"` added to `PhoneShell.cpp` it **fails and names the file**; removed again |
+| The rename trial | `TrackerService::startDistracted` renamed: 6 files changed (`TrackerService`, `PomodoroLink`, `EventDialog`, `test_ui`), **no shell file**; it built; reverted |
+| New `ui` tests | `aShellShowsWhatAFakeCoreSays`, `closingAShellAsksTheCoreToShutDownOnce`, `turningSyncOnGoesThroughThePortAndTheButtonFollowsIt` |
+| Suites | `domain`, `taskmodel`, `nlp`, `auth`, `login_live`, `shell_includes` pass. `ui`: 176 pass, 2 fail (the two wheel tests Qt 6.4 cannot run; they pass on the project's Qt) |
+
+*Corrected while building.* The "done when" row first said the rename
+"changes only core files". A page (`EventDialog`) calls the tracker too, and
+pages are not behind the contract yet (`pageContext()`, above). The row now
+says what was measured: no **shell** file changes.
+
+*One more ctest name.* `shell_includes` is a seventh ctest entry. It is a
+CMake script, not a QTest binary, so `tools\run-tests.bat` runs it with the
+rest and needs no change.
 
 ### S5 · Each shell lists what it offers (SH-5)
 

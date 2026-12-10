@@ -32,7 +32,7 @@ class PhoneShell : public Shell
 
 protected:
     // `kind` says which leaf this is; it travels up to Shell.
-    PhoneShell(shell::Kind kind, AppCore& core);
+    PhoneShell(shell::Kind kind, CorePort& port);
 
     // ---- Shell's hooks ----------------------------------------------------
     void prepareWindow() override;

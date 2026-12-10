@@ -17,8 +17,8 @@
 #include <QScreen>
 #include <QVBoxLayout>
 
-PhoneShell::PhoneShell(shell::Kind kind, AppCore& core)
-    : Shell(kind, core)
+PhoneShell::PhoneShell(shell::Kind kind, CorePort& port)
+    : Shell(kind, port)
 {
     // No build() here: this is not the final class. IosShell and
     // AndroidShell call it, when the object is whole.
