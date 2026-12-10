@@ -629,6 +629,14 @@ says what a shell shows.
 | the table test goes in `nlp` | it is in `domain`, beside the registry's own test. `nlp` does not include the registry |
 | CMake: "one header added" | also `LlmProvider.h/.cpp` moved from `UI_SOURCES` to `DOMAIN_SOURCES`. `enabled()` reaches `ai::configured()` through the assistant's default, and `test_domain` now calls `enabled()`. This was backlog B15 (hidden by Release builds); it is closed. The provider file is Core-only, so the "domain has no widgets" rule holds |
 
+**First Windows run, 2026-12-10: one `domain` failure, in the new test, and
+the test was wrong.** `test_domain` never named a settings store, and a
+`QSettings()` with no organisation name cannot write on Windows (the registry
+needs a key). The write was dropped in silence. Linux writes a file anyway, so
+it passed there. The test now names a throwaway store for itself (the names
+`test_ui` uses) and restores the old names. The app was never affected:
+`main()` names its store.
+
 *The flip trial tests the table and the door, not a real tab on a phone.* The
 tab, the settings row and the missing heading are tested through the hook
 (`TICKTIMER_WITHHOLD`), which takes the same path as a "no" cell.

@@ -7529,14 +7529,31 @@ private slots:
     void aFeatureTheShellWithholdsReadsAsOffAndKeepsItsStoredChoice()
     {
         using features::Feature;
+        // THIS SUITE HAS NO SETTINGS STORE OF ITS OWN, and this is its first
+        // test that WRITES one. A QSettings() with no organisation name
+        // cannot store anything on Windows (the registry needs a key to
+        // write under): setValue() is dropped in silence and the read-back
+        // is the default. Linux writes a file anyway, which is why the gap
+        // was invisible there. So: name a throwaway store for this test
+        // only - the same names test_ui uses - and put the old names back.
         struct Restore {
+            const QString org = QCoreApplication::organizationName();
+            const QString app = QCoreApplication::applicationName();
+            Restore()
+            {
+                QCoreApplication::setOrganizationName(QStringLiteral("TickTimerTest"));
+                QCoreApplication::setApplicationName(QStringLiteral("TickTimerTest"));
+            }
             ~Restore()
             {
                 qunsetenv("TICKTIMER_WITHHOLD");
                 QSettings().remove(features::settingsKey(Feature::Pomodoro));
                 shell::chosenStorage().reset();
+                QCoreApplication::setOrganizationName(org);
+                QCoreApplication::setApplicationName(app);
             }
         } restore;
+        QVERIFY2(QSettings().isWritable(), "the test needs a store it can write");
 
         features::setEnabled(Feature::Pomodoro, true);
         QVERIFY(features::enabled(Feature::Pomodoro));
