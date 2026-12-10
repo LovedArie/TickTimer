@@ -328,7 +328,8 @@ and falls back to the platform's own.
 ## The change plan — slices, in order
 
 Each slice ends with all six suites green and no visible change, except where
-it says so.
+it says so. The full write-up of each slice is in
+"The slices in detail" below.
 
 | Slice | What | New tests |
 |---|---|---|
@@ -343,6 +344,140 @@ it says so.
 
 S1 and S2 are pure moves. S3 and S4 are where a mistake can change behaviour,
 so each lands alone.
+
+---
+
+## The slices in detail
+
+Written 2026-12-10, before any of S2 to S8 is coded. Each slice has the same
+seven rows. "Done when" is the check that closes it.
+
+![The slices in order](../diagrams/shells_slices.svg)
+
+*Source: `diagrams/shells_slices.puml`.*
+
+**One rule holds in every slice.** `CorePort` only grows, and every function
+on it is pure (SH-4). The do-nothing defaults are on the **shell's** virtual
+hooks (SH-2). So "what changes in the contract" below is always a list of
+additions.
+
+### S2 · The chrome moves to the shell that uses it
+
+| | |
+|---|---|
+| **Goal** | `Shell.cpp` holds no phone-or-desktop branch. `m_phoneShell` is deleted |
+| **Moves to `PhoneShell`** | `m_mobileNav`, `m_profileBtn`, `m_captureFab`, `m_backBtn`, `m_headerAction` and its connection, `placeCaptureFab()`, `updateCaptureFabVisibility()`, the two FAB flags, `refitToScreen()`, the born-at-screen-size rule |
+| **Moves to `DesktopShell`** | the rail (`m_nav`, `m_navLayout`, `m_navButtons`, `m_railWanted`), `m_tray`, the status bar, the window memory (`restoreWindowState()`, `saveWindowState()`, the debounce timer and its gate), `m_tagline`, `m_welcome` |
+| **Stays in `Shell`** | the page stack and pages, `showPage()`, `pushPage()`, `applyFeatures()`, the tracking pill, the Undo bar, sync and offline wiring |
+| **New hooks on `Shell`** | `buildChrome()`, `say()`, `pageChanged(int)`, `featuresChanged()`: virtual, do-nothing in the base |
+| **Contract / features / CMake** | none / none / none (the files exist since S1) |
+| **Tests** | the six suites, unchanged in meaning. `eachShellBuildsAndKnowsWhichOneItIs` is the guard |
+| **Done when** | `grep -c m_phoneShell src include` prints 0, and all suites are green |
+
+*The C++ trap this slice must step around.* A constructor cannot call a
+subclass's virtual function: while `Shell`'s constructor runs, the object is
+still only a `Shell`, so `buildChrome()` would run the empty base version. The
+fix is **two-phase construction**: the constructor builds what every shell
+shares, and `shell::make()` then calls a non-virtual `Shell::build()`, which
+calls the hooks. That is why S1 already made `make()` the only place a shell
+is built for the app. Tests that build a leaf directly call `build()` too;
+one helper in `test_ui.cpp` does both.
+
+*Order inside the slice.* One member group per commit: (1) the hooks and
+`build()`, with nothing moved; (2) the phone group; (3) the desktop group;
+(4) delete `m_phoneShell`. Each commit is green.
+
+### S3 · The core leaves the window (SH-3)
+
+| | |
+|---|---|
+| **Goal** | `main()` builds an `AppCore` first; a shell borrows it and owns no data |
+| **Adds** | `include/AppCore.h`, `src/AppCore.cpp`, in `DOMAIN_SOURCES` (no Qt Widgets) |
+| **Moves to `AppCore`** | `AppData`, `JsonStore`, `TrackerService` (in that declaration order), `PomodoroEngine`, `PomodoroLink`, `AlarmService`, `AffordabilityService`, `CheckInService`, the sync and share clients and `SyncService`, the autosave `connect`, `recoverInterruptedTracking()`, `plannerRefused()` and `plannerError()` |
+| **Stays in the shell** | the `Notifier` (how this device speaks), every widget |
+| **Changes** | every leaf constructor takes `AppCore&`. `main()` checks the format floor on the core, **before** building a shell |
+| **Contract / features / CMake** | none yet / none / two files added |
+| **Tests** | new in `domain`: `AppCore` loads, mutates and autosaves with no window. `ui`: the 20 sites build a core, then a shell |
+| **Done when** | `Shell.h` includes neither `AppData.h` nor `JsonStore.h` by value, and `test_domain` (no Widgets) links `AppCore` |
+
+*Risk.* Destruction order. The shell must die before the core it borrows.
+`main()` declares the core first, so it is destroyed last; the tests follow
+the same order, and one test destroys them in the wrong order on purpose to
+prove the shell holds no dangling timer.
+
+### S4 · The contract (SH-4)
+
+| | |
+|---|---|
+| **Goal** | no shell file names a core class. Shells call `CorePort` only |
+| **Adds** | `include/CorePort.h` (interface, `DOMAIN_SOURCES`), `include/CoreAdapter.h`, `src/CoreAdapter.cpp`, `tests/FakeCore.h` |
+| **`CorePort`, first version** | exactly today's 34 calls, grouped: **session** (who is signed in, sign out, data file path), **tracking** (is tracking, tracked block, stop, time text), **sync** (enabled, sync now, pending conflict, mark dirty), **notices** (what to announce, permission state), **pages** (`pageContext()`: the pointers pages still need), **signals** (`changed()`, `trackingChanged()`, `syncStateChanged()`) |
+| **Changes** | shell constructors take `CorePort&` instead of `AppCore&` |
+| **Features / CMake** | none / four files added; a new ctest, `shell_includes`, that fails if a `*Shell.cpp` or `*Shell.h` includes `AppCore.h`, `AppData.h`, `TrackerService.h`, or any `*Service.h` or `*Client.h` |
+| **Tests** | `ui`: a shell built over `FakeCore` shows what the fake says and calls what a tap should call. `shell_includes` |
+| **Done when** | `shell_includes` passes, and renaming one `TrackerService` function changes only `CoreAdapter.cpp` (tried once, then reverted) |
+
+*Limit, repeated.* `pageContext()` hands pages the `AppData*` they use today.
+It is the one door through the contract, and it is named so it can be found
+and closed page by page later.
+
+### S5 · Each shell lists what it offers (SH-5)
+
+| | |
+|---|---|
+| **Goal** | one table says which feature each shell shows |
+| **Adds** | `shell::offers(Kind, Feature)` in `include/ShellFeatures.h`: a `constexpr` table with a `static_assert` that every `Feature` has a row |
+| **Changes** | `features::enabled()` also asks `offers(shell::chosen(), f)`; `FeaturesSettingsPage` lists only offered rows |
+| **The first table** | every cell is what each shell shows at S4. Desktop: all. No cell is "no" unless that shell already hides the feature |
+| **Contract / CMake** | none / one header added |
+| **Tests** | `nlp` (no Qt): the table has a row per feature; desktop offers all. `domain`: not offered reads as off. `ui`: the Features page has no row for a not-offered feature |
+| **Done when** | flipping one cell to "no" removes that feature's tab, settings row and service sweep on that shell only, with no other edit |
+
+### S6 · `isCompactScreen()` retires (SH-6)
+
+| | |
+|---|---|
+| **Goal** | "is this a phone?" is asked of the shell kind, never of the screen |
+| **Changes** | the 71 calls in 31 files become `shell::isPhone(shell::chosen-or-kind)`. One file family per commit: dialogs, delegates, pages, `ResponsiveWatcher`, `ProbeOverlay` |
+| **Removes** | `isCompactScreen()`. `screenIsCompact()` stays, used only by `shell::pick()` |
+| **Tests** | `CompactMode` in `test_ui.cpp` becomes `ShellHook("android")`; `TICKTIMER_COMPACT` stays as an alias in `pick()` |
+| **Contract / features / CMake** | none |
+| **Done when** | `grep -c "isCompactScreen" src include tests` prints 0 |
+
+*Why a rename and not a re-point.* The project's own rule: a predicate whose
+meaning changes gets a new name, so the compiler lists every call site and
+each one is looked at.
+
+### S7 · Platform code moves into the leaves
+
+| | |
+|---|---|
+| **Goal** | no `#ifdef Q_OS_ANDROID` or `Q_OS_WASM` outside a leaf shell and `shell::currentPlatform()` |
+| **Moves to `AndroidShell`** | the hardware Back key (today in `ResponsiveWatcher.cpp`'s filter), the choice of `AndroidNotifier`, handing the alarm schedule to the OS |
+| **Moves to `IosShell`** | installing `WebNav` (browser history as Back), the `?probe` paint counter |
+| **Stays shared** | `NavStack` itself; `PhoneShell` owns the chevron |
+| **New hooks** | `installBack()`, `makeNotifier()` on `PhoneShell`: virtual, with the do-nothing and desktop-toast defaults |
+| **Contract** | `CorePort` gains `alarmSchedule()` so `AndroidShell` can pass it to the OS without naming `AlarmService` |
+| **Tests** | `ui`: Back closes the top surface on each phone shell; the desktop ignores the key at the root |
+| **Done when** | the two `#ifdef` greps match only the leaves, `Shell.cpp`'s `currentPlatform()`, and `WebPerf.cpp`/`WebNav.cpp` themselves |
+
+### S8 · Each build compiles only its own shells (SH-7)
+
+| | |
+|---|---|
+| **Goal** | the APK has no desktop shell; the desktop app has no phone shell |
+| **CMake** | `UI_SOURCES` splits into `SHELL_COMMON`, `SHELL_DESKTOP`, `SHELL_PHONE`, `SHELL_IOS`, `SHELL_ANDROID`. Android adds common + phone + android. Web adds common + desktop + phone + ios. Desktop adds common + desktop. Tests and `screenshot-tool` add all |
+| **Changes** | `shell::make()` is compiled per build, so it only names shells that exist; an unavailable `TICKTIMER_SHELL` prints the available ones and falls back |
+| **Contract / features** | none |
+| **Tests** | all six suites (they compile all shells). Each platform build is run once |
+| **Done when** | all three platform builds succeed, and the APK's symbols contain no `DesktopShell` |
+
+### After S8
+
+| Work | Where it is written |
+|---|---|
+| The look and behaviour of each shell | `UI_SPEC.md` and its three shell files. Each phase there gets its own slice list when it is picked up |
+| CI/CD | `BACKLOG.md` F30. Needs its own design doc first |
 
 ---
 

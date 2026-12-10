@@ -1,0 +1,31 @@
+@startuml ui_android_focus_button
+' ---------------------------------------------------------------------------
+' ui_android_focus_button — docs/UI_SPEC_ANDROID.md (PROPOSED 2026-12-10).
+' One button, four faces. It replaces three things the phone shell has today:
+' the Now card's Start, the tracking pill, and the capture + button.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title The Focus button: one button, four faces (UI_SPEC_ANDROID, proposed)
+
+state "Add\n+ New" as add
+state "Start\n> Start <block>" as startb
+state "Running\nring + time left" as run
+state "Paused\nResume / Stop" as paused
+
+[*] --> add : no block under the clock
+[*] --> startb : a block is live now
+add --> startb : a block begins
+startb --> run : tap
+run --> paused : tap
+paused --> run : Resume
+paused --> startb : Stop, block still live
+paused --> add : Stop, block is over
+run --> add : block ends\n(finish signal)
+startb --> add : block ends untracked
+
+note right of run
+  Long-press in any state opens
+  the small menu: Task, Block, Focus.
+end note
+@enduml

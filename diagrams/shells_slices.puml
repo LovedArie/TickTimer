@@ -1,0 +1,31 @@
+@startuml shells_slices
+' ---------------------------------------------------------------------------
+' shells_slices — design-addendum-shells.md, "The slices in detail".
+' The order of the slices and what each one unlocks. S1 has shipped.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title The shell slices, in order (S1 shipped)
+
+rectangle "S1 classes exist\n(shipped)" as s1 #EDF4F1
+rectangle "S2 chrome moves\nto its shell" as s2
+rectangle "S3 core leaves\nthe window" as s3
+rectangle "S4 CorePort and\nCoreAdapter" as s4
+rectangle "S5 per-shell\nfeature table" as s5
+rectangle "S6 retire\nisCompactScreen()" as s6
+rectangle "S7 platform code\ninto the leaves" as s7
+rectangle "S8 each build compiles\nonly its shells" as s8
+rectangle "UI spec phases\n(per shell)" as ui
+rectangle "CI/CD\n(own design doc)" as ci
+
+s1 --> s2
+s2 --> s3
+s3 --> s4
+s4 --> s5
+s2 --> s6
+s6 --> s7
+s5 --> s8
+s7 --> s8
+s4 --> ui
+s8 --> ci
+@enduml

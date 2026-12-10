@@ -1,0 +1,47 @@
+@startsalt ui_android_today
+' ---------------------------------------------------------------------------
+' ui_android_today — docs/UI_SPEC_ANDROID.md (PROPOSED 2026-12-10).
+' The Android Today screen in its two states. Left: nothing is tracking, the
+' Focus button offers the block under the clock. Right: tracking, the same
+' button IS the timer. The day has two tracks: Plan and Actual.
+' ---------------------------------------------------------------------------
+{
+{^"Today - nothing tracking"
+  {
+    <b>Thu 10 Dec</b> | . | . | (P)
+  }
+  {#
+    . | <b>Plan</b> | <b>Actual</b>
+    09:00 | Lecture | Lecture 58m
+    10:00 | Lab 4 | Lab 4 41m
+    11:00 | <b>Essay draft</b> | <i>now</i>
+    12:00 | Lunch | .
+    13:00 | Reading | .
+  }
+  {
+    . | [  (>)  Start Essay draft  ]
+  }
+  {
+    [Today] | [Tasks] | [Review] | [More]
+  }
+} | {^"Today - tracking"
+  {
+    <b>Thu 10 Dec</b> | . | . | (P)
+  }
+  {#
+    . | <b>Plan</b> | <b>Actual</b>
+    09:00 | Lecture | Lecture 58m
+    10:00 | Lab 4 | Lab 4 41m
+    11:00 | <b>Essay draft</b> | <b>focus 12:40</b>
+    12:00 | Lunch | .
+    13:00 | Reading | .
+  }
+  {
+    . | [  ( 17:20 left )  Pause  ]
+  }
+  {
+    [Today] | [Tasks] | [Review] | [More]
+  }
+}
+}
+@endsalt

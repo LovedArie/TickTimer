@@ -356,6 +356,10 @@ three lifetimes: a plan (before), a queue (until shipped), a record (forever).
 **Decisions made for the UX work** are UX-1 … UX-14 in
 `design-addendum-ux-simplification.md`, indexed at the end of design-doc §3.
 
+**What each shell should look like and do** (PROPOSED 2026-12-10) is
+`UI_SPEC.md` and its three shell files. They are specifications, not ADRs:
+a requirement there becomes a decision when its phase is picked up.
+
 **Decisions for the shell split** (PROPOSED 2026-12-10) are SH-1 … SH-7 in
 `design-addendum-shells.md`: three shells chosen once by platform, the core
 out of the window, and one contract (`CorePort`) between them. Slice S1 has

@@ -1,0 +1,48 @@
+@startsalt ui_desktop_today
+' ---------------------------------------------------------------------------
+' ui_desktop_today — docs/UI_SPEC_DESKTOP.md (PROPOSED 2026-12-10).
+' The desktop Today view: sidebar, main pane with calendar and tasks side by
+' side, and a detail pane. The tray shows the timer when the window is away.
+' ---------------------------------------------------------------------------
+{
+{^"TickTimer - desktop"
+{
+  {
+    <b>TickTimer</b>
+    [Today    ]
+    [Calendar ]
+    [Tasks    ]
+    [Review   ]
+    [Assistant]
+    .
+    [Settings ]
+  } | {
+    {
+      <b>Today, Thu 10 Dec</b> | . | [Plan my day] | "Ctrl+K  Search or run...  "
+    }
+    {#
+      <b>Calendar</b> | <b>Tasks</b>
+      09:00 Lecture | [X] Read ch. 3
+      10:00 Lab 4 | [ ] Essay draft
+      <b>11:00 Essay draft  12:40</b> | [ ] Lab 4 report
+      12:00 Lunch | [ ] Email TA
+    }
+  } | {
+    <b>Essay draft</b>
+    11:00 - 12:00
+    Courses
+    [Start] | [Move]
+    Notes
+    "Outline section 2  "
+  }
+}
+} | {^"Tray"
+  (o) 17:20 Essay
+  ---
+  Pause
+  Open mini timer
+  Quick add   Ctrl+Alt+N
+  Hide tray timer
+}
+}
+@endsalt

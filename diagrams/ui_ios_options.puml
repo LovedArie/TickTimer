@@ -1,0 +1,36 @@
+@startuml ui_ios_options
+' ---------------------------------------------------------------------------
+' ui_ios_options — docs/UI_SPEC_IOS.md (PROPOSED 2026-12-10).
+' Four ways to build the iPhone shell over the same C++ core. What changes
+' between them is only the glass and what draws it.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title Four ways to build the iPhone shell (UI_SPEC_IOS, proposed)
+
+component "Core (C++)\nAppCore + CorePort" as core
+
+package "A. Tuned Qt canvas (today, faster)" {
+  component "Qt Widgets\npainted into one canvas" as a
+}
+package "B. Web shell over the core" {
+  component "HTML and CSS screens\ndrawn by Safari itself" as b
+}
+package "C. Qt Quick app (needs a Mac)" {
+  component "QML screens\nnative app from the App Store" as c
+}
+package "D. Swift shell (needs a Mac)" {
+  component "SwiftUI screens\nLive Activity, widgets" as d
+}
+
+a --> core : same WebAssembly file
+b --> core : core compiled to WebAssembly\nwithout Qt Widgets
+c --> core : linked in
+d --> core : linked in
+
+note bottom of b
+  No Mac needed. Real scrolling,
+  real text, real sheets.
+  Recommended end state.
+end note
+@enduml

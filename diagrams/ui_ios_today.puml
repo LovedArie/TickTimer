@@ -1,0 +1,50 @@
+@startsalt ui_ios_today
+' ---------------------------------------------------------------------------
+' ui_ios_today — docs/UI_SPEC_IOS.md (PROPOSED 2026-12-10).
+' The iPhone Today screen: large title, grouped list, a mini timer bar above
+' a four-tab bar (the Music pattern), and a sheet for a block.
+' ---------------------------------------------------------------------------
+{
+{^"Today"
+  {
+    <b><size:18>Today</size></b> | . | . | (P)
+  }
+  {
+    <i>Thu 10 Dec - 2h 10m focus so far</i>
+  }
+  {#
+    <b>Now</b> | Essay draft | 11:00-12:00
+    <b>Next</b> | Lunch | 12:00
+    . | Reading | 13:00
+    . | Gym | 17:30
+  }
+  {
+    [ Essay draft   17:20   (II) ]
+  }
+  {
+    [Today] | [Calendar] | [Focus] | [Tasks]
+  }
+} | {^"A block opens as a sheet"
+  {
+    . | <b>---</b> | .
+  }
+  {
+    <b>Essay draft</b>
+    11:00 - 12:00 - Courses
+  }
+  {
+    [    Start focus    ]
+  }
+  {
+    Notes
+    "Outline section 2      "
+  }
+  {
+    [Move] | [Repeat] | [Delete]
+  }
+  {
+    <i>drag down, or swipe from the edge, to close</i>
+  }
+}
+}
+@endsalt

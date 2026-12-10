@@ -1,0 +1,22 @@
+@startuml ui_habit_loop
+' ---------------------------------------------------------------------------
+' ui_habit_loop — docs/UI_SPEC.md, section 1 (PROPOSED 2026-12-10).
+' The one loop every shell serves. The loop lives in the shared core; each
+' shell only chooses WHERE its five steps appear.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title The habit loop every shell serves (UI_SPEC, proposed)
+
+start
+:1. **Cue**\nthe next block is shown\noutside or at the top of the app;
+:2. **Start**\none press begins tracking;
+:3. **Stay**\nthe running timer stays in view;
+if (block finished?) then (yes)
+  :4. **Finish**\na small, real signal:\nsummary line, no pop-up;
+else (stopped early)
+  :time so far is kept\nno guilt copy;
+endif
+:5. **Progress**\nweekly focus goal moves\na missed day costs nothing extra;
+stop
+@enduml

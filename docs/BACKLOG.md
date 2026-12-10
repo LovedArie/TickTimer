@@ -121,6 +121,8 @@ lines below.*
 *One line of intent only. The reasoning belongs in the design addendum you
 write when you pick it up — never here.*
 
+- **F29** **UI specification, three shells** — `UI_SPEC.md` (shared: habit loop, forgiving weekly goal, two rituals, notification rules) plus `UI_SPEC_DESKTOP.md`, `UI_SPEC_IOS.md`, `UI_SPEC_ANDROID.md`. PROPOSED, nothing built; each file ends with its build order. First step is on the iPhone: record `?probe` numbers (B11).
+- **F30** **CI/CD for the core and the shells** — GitHub Actions with path filters: a core change tests and builds all; a change to one shell builds only that shell (APK, WebAssembly, desktop). Outputs: APK file, web deploy, desktop installer. Depends on shells S8. Needs its own design doc before any workflow file is written.
 - **F28** **Three shells, one core, one contract** — `MainWindow` → `Shell` + `DesktopShell` / `IosShell` / `AndroidShell`, `AppCore`, `CorePort` + `CoreAdapter`, a per-shell feature table. Slices S1–S8 in `design-addendum-shells.md`. **S1 shipped** (the classes exist, `main()` picks one, H2 row 9 fixed); next is S2, moving the chrome members down.
 - **F24** **Small-surface pass** — capture gets Add/Done and removable chips; undo on every delete; one painted icon set, labelled phone tabs, 48 dp floors, a copy pass. Slice 5 (UX-9, UX-12, UX-13); closes B12, B13.
 - **F25** **Calendar legibility** — inline block creation + a block sheet (absorbs F10, settles F9 halfway, opens F20), Today + `T`, a direct view picker, a three-day phone week with tappable headers, a density setting before F19. Slice 6 (UX-5, UX-6, UX-14); closes B14.

@@ -1,0 +1,76 @@
+# UI specification — the desktop shell
+
+**Status: PROPOSED 2026-12-10. Nothing here is built.** Read `UI_SPEC.md`
+first: the habit loop, progress and notification rules there apply here.
+Class: `DesktopShell` (`design-addendum-shells.md`, SH-2).
+
+**The one idea.** Desktop wins on speed and visibility. Keep the timer in
+view all day, and make capture instant from the keyboard.
+
+![The desktop Today view](../diagrams/ui_desktop_today.svg)
+
+*Source: `diagrams/ui_desktop_today.puml`.*
+
+---
+
+## 1. Layout
+
+| Id | Requirement | Phase | Exists today? |
+|---|---|---|---|
+| **D1** | Three panes: sidebar, main, detail. No page is more than one click from the sidebar | P1 | sidebar yes (the rail); detail pane on two pages |
+| **D2** | **Today** shows calendar and tasks side by side | P1 | no: they are separate pages |
+| **D3** | The detail pane opens beside the list, never as a modal dialog | P1 | partly: `TaskDetailPanel`; blocks still open a dialog |
+| **D4** | The sidebar folds (Ctrl+B) and the choice is remembered | P1 | yes |
+| **D5** | A narrow window drops panes in order: detail first, then sidebar. It never turns into the phone shell | P1 | new rule (shells SH-1, SH-6) |
+
+## 2. Timer in view
+
+| Id | Requirement | Phase | Exists today? |
+|---|---|---|---|
+| **D6** | The tray icon shows the running timer and the next block | P1 | tray icon yes; no live text |
+| **D7** | Tray menu: Pause, Open mini timer, Quick add, Hide | P1 | no menu |
+| **D8** | A small always-on-top mini timer window | P1 | yes: `PomodoroMiniWindow` |
+| **D9** | The tray timer and the mini window can each be switched off | P1 | new |
+
+## 3. Keyboard first
+
+| Id | Requirement | Phase | Exists today? |
+|---|---|---|---|
+| **D10** | **Command palette**, Ctrl+K: type to jump to a page, a task, a block, or run a command | P1 | no |
+| **D11** | **?** shows every shortcut on one sheet | P1 | no |
+| **D12** | Quick add in plain language ("Lunch Fri 1pm"), Ctrl+N | P1 | yes: `QuickCaptureOverlay`, `QuickAddParser` |
+| **D13** | Quick add from **anywhere**, with a global hotkey, even when the window is hidden | P2 | no: needs a system hotkey per OS |
+| **D14** | Every action reachable by keyboard; nothing needs the mouse | P1 | partly (UX-14) |
+
+## 4. The day's rituals (C12, C13)
+
+| Id | Requirement | Phase |
+|---|---|---|
+| **D15** | A **Plan my day** button on Today opens the morning plan in the main pane, not in a dialog | P1 |
+| **D16** | A **Shut down** entry appears on Today after the last planned block | P1 |
+
+## 5. Notifications
+
+| Id | Requirement | Phase | Exists today? |
+|---|---|---|---|
+| **D17** | Reminders carry Start, Snooze, Done (C17) | P1 | the app's own toast has no buttons yet |
+| **D18** | Reminders stay quiet while the OS is in Do Not Disturb or Focus | P2 | no: needs an OS query |
+| **D19** | No pop-ups at login. Old reminders are cleared, not replayed | P1 | to verify |
+
+## 6. Not on desktop
+
+| Not this | Why |
+|---|---|
+| Bottom tab bar, a floating + button | phone patterns; the sidebar and Ctrl+N do those jobs |
+| Full-screen dialogs | a desktop has room for a pane |
+| Desktop widgets (Windows Widgets board) | P3, low evidence; the tray covers the same need |
+
+## 7. Order to build
+
+| Step | Requirements | Depends on |
+|---|---|---|
+| 1 | D6, D7, D9 (tray timer and menu) | shells S2 |
+| 2 | D10, D11 (palette, shortcut sheet) | shells S4 |
+| 3 | D2, D3 (Today side by side, block detail as a pane) | shells S4 |
+| 4 | D15, D16 (rituals) | `UI_SPEC.md` C5 to C13 in the core |
+| 5 | D13, D18 (global hotkey, Focus mode) | per-OS code |
