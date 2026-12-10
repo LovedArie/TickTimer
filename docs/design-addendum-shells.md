@@ -576,21 +576,42 @@ contract, named so it can be found and closed page by page later.
 pages are not behind the contract yet (`pageContext()`, above). The row now
 says what was measured: no **shell** file changes.
 
+**Verified on Windows, 2026-12-10.** The owner ran `tools\run-tests.bat` on
+`shells-s4`: all seven green.
+
 *One more ctest name.* `shell_includes` is a seventh ctest entry. It is a
 CMake script, not a QTest binary, so `tools\run-tests.bat` runs it with the
 rest and needs no change.
 
 ### S5 · Each shell lists what it offers (SH-5)
 
+*Amended 2026-12-10, before the code: four facts the first write-up did not
+have.*
+
+![the feature door](../diagrams/shells_offers.png)
+
 | | |
 |---|---|
 | **Goal** | one table says which feature each shell shows |
-| **Adds** | `shell::offers(Kind, Feature)` in `include/ShellFeatures.h`: a `constexpr` table with a `static_assert` that every `Feature` has a row |
-| **Changes** | `features::enabled()` also asks `offers(shell::chosen(), f)`; `FeaturesSettingsPage` lists only offered rows |
-| **The first table** | every cell is what each shell shows at S4. Desktop: all. No cell is "no" unless that shell already hides the feature |
-| **Contract / CMake** | none / one header added |
-| **Tests** | `nlp` (no Qt): the table has a row per feature; desktop offers all. `domain`: not offered reads as off. `ui`: the Features page has no row for a not-offered feature |
-| **Done when** | flipping one cell to "no" removes that feature's tab, settings row and service sweep on that shell only, with no other edit |
+| **Adds** | `shell::offers(Kind, Feature)` in `include/ShellFeatures.h`: a `constexpr` table with a `static_assert` that every `Feature` has a row, in order |
+| **Changes** | `features::enabled()` also asks the table; `FeaturesSettingsPage` lists only offered rows, and a group with no offered row gets no heading |
+| **The first table** | every cell is "yes". Checked 2026-12-10: no shell hides a feature today (the phone has no Special days *tab*, but it reaches the page from Upcoming and the menu) |
+| **Contract / CMake** | none / one header added to `DOMAIN_SOURCES` |
+| **Tests** | `nlp`: a row per feature, and every shell offers all of them today. `domain`: a withheld feature reads as off, and its stored choice is kept. `ui`: the Features page has no row and no orphan heading for a withheld feature |
+| **Done when** | flipping one cell to "no" removes that feature's tab, settings row and service sweep on that shell only, with no other edit (tried once, then reverted) |
+
+**The four facts.**
+
+| Fact | What it decides |
+|---|---|
+| **No shell chosen means offered.** `shell::chosen()` is empty in a suite that never builds a window (`domain`, `nlp`) | the table is asked only when a shell was chosen. The services' tests are untouched |
+| **Two headers need each other.** The table needs the `Feature` list; `enabled()` needs the table | `FeatureRegistry.h` declares `offers` early and includes `ShellFeatures.h` on its last line. Either header can be included first |
+| **A `constexpr` table cannot be changed by a test**, and the first table has no "no" | one hook: `TICKTIMER_WITHHOLD=pomodoro,assistant` (registry keys). A named feature reads as not offered. It follows `TICKTIMER_SHELL`: a switch for tests and for trying a cell on a device without a rebuild |
+| **"Not offered" must not erase the user's choice.** | `enabled()` answers off; `QSettings` is not written. Offer it again and the old choice is back |
+
+*Alternative rejected.* **A table a test can write to** (`shell::withhold()`
+at run time). A table that code can change is no longer the one place that
+says what a shell shows.
 
 ### S6 · `isCompactScreen()` retires (SH-6)
 

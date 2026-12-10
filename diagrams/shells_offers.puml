@@ -1,0 +1,22 @@
+@startuml shells_offers
+!include _style.puml
+title One door for "is this feature shown here?" (SH-5, slice S5)
+
+start
+:A page, a tab or a service asks
+**features::enabled(f)**;
+if (TICKTIMER_WITHHOLD names f?\n(a test and trial hook)) then (yes)
+  :off;
+  stop
+else (no)
+endif
+if (a shell was chosen AND\n**shell::offers(kind, f)** is "no"?) then (yes)
+  :off
+(the stored choice is kept);
+  stop
+else (no)
+endif
+:the user's stored choice,
+or the feature's default;
+stop
+@enduml

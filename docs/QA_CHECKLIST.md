@@ -361,8 +361,9 @@ the last row.*
 
 *Built and tested on Linux with Qt 6.4. Nothing on screen should differ.*
 
-- [ ] `tools\run-tests.bat` on Windows: all seven green (the six suites and
+- [x] `tools\run-tests.bat` on Windows: all seven green (the six suites and
       the new `shell_includes`).
+      *Run by the owner 2026-12-10 on `shells-s4`: all seven green.*
 - [ ] Sign in: the Sync button appears in the rail, and one edit reaches the
       server a few seconds later (auto-sync goes through the port now).
 - [ ] Close the app while a block is tracking, start again: the segment was
