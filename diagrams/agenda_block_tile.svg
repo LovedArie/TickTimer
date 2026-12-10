@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentScriptType="application/ecmascript" contentStyleType="text/css" height="405px" preserveAspectRatio="none" style="width:1123px;height:405px;" version="1.1" viewBox="0 0 1123 405" width="1123px" zoomAndPan="magnify"><defs/><g><text fill="#2A2E33" font-family="Segoe UI" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="278" x="438" y="13.5625">One calendar block: before and after AP-1</text><!--MD5=[4ed03578e72c1c161db73af46e78ee2b]
+cluster before--><rect fill="#FFFFFF" height="329" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="243" x="869" y="65.9395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="191" x="895" y="79.5645">1. Before: every frame, per block</text><!--MD5=[b2f9e5e989374db7f9c68724599042b4]
+cluster once--><rect fill="#FFFFFF" height="100" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="234" x="30" y="65.9395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="107" x="93.5" y="79.5645">2. Once per colour</text><!--MD5=[605bb08ad025ec33ef46ea8efea118bb]
+cluster after--><rect fill="#FFFFFF" height="329" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="212" x="339" y="65.9395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="185" x="352.5" y="79.5645">3. After: every frame, per block</text><!--MD5=[55492eb1c4b62cc9e892e1fafdaeb44c]
+entity b1--><rect fill="#FEFECE" height="35.0391" rx="4" ry="4" style="stroke: #000000; stroke-width: 1.5;" width="176" x="912" y="106.9395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="156" x="922" y="121.5645">rounded rectangle + border</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="138" x="922" y="136.084">(curved path, smoothed)</text><!--MD5=[bb04a20f8ffc3fa40d9086bdeb8759dc]
+entity b2--><rect fill="#FEFECE" height="35.0391" rx="4" ry="4" style="stroke: #000000; stroke-width: 1.5;" width="158" x="919" y="230.4395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="105" x="929" y="245.0645">same shape again,</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="138" x="929" y="259.584">clipped to the 5 px stripe</text><!--MD5=[e9d95f20fc99ce2fb8b977df372e67de]
+entity b3--><rect fill="#FEFECE" height="35.0391" rx="4" ry="4" style="stroke: #000000; stroke-width: 1.5;" width="186" x="902" y="335.9395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="166" x="912" y="350.5645">bar track + up to 3 bar pieces</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="126" x="912" y="365.084">(4 more curved paths)</text><!--MD5=[58845f82b5518a4985eaa3b114b0b283]
+entity tile--><rect fill="#FEFECE" height="35.0391" rx="4" ry="4" style="stroke: #000000; stroke-width: 1.5;" width="167" x="73.5" y="106.9395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="126" x="83.5" y="121.5645">the TILE: a small block</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="147" x="83.5" y="136.084">drawn with the same calls</text><!--MD5=[9b5fd479ff9e12a7cc0df0f0353b59f8]
+entity a1--><rect fill="#FEFECE" height="35.0391" rx="4" ry="4" style="stroke: #000000; stroke-width: 1.5;" width="129" x="377.5" y="106.9395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="55" x="387.5" y="121.5645">4 corners</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="109" x="387.5" y="136.084">copied from the tile</text><!--MD5=[f89d8cb67b4d8c974030bdacf9c0cf39]
+entity a2--><rect fill="#FEFECE" height="49.5586" rx="4" ry="4" style="stroke: #000000; stroke-width: 1.5;" width="127" x="377.5" y="222.9395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="45" x="387.5" y="237.5645">4 edges</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="107" x="387.5" y="252.084">thin plain fills in the</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="103" x="387.5" y="266.6035">tile's edge colours</text><!--MD5=[5fd553d62ae787dc09382bbdf294aa1e]
+entity a3--><rect fill="#FEFECE" height="35.0391" rx="4" ry="4" style="stroke: #000000; stroke-width: 1.5;" width="155" x="363.5" y="335.9395"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="84" x="373.5" y="350.5645">stripe + middle</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="135" x="373.5" y="365.084">plain fills (Qt's fast path)</text><path d="M575.5,224.9395 L575.5,270.498 A4,4 0 0 0 579.5,274.498 L840.5,274.498 A4,4 0 0 0 844.5,270.498 L844.5,230.9395 L834.5,220.9395 L579.5,220.9395 A4,4 0 0 0 575.5,224.9395 " fill="#FDF6EC" style="stroke: #C9A45C; stroke-width: 1.0;"/><path d="M834.5,220.9395 L834.5,228.9395 A2,2 0 0 0 836.5,230.9395 L844.5,230.9395 L834.5,220.9395 " fill="#FDF6EC" style="stroke: #C9A45C; stroke-width: 1.0;"/><text fill="#5A4A2A" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="242" x="581.5" y="237.5645">Falls back to 1 (Before) when the pixel ratio</text><text fill="#5A4A2A" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="248" x="581.5" y="252.084">is not a whole number, the block is too small</text><text fill="#5A4A2A" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="221" x="581.5" y="266.6035">for four corners, or the painter is faded.</text><!--MD5=[dad5d2e1a2a5ca29001c223a65c3ee5f]
+link b1 to b2--><path d="M999.73,142.0795 C999.37,163.5895 998.75,201.1095 998.36,224.9495 " fill="none" id="b1-&gt;b2" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="998.28,230.1095,1002.4337,221.1793,998.3657,225.1102,994.4349,221.0422,998.28,230.1095" style="stroke: #616974; stroke-width: 1.0;"/><!--MD5=[dd7bb088cf108c78ec097dfd9fc00472]
+link b2 to b3--><path d="M997.52,265.5695 C997.01,283.2195 996.2,311.1995 995.63,330.6195 " fill="none" id="b2-&gt;b3" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="995.48,335.8495,999.7607,326.9795,995.6371,330.8519,991.7647,326.7282,995.48,335.8495" style="stroke: #616974; stroke-width: 1.0;"/><!--MD5=[703c378023c5affa63fc9366af484529]
+link a1 to a2--><path d="M441.86,142.0795 C441.7,161.4095 441.44,193.6795 441.24,217.3295 " fill="none" id="a1-&gt;a2" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="441.2,222.5395,445.277,213.5741,441.2429,217.5396,437.2773,213.5055,441.2,222.5395" style="stroke: #616974; stroke-width: 1.0;"/><!--MD5=[48e6a9b3d85fe7ba8ffa393deadabe09]
+link a2 to a3--><path d="M441,272.9495 C441,290.3695 441,313.7595 441,330.6495 " fill="none" id="a2-&gt;a3" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="441,335.6695,445,326.6695,441,330.6695,437,326.6695,441,335.6695" style="stroke: #616974; stroke-width: 1.0;"/><!--MD5=[34aebcbea423b5cb0aae61dc97b801bb]
+link tile to a1--><path d="M240.58,124.4395 C282.4,124.4395 332.42,124.4395 372.16,124.4395 " fill="none" id="tile-&gt;a1" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="377.45,124.4395,368.45,120.4395,372.45,124.4395,368.45,128.4395,377.45,124.4395" style="stroke: #616974; stroke-width: 1.0;"/><text fill="#616974" font-family="Segoe UI" font-size="11" lengthAdjust="spacingAndGlyphs" textLength="100" x="259" y="105.0957">cached by colours,</text><text fill="#616974" font-family="Segoe UI" font-size="11" lengthAdjust="spacingAndGlyphs" textLength="91" x="263.5" y="118.4053">radius, pixel ratio</text><!--MD5=[a71e749fdb52af9102e359ee1cacca40]
+link before to once--><!--MD5=[59cd9760eef7b55c9fd80c39576e5708]
+link after to GMN19--><path d="M551.1072,131.3398 C551.5198,131.6399 551.9464,131.9503 552.3866,132.2705 C554.1474,133.5515 556.1258,134.9907 558.2956,136.5693 C566.975,142.8835 578.7175,151.4263 591.85,160.9807 C618.115,180.0895 649.94,203.2445 673.94,220.7095 " fill="none" id="after-GMN19" style="stroke: #616974; stroke-width: 1.0; stroke-dasharray: 7.0,7.0;"/><!--MD5=[0e46529db35dc55245aa9873927771c4]
+@startuml agenda_block_tile
+
+skinparam backgroundColor            #FFFFFF
+skinparam defaultFontName            "Segoe UI"
+skinparam defaultFontSize            12
+skinparam defaultFontColor           #2A2E33
+skinparam shadowing                  false
+skinparam roundCorner                8
+
+skinparam ArrowColor                 #616974
+skinparam ArrowFontColor             #616974
+skinparam ArrowFontSize              11
+
+skinparam rectangle {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+  FontColor                          #2A2E33
+}
+skinparam database {
+  BackgroundColor                    #EDF4F1
+  BorderColor                        #2F7E6E
+}
+skinparam component {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+}
+skinparam note {
+  BackgroundColor                    #FDF6EC
+  BorderColor                        #C9A45C
+  FontColor                          #5A4A2A
+}
+skinparam class {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+  HeaderBackgroundColor              #EDF4F1
+}
+skinparam sequence {
+  ParticipantBackgroundColor         #FFFFFF
+  ParticipantBorderColor             #616974
+  LifeLineBorderColor                #A9B0B8
+  GroupBackgroundColor               #EDF4F1
+}
+skinparam state {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+}
+skinparam activity {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+  DiamondBackgroundColor             #EDF4F1
+  DiamondBorderColor                 #2F7E6E
+}
+skinparam title {
+  FontSize                           14
+  FontColor                          #2A2E33
+}
+
+
+title One calendar block: before and after AP-1
+
+rectangle "1. Before: every frame, per block" as before {
+  card "rounded rectangle + border\n(curved path, smoothed)" as b1
+  card "same shape again,\nclipped to the 5 px stripe" as b2
+  card "bar track + up to 3 bar pieces\n(4 more curved paths)" as b3
+  b1 -down-> b2
+  b2 -down-> b3
+}
+
+rectangle "2. Once per colour" as once {
+  card "the TILE: a small block\ndrawn with the same calls" as tile
+}
+
+rectangle "3. After: every frame, per block" as after {
+  card "4 corners\ncopied from the tile" as a1
+  card "4 edges\nthin plain fills in the\ntile's edge colours" as a2
+  card "stripe + middle\nplain fills (Qt's fast path)" as a3
+  a1 -down-> a2
+  a2 -down-> a3
+}
+
+tile -right-> a1 : cached by colours,\nradius, pixel ratio
+before -[hidden]right-> once
+
+note bottom of after
+  Falls back to 1 (Before) when the pixel ratio
+  is not a whole number, the block is too small
+  for four corners, or the painter is faded.
+end note
+@enduml
+
+PlantUML version 1.2020.02(Sun Mar 01 10:22:07 UTC 2020)
+(GPL source distribution)
+Java Runtime: OpenJDK Runtime Environment
+JVM: OpenJDK 64-Bit Server VM
+Java Version: 21.0.13.1+2-1-24.04.1-Ubuntu
+Operating System: Linux
+Default Encoding: UTF-8
+Language: en
+Country: US
+--></g></svg>

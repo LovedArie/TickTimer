@@ -1,5 +1,6 @@
 #include "AgendaWidget.h"
 
+#include "RoundTile.h" // AP-1: corners from a tile, not a curve per frame
 #include "Theme.h"
 #include "Widgets.h"
 #include "AppData.h"
@@ -175,6 +176,11 @@ AgendaWidget::AgendaWidget(const AppData* data, const TrackerService* tracker,
     // mouse delivery it had.
     if (shell::onPhone())
         setAttribute(Qt::WA_AcceptTouchEvents);
+    // AP-2 (design-addendum-agenda-paint.md): paintEvent fills every pixel
+    // it is asked for as its first act, so say so. Qt then skips the
+    // parent's fill underneath; without this a week column's floor was
+    // filled twice per frame.
+    setAttribute(Qt::WA_OpaquePaintEvent);
     syncHeight();
 
     // Observe the data we paint — for GEOMETRY, not policy. The shown
@@ -419,16 +425,28 @@ void AgendaWidget::setHighlightRuns(QVector<QPair<int, int>> runs)
     update(); // input writes state + update(); paint only reads — the rule
 }
 
-void AgendaWidget::paintEvent(QPaintEvent*)
+void AgendaWidget::paintEvent(QPaintEvent* event)
 {
     QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing);
+
+    // AP-4: the part that actually needs painting. The column is the whole
+    // shown day tall and a phone shows about a third of it; Qt clips the
+    // rest away, but only AFTER a block's path was built. So the grid and
+    // the blocks below ask this rectangle first.
+    const QRect dirty = event->rect();
 
     // Paint our own floor FIRST. Without this line the background comes
     // from autoFillBackground + the palette (QScrollArea::setWidget turns
     // that on behind our back) — which went black on dark-mode Windows.
     // A custom-painted widget should own every pixel it shows.
-    p.fillRect(rect(), theme::surface());
+    // (Since AP-2 this fill is also the ONLY one: WA_OpaquePaintEvent.)
+    p.fillRect(dirty, theme::surface());
+
+    // Smoothing goes on AFTER the floor, on purpose. With the hint on, Qt's
+    // raster engine sends even this whole-pixel fillRect through its line
+    // rasteriser; measured on the WebAssembly build, that one call was a
+    // tenth of a week-view frame. Everything below wants smooth edges.
+    p.setRenderHint(QPainter::Antialiasing);
 
     const QFont small = scaledFont(font(), -1.5);
 
@@ -440,6 +458,9 @@ void AgendaWidget::paintEvent(QPaintEvent*)
     for (int i = firstSlot; i < lastSlot; ++i) {
         const int y = slotTop(i);
         const bool onTheHour = (i % 2 == 0);
+        // AP-4. The margin is the hour label, which is 16 px around y.
+        if (y + 10 < dirty.top() || y - 10 > dirty.bottom())
+            continue;
 
         p.setPen(QPen(onTheHour ? theme::line() : QColor("#EEF0EC"), 1,
                       onTheHour ? Qt::SolidLine : Qt::DashLine));
@@ -491,7 +512,13 @@ void AgendaWidget::paintEvent(QPaintEvent*)
     // 3) The planned Events, each in its category's colour, with the little
     //    plan-vs-actual bar along the bottom — reality visibly filling the
     //    plan, which is the entire idea of the app in one pixel strip.
-    for (const Event* e : m_data->eventsOn(m_date)) {
+    // AP-3: the day's blocks and their columns, asked ONCE per paint.
+    // slottingFor() sorts the day and lays it out on every call; the loop
+    // below used to make that call twice per block.
+    const QVector<const Event*> dayEvents = m_data->eventsOn(m_date);
+    const QHash<QString, daylay::Slotting> dayColumns =
+        daylay::columns(dayEvents);
+    for (const Event* e : dayEvents) {
         // Colour comes from the block's life area, whatever its identity
         // (activity, task, or ad-hoc) — AppData resolves it in ONE place.
         // Ad-hoc blocks resolve to no category and paint neutral grey:
@@ -514,11 +541,17 @@ void AgendaWidget::paintEvent(QPaintEvent*)
         // The preview keeps the block's COLUMN: a resize changes when it
         // happens, never who it sits beside, and a preview that jumped to
         // full width would promise a move it is not making.
-        const daylay::Slotting slot = slottingFor(*e);
+        const daylay::Slotting slot = dayColumns.value(e->id);
         const QRect  rect  = isResizing
                                  ? spanRect(m_previewStart, m_previewEnd,
                                             slot.column, slot.columnCount)
-                                 : eventRect(*e);
+                                 : spanRect(e->plannedStartMinutes,
+                                            e->plannedEndMinutes,
+                                            slot.column, slot.columnCount);
+        // AP-4: a block that does not touch the dirty part paints nothing.
+        // (2 px of slack: the picking outline and the pen sit on the edge.)
+        if (!rect.adjusted(-2, -2, 2, 2).intersects(dirty))
+            continue;
 
         // SOFT BLOCKS (v3): the category colour is the block's identity,
         // not its literal paint. Pastel tint for the large fill, the deep
@@ -526,19 +559,22 @@ void AgendaWidget::paintEvent(QPaintEvent*)
         // categories stay recognisable at a glance. Rule of thumb: the
         // bigger the area, the softer the colour — saturation is for
         // small accents.
-        p.setPen(QPen(theme::mix(color, theme::surface(), 0.55f), 1));
-        p.setBrush(theme::pastel(color));
-        p.drawRoundedRect(rect, kRadius + 1, kRadius + 1);
-
-        // The identity stripe, with a small painter trick: clip to a 5-px
-        // band and draw the SAME rounded rect in the raw colour — the clip
-        // hands us perfectly matching rounded corners for free.
-        p.save();
-        p.setClipRect(QRect(rect.left(), rect.top(), 5, rect.height()));
-        p.setPen(Qt::NoPen);
-        p.setBrush(color);
-        p.drawRoundedRect(rect, kRadius + 1, kRadius + 1);
-        p.restore();
+        //
+        // The identity stripe is a 5-px band of the SAME rounded rect in the
+        // raw colour, so its corners match the block's.
+        //
+        // AP-1: both are drawn by roundtile::draw(). It paints the corners
+        // from a small cached picture and the rest with plain fills, and
+        // falls back to the direct curved path (drawDirect, the calls that
+        // stood here) on a fractional pixel ratio, a faded painter or a
+        // block too small for four corners. See RoundTile.h.
+        roundtile::Look soft;
+        soft.fill        = theme::pastel(color);
+        soft.radius      = kRadius + 1;
+        soft.border      = theme::mix(color, theme::surface(), 0.55f);
+        soft.stripe      = color;
+        soft.stripeWidth = 5;
+        roundtile::draw(p, rect, soft);
 
         // The block being MOVED (31.2.0, §M.8) is outlined, so "what would a
         // tap put down?" is answered on the timeline itself and not only in
@@ -773,9 +809,15 @@ void AgendaWidget::paintEvent(QPaintEvent*)
         // white inset track, instead of the old white-on-saturated
         // overlays that only worked on loud fills.
         const QRect bar(inner.left(), rect.bottom() - 9, inner.width(), 5);
-        p.setPen(Qt::NoPen);
-        p.setBrush(theme::surface());
-        p.drawRoundedRect(bar, 2, 2);
+        // AP-1 again: a track and up to three pieces were four more curved
+        // paths per block. A piece narrower than two corners falls back.
+        const auto pill = [&p](const QRect& r, const QColor& c) {
+            roundtile::Look look;
+            look.fill   = c;
+            look.radius = 2;
+            roundtile::draw(p, r, look);
+        };
+        pill(bar, theme::surface());
 
         const qint64 planned = e->plannedSeconds();
         if (planned > 0 && t.total() > 0) {
@@ -784,12 +826,11 @@ void AgendaWidget::paintEvent(QPaintEvent*)
             const int bw = int(bar.width() * qMin<qint64>(t.breakSeconds, room) / planned);
             room -= qMin<qint64>(t.breakSeconds, room);
             const int dw = int(bar.width() * qMin<qint64>(t.distractedSeconds, room) / planned);
-            p.setBrush(theme::focus());
-            p.drawRoundedRect(QRect(bar.left(), bar.top(), fw, bar.height()), 2, 2);
-            p.setBrush(theme::brk());
-            p.drawRoundedRect(QRect(bar.left() + fw, bar.top(), bw, bar.height()), 2, 2);
-            p.setBrush(theme::danger()); // distraction, in the danger hue
-            p.drawRoundedRect(QRect(bar.left() + fw + bw, bar.top(), dw, bar.height()), 2, 2);
+            pill(QRect(bar.left(), bar.top(), fw, bar.height()), theme::focus());
+            pill(QRect(bar.left() + fw, bar.top(), bw, bar.height()), theme::brk());
+            // distraction, in the danger hue
+            pill(QRect(bar.left() + fw + bw, bar.top(), dw, bar.height()),
+                 theme::danger());
         }
     }
 

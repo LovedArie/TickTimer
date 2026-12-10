@@ -65,6 +65,26 @@
          first guess, for a browser with no visualViewport. */
       #screen { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
 
+      /* IS-5 (design-addendum-ios-shell.md): the four things Safari does to
+         a web page that an app never does. Qt draws its own selection, its
+         own pressed states and its own menus, so the browser's are a second,
+         wrong copy on top:
+           touch-action           no double-tap zoom, no rubber-band pan
+           user-select            no text-selection handles on a long press
+           touch-callout          no "Copy / Look Up" bubble
+           tap-highlight-color    no grey flash on every tap */
+      #screen {
+        touch-action: none;
+        -webkit-user-select: none; user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      /* Qt types through a hidden <input> under #screen, and iOS refuses
+         text in an input it may not select. So inputs are let back in. */
+      #screen input, #screen textarea, #screen [contenteditable] {
+        -webkit-user-select: text; user-select: text;
+      }
+
       #boot {
         display: flex; flex-direction: column;
         align-items: center; justify-content: center;
@@ -191,6 +211,38 @@
         // QT_WASM_EXTRA_EXPORTED_METHODS in CMakeLists.txt is for.
         const qtEnvironment = params.has('probe') ? { TICKTIMER_PROBE: '1' } : {};
 
+        // ---- the render ratio (design-addendum-ios-performance, IP-1) ------
+        //
+        // Qt paints every pixel in software and then copies the WHOLE window
+        // to the canvas, every frame (QWasmWindow::paint, Qt 6.11). So a
+        // frame's cost is its pixel count. A 390 x 844 phone at ratio 3 is
+        // 2.96 million pixels; at ratio 2 it is 1.32 million. Measured with
+        // tools/webperf: the task list went from 27.0 to 13.3 ms of CPU per
+        // frame, the day view from 14.8 to 8.2.
+        //
+        // Qt reads window.devicePixelRatio when it sizes its screen, so the
+        // cap is an override of that one property, made BEFORE qtLoad. The
+        // canvas is then 2 device pixels per CSS pixel and the browser
+        // scales it up to the real screen.
+        //
+        // PHONES ONLY: a coarse pointer and a short side under 600 CSS px,
+        // the same line isCompactScreen() draws. A laptop that opens this
+        // page keeps its own ratio.
+        //
+        // ?dpr=3 (any number from 1 to 4) wins over the cap, so the two can
+        // be compared on the phone itself by editing the URL.
+        const deviceDpr = window.devicePixelRatio || 1;
+        const kPhoneDprCap = 2;
+        const isPhone = window.matchMedia('(pointer: coarse)').matches
+                        && Math.min(window.innerWidth, window.innerHeight) < 600;
+        let renderDpr = isPhone ? Math.min(deviceDpr, kPhoneDprCap) : deviceDpr;
+        const askedDpr = parseFloat(params.get('dpr'));
+        if (askedDpr >= 1 && askedDpr <= 4) renderDpr = askedDpr;
+        if (renderDpr !== deviceDpr) {
+          Object.defineProperty(window, 'devicePixelRatio',
+                                { configurable: true, get: () => renderDpr });
+        }
+
         // ---- the performance HUD (UX-11, slice 2) -------------------------
         //
         // "The iPhone web app feels slow" could not be answered: Safari on iOS
@@ -203,9 +255,16 @@
         //            runs on the main thread, so a gap much longer than 16.7ms
         //            IS a long task - the detector Safari does not ship.
         //            Tap the HUD to reset them, then scroll, or switch pages.
-        //   paint    what the C++ reports once a second (WebPerf.cpp): paints
-        //            of top-level windows and the device pixels they covered.
-        //            At DPR 3 a full-window frame is ~3 Mpx.
+        //   upload   what the canvas RECEIVES: calls to putImageData per
+        //            second and the pixels in each, counted here in the page.
+        //            This is the number of frames Qt really drew. Then `tap`:
+        //            ms from the last finger lift to the next upload.
+        //   dirty    what the C++ reports once a second (WebPerf.cpp): paint
+        //            events on top-level windows and their dirty area. NOT a
+        //            frame count: a scrolling child never sends its window a
+        //            paint event, so this read 28 while the canvas got 116
+        //            (design-addendum-ios-performance, IP-4).
+        //   ratio    the ratio Qt renders at, beside the device's own.
         //   back     NavStack depth beside history.length - they must agree,
         //            or a pushState happened outside a tap (WebNav.h).
         //   wasm     the module's wire size and whether it came from cache.
@@ -236,6 +295,27 @@
           let longCount = 0;
           const reset = () => { gaps.length = 0; longCount = 0; };
           hud.addEventListener('pointerdown', (e) => { e.stopPropagation(); reset(); });
+          // Uploads: wrap putImageData. Qt 6.11 passes the whole image
+          // (three arguments); the seven-argument form carries a dirty
+          // rectangle, counted in case a later Qt starts using it.
+          let uploads = 0, uploadPx = 0, uploadsPerSec = 0, mpxPerUpload = 0;
+          let lastLift = 0, tapMs = 0;
+          const put = CanvasRenderingContext2D.prototype.putImageData;
+          CanvasRenderingContext2D.prototype.putImageData = function (...a) {
+            const r = put.apply(this, a);
+            uploads += 1;
+            uploadPx += a.length >= 7 ? a[5] * a[6] : a[0].width * a[0].height;
+            if (lastLift) { tapMs = performance.now() - lastLift; lastLift = 0; }
+            return r;
+          };
+          window.addEventListener('pointerup',
+                                  () => { lastLift = performance.now(); }, true);
+          setInterval(() => {
+            uploadsPerSec = uploads;
+            if (uploads) mpxPerUpload = uploadPx / uploads / 1e6;
+            uploads = 0; uploadPx = 0;
+          }, 1000);
+
           const frame = (now) => {
             const d = now - last;
             last = now;
@@ -260,8 +340,10 @@
             out += 'frames  p50 ' + pct(gaps, .5).toFixed(1) + '  p95 ' + pct(gaps, .95).toFixed(1)
                  + '  max ' + (gaps.length ? Math.max.apply(null, gaps) : 0).toFixed(0)
                  + ' ms  >50ms ' + longCount + '\n';
-            out += 'paint   ' + paintsPerSec + '/s  ' + mpxPerSec.toFixed(2) + ' Mpx/s  dpr '
-                 + devicePixelRatio + '\n';
+            out += 'upload  ' + uploadsPerSec + '/s  ' + mpxPerUpload.toFixed(2) + ' Mpx each  tap '
+                 + tapMs.toFixed(0) + ' ms\n';
+            out += 'dirty   ' + paintsPerSec + '/s  ' + mpxPerSec.toFixed(2) + ' Mpx/s\n';
+            out += 'ratio   ' + renderDpr + '  (device ' + deviceDpr + ')\n';
             out += 'back    depth ' + (window.ttNavDepth || 0) + '  history ' + history.length + '\n';
             if (wasm) {
               out += 'wasm    ' + (wasm.transferSize / 1048576).toFixed(1) + ' MB wire ('
@@ -292,6 +374,30 @@
         // here is. `?server=` would make a link on the real domain that sends
         // the password somewhere else, with the field that shows where hidden.
         qtEnvironment.TICKTIMER_SERVER = location.origin;
+
+        // TICKTIMER_SAFE_BOTTOM — the height of the iPhone's Home bar area
+        // (IS-5). Only CSS knows it, as env(safe-area-inset-bottom), so a
+        // throwaway element is given that as padding and measured. IosTabBar
+        // adds this much empty bar under its tabs. Zero on a phone with a
+        // Home button, in Safari while its toolbar shows, and on a desktop.
+        //   ?safe=N   pretend it is N px (0..60): the way to see the inset
+        //             without an iPhone, which reports 34 in portrait.
+        {
+          let safeBottom = 0;
+          const asked = params.get('safe');
+          if (asked !== null && /^\d{1,2}$/.test(asked) && Number(asked) <= 60) {
+            safeBottom = Number(asked);
+          } else {
+            const ruler = document.createElement('div');
+            ruler.style.cssText =
+              'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom)';
+            document.body.appendChild(ruler);
+            safeBottom = Math.round(parseFloat(getComputedStyle(ruler).paddingBottom) || 0);
+            ruler.remove();
+          }
+          if (safeBottom > 0)
+            qtEnvironment.TICKTIMER_SAFE_BOTTOM = String(safeBottom);
+        }
 
         // ---- the keyboard -------------------------------------------------
         //
@@ -400,9 +506,24 @@
           });
         };
 
+        // ---- hashed file names (design-addendum-ios-performance, IP-3) ----
+        //
+        // tools/pack-web.js copies ticktimer.wasm to a name that carries a
+        // hash of its content (ticktimer.3fa9c1d20b77.wasm), so the server
+        // can mark it "immutable" and a phone never asks for it twice. It
+        // writes that name into the table below, and rewrites the two
+        // <script src> lines above the same way.
+        //
+        // ticktimer.js still asks for "ticktimer.wasm" by its plain name;
+        // locateFile is Emscripten's hook for answering "where is it really".
+        // An EMPTY table means nobody ran the script (a build served straight
+        // from its folder), and every name is then returned unchanged.
+        const assetNames = {/*PACK-WEB-ASSETS*/};
+
         try {
           markAt('qtLoad', performance.now());
           const instance = await qtLoad({
+            locateFile: (name) => assetNames[name] || name,
             preRun: [function (Module) {
               try {
                 mod = Module; // the only handle the page ever gets to FS

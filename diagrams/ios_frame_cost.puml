@@ -1,0 +1,35 @@
+@startuml ios_frame_cost
+' ---------------------------------------------------------------------------
+' ios_frame_cost — docs/design-addendum-ios-performance.md (PROPOSED
+' 2026-12-10). What one scroll frame of the WebAssembly build does, and the
+' measured share of each step (day view and task list, device pixel ratio 3,
+' headless Chromium; shares, not iPhone milliseconds).
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title One scroll frame on the iPhone build (measured shares, ratio 3)
+
+start
+:Finger moves;
+note right: all steps run on the\nbrowser's one main thread
+:QScroller moves the page;
+note right: under 5% of the frame\n(data, layout, signals)
+partition "Qt paints in software: 2.96 million pixels" {
+  :Clear the dirty area to transparent;
+  :Scroll area auto-fills the same area;
+  :AgendaWidget fills it a third time;
+  note right: plain fills = **50%**\nsame pixel, three layers
+  :Blocks, cards, text, rounded corners;
+  note right: 26% + 26% on the task list\n(cards + stylesheet backgrounds)
+}
+:putImageData: copy the WHOLE window to the canvas;
+note right: 7 to 14%, every frame,\nwhatever changed
+:Browser shows the frame;
+note right
+  Day view: 14.8 ms of CPU
+  Task list: 27.0 ms (budget 16.7)
+  At ratio 2: 8.2 ms and 13.3 ms
+end note
+stop
+
+@enduml

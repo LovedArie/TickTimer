@@ -169,6 +169,7 @@ set(UI_SOURCES
     include/GlancePanel.h
     include/Shell.h
     include/ShellKind.h
+    include/RoundTile.h    # AP-1: rounded corners from a cached tile (AgendaWidget)
     include/PickActivityDialog.h
     include/PlannerPage.h
     include/PomodoroPage.h
@@ -242,6 +243,7 @@ set(UI_SOURCES
     include/SlidePanel.h
     src/SlidePanel.cpp
     src/Shell.cpp
+    src/RoundTile.cpp
     src/PickActivityDialog.cpp
     src/PlannerPage.cpp
     src/PomodoroPage.cpp
@@ -319,7 +321,8 @@ set(UI_SOURCES
 set(SHELL_DESKTOP_SOURCES include/DesktopShell.h src/DesktopShell.cpp)
 set(SHELL_PHONE_SOURCES   include/PhoneShell.h   src/PhoneShell.cpp
                           include/MobileNavBar.h src/MobileNavBar.cpp)
-set(SHELL_IOS_SOURCES     include/IosShell.h     src/IosShell.cpp)
+set(SHELL_IOS_SOURCES     include/IosShell.h     src/IosShell.cpp
+                          include/IosTabBar.h    src/IosTabBar.cpp) # IS-1: the iPhone's own tab bar
 set(SHELL_ANDROID_SOURCES include/AndroidShell.h src/AndroidShell.cpp)
 
 # WHICH leaves the APP target gets. One setting, a list of shell names:

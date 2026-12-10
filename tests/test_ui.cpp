@@ -73,6 +73,8 @@
 #include "NeedsBlockCard.h"
 #include "SlidePanel.h"
 #include "PickActivityDialog.h"
+#include "IosTabBar.h"
+#include "RoundTile.h"
 #include "MobileNavBar.h"
 #include "AppCore.h"
 #include "FakeCore.h"
@@ -200,6 +202,23 @@ protected:
 
 private:
     NotifierCounts* m_counts;
+};
+
+// Forces the iPhone shell for one test, and puts the window prefs back.
+// Outside the test class: moc accepts only slots inside "private slots:".
+struct IosHook {
+    // Through forceShell/releaseShell (shells slice S6): setting the word
+    // alone no longer changes what shell::onPhone() answers.
+    IosHook() { forceShell("TICKTIMER_SHELL", "ios"); clear(); }
+    ~IosHook() { releaseShell("TICKTIMER_SHELL"); clear(); }
+    static void clear()
+    {
+        QCoreApplication::setApplicationName(QStringLiteral("TickTimerTest"));
+        QSettings s;
+        s.remove(QStringLiteral("window/geometry"));
+        s.remove(QStringLiteral("window/sidebarVisible"));
+        s.sync();
+    }
 };
 
 class TestUi : public QObject
@@ -5109,8 +5128,11 @@ private slots:
             AppCore wCore(QStringLiteral("phanp"));
             IosShell w(wCore.port());
             QCOMPARE(w.kind(), shell::Kind::Ios);
-            QVERIFY2(w.findChild<MobileNavBar*>(),
+            // Its OWN bottom bar since the iOS chrome slice (IS-1): four
+            // labelled tabs, and not the icon bar Android keeps.
+            QVERIFY2(w.findChild<IosTabBar*>(),
                      "a phone shell builds a bottom bar");
+            QVERIFY(!w.findChild<MobileNavBar*>());
             // The inheritance the addendum draws: one home for what both
             // phones share.
             QVERIFY(qobject_cast<PhoneShell*>(&w));
@@ -5145,9 +5167,318 @@ private slots:
             const std::unique_ptr<Shell> w = shell::make(kind, core.port());
             QVERIFY(w);
             QCOMPARE(w->kind(), kind);
+            // A phone has a bottom bar; which CLASS is the leaf's business
+            // (the iPhone's is IosTabBar since IS-1).
             QCOMPARE(shell::isPhone(kind),
-                     w->findChild<MobileNavBar*>() != nullptr);
+                     w->findChild<MobileNavBar*>() != nullptr
+                         || w->findChild<IosTabBar*>() != nullptr);
         }
+    }
+
+    // --- The calendar's paint (design-addendum-agenda-paint.md) -----------
+
+    // AP-1: a block drawn from a tile is the block drawn directly. Both
+    // roads paint into images at the pixel ratios where tiling is allowed,
+    // and the images are compared channel by channel.
+    void aTiledBlockEqualsADirectlyDrawnBlock()
+    {
+        roundtile::Look block;
+        block.fill        = theme::pastel(QColor("#4C6FE0"));
+        block.radius      = 9;
+        block.border      = theme::mix(QColor("#4C6FE0"), theme::surface(), 0.55f);
+        block.stripe      = QColor("#4C6FE0");
+        block.stripeWidth = 5;
+        roundtile::Look pill;
+        pill.fill   = theme::focus();
+        pill.radius = 2;
+
+        struct Case { roundtile::Look look; QRect rect; };
+        const QVector<Case> cases = {
+            {block, QRect(7, 5, 150, 90)},  // a week column's block
+            {block, QRect(3, 3, 20, 20)},   // exactly two corners: no middle
+            {block, QRect(11, 9, 333, 41)}, // a day view's block
+            {pill,  QRect(6, 40, 120, 5)},  // the bar's track
+            {pill,  QRect(6, 50, 4, 5)},    // narrower than two corners
+        };
+
+        for (int ratio : {1, 2, 3}) {
+            for (const Case& c : cases) {
+                auto paint = [&](bool tiled) {
+                    QImage img(QSize(360, 110) * ratio,
+                               QImage::Format_ARGB32_Premultiplied);
+                    img.setDevicePixelRatio(ratio);
+                    img.fill(theme::surface());
+                    QPainter p(&img);
+                    p.setRenderHint(QPainter::Antialiasing);
+                    if (tiled)
+                        roundtile::draw(p, c.rect, c.look);
+                    else
+                        roundtile::drawDirect(p, c.rect, c.look);
+                    return img;
+                };
+                const QImage direct = paint(false);
+                const QImage tiled  = paint(true);
+                int worst = 0;
+                for (int y = 0; y < direct.height(); ++y) {
+                    for (int x = 0; x < direct.width(); ++x) {
+                        const QRgb a = direct.pixel(x, y), b = tiled.pixel(x, y);
+                        worst = qMax(worst, qAbs(qRed(a) - qRed(b)));
+                        worst = qMax(worst, qAbs(qGreen(a) - qGreen(b)));
+                        worst = qMax(worst, qAbs(qBlue(a) - qBlue(b)));
+                        worst = qMax(worst, qAbs(qAlpha(a) - qAlpha(b)));
+                    }
+                }
+                // 1 of 255 is the rounding of a smooth edge stored in a
+                // picture and then copied; anything more is a wrong pixel.
+                QVERIFY2(worst <= 1,
+                         qPrintable(QStringLiteral("ratio %1, rect %2x%3: "
+                                                   "worst channel difference %4")
+                                        .arg(ratio).arg(c.rect.width())
+                                        .arg(c.rect.height()).arg(worst)));
+            }
+        }
+        QVERIFY2(roundtile::cachedTiles() >= 2, "the tiles were really used");
+    }
+
+    // AP-1's guards: where a tile could differ, the direct road is taken.
+    void theTileStepsAsideWhereItCouldDiffer()
+    {
+        roundtile::Look block;
+        block.fill   = QColor("#DDE6FB");
+        block.radius = 9;
+        block.border = QColor("#9FB2EE");
+        const QRect roomy(10, 10, 100, 60);
+
+        auto painterOn = [](QImage& img, qreal ratio) {
+            img = QImage(QSize(200, 100) * ratio,
+                         QImage::Format_ARGB32_Premultiplied);
+            img.setDevicePixelRatio(ratio);
+        };
+        QImage img;
+        {
+            painterOn(img, 2.0);
+            QPainter p(&img);
+            p.setRenderHint(QPainter::Antialiasing);
+            QVERIFY(roundtile::canTile(p, roomy, block));
+            QVERIFY2(!roundtile::canTile(p, QRect(10, 10, 19, 60), block),
+                     "too narrow for two corners");
+            p.setOpacity(0.45); // a moved-away block
+            QVERIFY2(!roundtile::canTile(p, roomy, block), "a faded painter");
+            p.setOpacity(1.0);
+            p.scale(1.3, 1.3);
+            QVERIFY2(!roundtile::canTile(p, roomy, block), "a scaled painter");
+        }
+        {
+            painterOn(img, 1.5); // a desktop at 150 %; Android is 2.81
+            QPainter p(&img);
+            p.setRenderHint(QPainter::Antialiasing);
+            QVERIFY2(!roundtile::canTile(p, roomy, block),
+                     "a fractional pixel ratio");
+        }
+        {
+            painterOn(img, 2.0);
+            QPainter p(&img); // no antialiasing: the tile is smooth
+            QVERIFY(!roundtile::canTile(p, roomy, block));
+        }
+    }
+
+    // AP-2 and AP-4: the calendar fills what it is asked to paint, and a
+    // PART painted alone equals the same part of the whole. This is what
+    // would break if the dirty-rectangle skip dropped a block or a line
+    // that reaches into the part.
+    void aPartOfTheCalendarPaintsLikeTheWhole()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Lecture", cat);
+        const QDate day(2026, 3, 10);
+        data.addEvent(day, 7 * 60, 8 * 60 + 30, act);
+        data.addEvent(day, 9 * 60, 10 * 60, act);
+        data.addEvent(day, 9 * 60, 10 * 60, act); // stacked beside it
+        data.addEvent(day, 13 * 60, 13 * 60 + 30, act);
+        data.addEvent(day, 18 * 60, 21 * 60, act);
+
+        TrackerService tracker(&data);
+        AgendaWidget agenda(&data, &tracker);
+        agenda.setDate(day);
+        agenda.setGutter(60);
+        agenda.resize(390, agenda.minimumHeight());
+        QVERIFY(agenda.testAttribute(Qt::WA_OpaquePaintEvent));
+
+        auto fresh = [&agenda]() {
+            QImage img(agenda.size(), QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::magenta); // a colour the calendar never draws
+            return img;
+        };
+        QImage whole = fresh();
+        agenda.render(&whole, QPoint(), QRegion(agenda.rect()),
+                      QWidget::RenderFlags());
+        // Opaque means every pixel was painted.
+        for (int y = 0; y < whole.height(); y += 7)
+            for (int x = 0; x < whole.width(); x += 7)
+                QVERIFY2(whole.pixel(x, y) != QColor(Qt::magenta).rgb(),
+                         "the calendar left a pixel unpainted");
+
+        // Parts that cut blocks, lines and labels at awkward places.
+        const int h = agenda.height();
+        const QVector<QRect> parts = {
+            QRect(0, 0, 390, 40),
+            QRect(0, h / 5, 390, 37),
+            QRect(100, h / 4, 120, h / 3),
+            QRect(0, h / 2 - 3, 390, 11),
+            QRect(0, h - 60, 390, 60),
+        };
+        for (const QRect& part : parts) {
+            QImage img = fresh();
+            agenda.render(&img, part.topLeft(), QRegion(part),
+                          QWidget::RenderFlags());
+            QCOMPARE(img.copy(part), whole.copy(part));
+        }
+    }
+
+    // --- The iPhone chrome (design-addendum-ios-shell.md) ----------------
+
+    // IS-1: four tabs, with words, in the spec's order (UI_SPEC_IOS I3).
+    void theIphoneHasFourLabelledTabs()
+    {
+        IosHook hook;
+        AppCore core(QStringLiteral("phanp"));
+        IosShell w(core.port());
+        w.resize(390, 844);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+        auto* bar = w.findChild<IosTabBar*>();
+        QVERIFY(bar && bar->isVisible());
+        QCOMPARE(bar->labels(),
+                 QStringList({QStringLiteral("Today"), QStringLiteral("Calendar"),
+                              QStringLiteral("Focus"), QStringLiteral("Tasks")}));
+        QCOMPARE(bar->currentTab(), int(IosShell::TodayTab));
+        // Apple's 49 pt, with no safe-area inset in a test.
+        QCOMPARE(bar->height(), IosTabBar::kBarHeight);
+    }
+
+    // IS-1: Today and Calendar are two tabs over ONE page. The shell calls
+    // two of PlannerPage's slots by NAME, so the names are pinned here: a
+    // rename there would otherwise fail silently at run time.
+    void todayAndCalendarAreOnePageInTwoModes()
+    {
+        IosHook hook;
+        AppCore core(QStringLiteral("phanp"));
+        IosShell w(core.port());
+        w.resize(390, 844);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+        auto* stack = w.findChild<QStackedWidget*>();
+        auto* bar = w.findChild<IosTabBar*>();
+        auto* planner = w.findChild<PlannerPage*>();
+        auto* title = w.findChild<QLabel*>(QStringLiteral("h1"));
+        QVERIFY(stack && bar && planner && title);
+        const QMetaObject* mo = planner->metaObject();
+        QVERIFY2(mo->indexOfSlot("setMode(int)") >= 0,
+                 "IosShell invokes PlannerPage::setMode by name");
+        QVERIFY2(mo->indexOfSlot("goToToday()") >= 0,
+                 "IosShell invokes PlannerPage::goToToday by name");
+        auto* switcher =
+            planner->findChild<QPushButton*>(QStringLiteral("viewSwitcher"));
+        QVERIFY(switcher);
+
+        emit bar->tabRequested(IosShell::CalendarTab);
+        QCOMPARE(stack->currentIndex(), 0);
+        QCOMPARE(bar->currentTab(), int(IosShell::CalendarTab));
+        QCOMPARE(title->text(), QStringLiteral("Calendar"));
+        QVERIFY2(switcher->text().startsWith(QStringLiteral("Week of")),
+                 qPrintable(switcher->text()));
+
+        emit bar->tabRequested(IosShell::TodayTab);
+        QCOMPARE(stack->currentIndex(), 0);
+        QCOMPARE(bar->currentTab(), int(IosShell::TodayTab));
+        QCOMPARE(title->text(), QStringLiteral("Today"));
+        QCOMPARE(switcher->text(), QStringLiteral("Today"));
+    }
+
+    // IS-2: the top bar names the page; a pushed page shows the chevron,
+    // hides the avatar and lights no tab.
+    void theIphoneTopBarNamesThePage()
+    {
+        IosHook hook;
+        AppCore core(QStringLiteral("phanp"));
+        IosShell w(core.port());
+        w.resize(390, 844);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+        auto* bar = w.findChild<IosTabBar*>();
+        auto* title = w.findChild<QLabel*>(QStringLiteral("h1"));
+        auto* back = w.findChild<QPushButton*>(QStringLiteral("navBack"));
+        auto* avatar = w.findChild<QPushButton*>(QStringLiteral("profileBtn"));
+        QVERIFY(bar && title && back && avatar);
+
+        QCOMPARE(title->text(), QStringLiteral("Today"));
+        QVERIFY(!back->isVisible());
+        QVERIFY(avatar->isVisible());
+
+        emit bar->tabRequested(IosShell::TasksTab);
+        QCOMPARE(title->text(), QStringLiteral("Tasks"));
+        QCOMPARE(bar->currentTab(), int(IosShell::TasksTab));
+
+        w.pushPage(2); // Life areas: no tab owns it
+        QCOMPARE(title->text(), QStringLiteral("Life areas"));
+        QVERIFY(back->isVisible());
+        QVERIFY(!avatar->isVisible());
+        QCOMPARE(bar->currentTab(), -1);
+
+        QTest::mouseClick(back, Qt::LeftButton);
+        QCOMPARE(title->text(), QStringLiteral("Tasks"));
+        QVERIFY(!back->isVisible());
+        QCOMPARE(bar->currentTab(), int(IosShell::TasksTab));
+    }
+
+    // IS-3: no button floats over the page; add is in the top bar.
+    void theIphoneAddButtonIsInTheTopBar()
+    {
+        IosHook hook;
+        AppCore core(QStringLiteral("phanp"));
+        IosShell w(core.port());
+        w.resize(390, 844);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+        QVERIFY2(!w.findChild<QWidget*>(QStringLiteral("captureFab")),
+                 "the iPhone has no floating +");
+        auto* add = w.findChild<QPushButton*>(QStringLiteral("navAdd"));
+        QVERIFY(add && add->isVisible());
+        QVERIFY(add->width() >= 44 && add->height() >= 44);
+        // The whole chrome fits a 390 pt screen: nothing pans sideways.
+        QVERIFY2(w.minimumSizeHint().width() <= 390,
+                 qPrintable(QString::number(w.minimumSizeHint().width())));
+    }
+
+    // IS-1 + UX-1: a feature switched off takes its tab with it.
+    void theFocusTabFollowsItsFeature()
+    {
+        IosHook hook;
+        struct Restore {
+            bool was = features::enabled(features::Feature::Pomodoro);
+            ~Restore() { features::setEnabled(features::Feature::Pomodoro, was); }
+        } restore;
+        features::setEnabled(features::Feature::Pomodoro, true);
+
+        AppCore core(QStringLiteral("phanp"));
+        IosShell w(core.port());
+        w.resize(390, 844);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto* bar = w.findChild<IosTabBar*>();
+        QVERIFY(bar);
+        QCOMPARE(bar->labels().size(), 4);
+
+        features::setEnabled(features::Feature::Pomodoro, false);
+        w.applyFeatures();
+        QCOMPARE(bar->labels(),
+                 QStringList({QStringLiteral("Today"), QStringLiteral("Calendar"),
+                              QStringLiteral("Tasks")}));
     }
 
     // The older hook still works, as an alias: every phone test in this file

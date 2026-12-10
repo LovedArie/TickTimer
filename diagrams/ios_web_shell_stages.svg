@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentScriptType="application/ecmascript" contentStyleType="text/css" height="419px" preserveAspectRatio="none" style="width:1287px;height:419px;" version="1.1" viewBox="0 0 1287 419" width="1287px" zoomAndPan="magnify"><defs/><g><text fill="#2A2E33" font-family="Segoe UI" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="282" x="513.5" y="13.5625">The iPhone web shell, in stages (proposed)</text><!--MD5=[fbc0af86b048a7f853b03ee94193049b]
+cluster 1. Today: Qt canvas only--><path d="M26,60.9395 L165,60.9395 A6,6 0 0 1 169,64.9395 L176,81.459 L192,81.459 A4,4 0 0 1 196,85.459 L196,154.9395 A4,4 0 0 1 192,158.9395 L26,158.9395 A4,4 0 0 1 22,154.9395 L22,64.9395 A4,4 0 0 1 26,60.9395 " fill="#FFFFFF" style="stroke: #000000; stroke-width: 1.5;"/><line style="stroke: #000000; stroke-width: 1.5;" x1="22" x2="176" y1="81.459" y2="81.459"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="141" x="26" y="74.5645">1. Today: Qt canvas only</text><!--MD5=[4e6ade2e9f18bb06cdfe132f1df45917]
+cluster 2. W0: HTML chrome--><path d="M224,60.9395 L346,60.9395 A6,6 0 0 1 350,64.9395 L357,81.459 L533,81.459 A4,4 0 0 1 537,85.459 L537,154.9395 A4,4 0 0 1 533,158.9395 L224,158.9395 A4,4 0 0 1 220,154.9395 L220,64.9395 A4,4 0 0 1 224,60.9395 " fill="#FFFFFF" style="stroke: #000000; stroke-width: 1.5;"/><line style="stroke: #000000; stroke-width: 1.5;" x1="220" x2="357" y1="81.459" y2="81.459"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="124" x="224" y="74.5645">2. W0: HTML chrome</text><!--MD5=[3628d0241cdbe4aa669d76b73ec3a2f7]
+cluster 3. W1: first HTML screen--><path d="M741,60.9395 L883,60.9395 A6,6 0 0 1 887,64.9395 L894,81.459 L1271,81.459 A4,4 0 0 1 1275,85.459 L1275,154.9395 A4,4 0 0 1 1271,158.9395 L741,158.9395 A4,4 0 0 1 737,154.9395 L737,64.9395 A4,4 0 0 1 741,60.9395 " fill="#FFFFFF" style="stroke: #000000; stroke-width: 1.5;"/><line style="stroke: #000000; stroke-width: 1.5;" x1="737" x2="894" y1="81.459" y2="81.459"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="144" x="741" y="74.5645">3. W1: first HTML screen</text><!--MD5=[4c6203ae590f729a76adcb32940c0e8e]
+cluster 4. W3: no canvas--><path d="M565,60.9395 L664,60.9395 A6,6 0 0 1 668,64.9395 L675,81.459 L709,81.459 A4,4 0 0 1 713,85.459 L713,154.9395 A4,4 0 0 1 709,158.9395 L565,158.9395 A4,4 0 0 1 561,154.9395 L561,64.9395 A4,4 0 0 1 565,60.9395 " fill="#FFFFFF" style="stroke: #000000; stroke-width: 1.5;"/><line style="stroke: #000000; stroke-width: 1.5;" x1="561" x2="675" y1="81.459" y2="81.459"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="101" x="565" y="74.5645">4. W3: no canvas</text><!--MD5=[9951711276719129acddc0658c7cb19b]
+entity q0--><rect fill="#FFFFFF" height="49.0391" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="142" x="38" y="93.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="33" y="98.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="33" y="132.9785"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="57" x="48" y="115.5645">Qt canvas</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="122" x="48" y="130.084">chrome + every page</text><!--MD5=[7d412440ca7e0a2b4ca92a49f7632ef1]
+entity h0--><rect fill="#FFFFFF" height="49.0391" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="165" x="355.5" y="93.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="350.5" y="98.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="350.5" y="132.9785"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="145" x="365.5" y="115.5645">HTML top bar and tab bar</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="90" x="365.5" y="130.084">drawn by Safari</text><!--MD5=[1e0e2dbac2f3cca3269c18ad1edf5798]
+entity q1--><rect fill="#FFFFFF" height="49.0391" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="84" x="236" y="93.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="231" y="98.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="231" y="132.9785"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="57" x="246" y="115.5645">Qt canvas</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="64" x="246" y="130.084">every page</text><!--MD5=[bae29da1e3324d21f5fbf8ae94e107af]
+entity h1--><rect fill="#FFFFFF" height="34.5195" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="102" x="753" y="100.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="748" y="105.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="748" y="125.459"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="82" x="763" y="122.5645">HTML chrome</text><!--MD5=[8da875ec3a30fba0e772ed75d73757ad]
+entity t1--><rect fill="#FFFFFF" height="49.0391" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="136" x="890" y="93.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="885" y="98.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="885" y="132.9785"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="116" x="900" y="115.5645">HTML Today screen</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="89" x="900" y="130.084">and block sheet</text><!--MD5=[5aa9fe14e2b4221da937042b0842c101]
+entity q2--><rect fill="#FFFFFF" height="49.0391" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="198" x="1061" y="93.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="1056" y="98.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="1056" y="132.9785"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="57" x="1071" y="115.5645">Qt canvas</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="178" x="1071" y="130.084">Calendar, Tasks, Focus, dialogs</text><!--MD5=[ea439eea5b4ea15407f2df0981c897c1]
+entity h3--><rect fill="#FFFFFF" height="49.0391" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="119" x="577.5" y="93.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="572.5" y="98.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="572.5" y="132.9785"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="82" x="587.5" y="115.5645">HTML chrome</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="99" x="587.5" y="130.084">and every screen</text><!--MD5=[a7320cd3549932729193ed1741cd59db]
+entity bridge--><rect fill="#FFFFFF" height="63.5586" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="191" x="541.5" y="205.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="536.5" y="210.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="536.5" y="259.498"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="99" x="551.5" y="227.5645">WebBridge (C++)</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="171" x="551.5" y="242.084">JSON snapshots out, intents in</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="45" x="551.5" y="256.6035">no rules</text><!--MD5=[0d482ad21d5c7c11aa976e45da5ecfe6]
+entity core--><rect fill="#FFFFFF" height="63.5586" rx="4" ry="4" style="stroke: #616974; stroke-width: 1.5;" width="166" x="351" y="344.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="346" y="349.9395"/><rect fill="#FFFFFF" height="5" style="stroke: #616974; stroke-width: 1.5;" width="10" x="346" y="398.498"/><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="64" x="361" y="366.5645">Core (C++)</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="146" x="361" y="381.084">AppCore behind CorePort</text><text fill="#2A2E33" font-family="Segoe UI" font-size="12" lengthAdjust="spacingAndGlyphs" textLength="58" x="361" y="395.6035">every rule</text><!--MD5=[e71c515275e73e3ba0c19a523b828828]
+link q0 to h0--><!--MD5=[372a2e8e6fe0af15947750c1d1c0f03a]
+link q1 to h1--><!--MD5=[44bb06759c179af4c799bc3900febcfc]
+link q2 to h3--><!--MD5=[069313c664d88f864b16d25cd25b41c5]
+link h1 to h3--><!--MD5=[8d050fa934cd9798222f3a3d75bf4cc3]
+link t1 to h3--><!--MD5=[799ca9c8680bdfd135c43355ffc97b12]
+link h0 to h1--><!--MD5=[d1e0bb172314f5fc0f7c2f2135331274]
+link q0 to core--><path d="M132.57,143.0995 C163.69,173.8395 220.8,228.4495 274,269.9395 C307.31,295.9095 346.86,322.1595 378.31,342.0295 " fill="none" id="q0-&gt;core" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="382.89,344.9195,377.4176,336.7309,378.6629,342.249,373.1448,343.4942,382.89,344.9195" style="stroke: #616974; stroke-width: 1.0;"/><text fill="#616974" font-family="Segoe UI" font-size="11" lengthAdjust="spacingAndGlyphs" textLength="47" x="275" y="242.0957">CorePort</text><!--MD5=[38618e565b81fcbdd0f46237ddc3d9ec]
+link h0 to bridge--><path d="M478.27,143.2195 C507.51,160.4795 547.47,184.0795 579.99,203.2795 " fill="none" id="h0-&gt;bridge" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="584.32,205.8395,578.5895,197.8294,580.01,203.305,574.5343,204.7254,584.32,205.8395" style="stroke: #616974; stroke-width: 1.0;"/><!--MD5=[1cad063c1097903a8e00932ed3c5a5ca]
+link q1 to core--><path d="M292.4,143.1095 C319.91,188.3495 380.09,287.2895 412.43,340.4695 " fill="none" id="q1-&gt;core" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="415.09,344.8395,413.8273,335.0719,412.4903,340.5685,406.9937,339.2315,415.09,344.8395" style="stroke: #616974; stroke-width: 1.0;"/><text fill="#616974" font-family="Segoe UI" font-size="11" lengthAdjust="spacingAndGlyphs" textLength="47" x="369" y="242.0957">CorePort</text><!--MD5=[f5dce9bdf9b3f9c62be962fa0cc126bb]
+link h1 to bridge--><path d="M780.43,136.0295 C755.82,153.3395 716.53,180.9795 685.29,202.9595 " fill="none" id="h1-&gt;bridge" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="681.14,205.8895,690.8034,203.9871,685.2308,203.0145,686.2034,197.4419,681.14,205.8895" style="stroke: #616974; stroke-width: 1.0;"/><!--MD5=[6a94eb08f7c217242097a730cbac4396]
+link t1 to bridge--><path d="M921.53,143.0695 C906.93,151.6495 889.64,160.7495 873,166.9395 C856.41,173.1095 851.13,170.4995 834,174.9395 C801.22,183.4395 765.81,194.0995 734.18,204.1795 " fill="none" id="t1-&gt;bridge" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="729.13,205.7895,738.9213,206.853,733.8916,204.264,736.4806,199.2344,729.13,205.7895" style="stroke: #616974; stroke-width: 1.0;"/><!--MD5=[245347833e0af77202abddf849cb8dc3]
+link q2 to core--><path d="M1104.18,142.9795 C1085.17,150.8095 1063.73,159.4495 1044,166.9395 C860.25,236.6895 641.64,309.0695 522.4,347.6695 " fill="none" id="q2-&gt;core" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="517.5,349.2495,527.295,350.2778,522.2561,347.7069,524.827,342.668,517.5,349.2495" style="stroke: #616974; stroke-width: 1.0;"/><text fill="#616974" font-family="Segoe UI" font-size="11" lengthAdjust="spacingAndGlyphs" textLength="47" x="939" y="242.0957">CorePort</text><!--MD5=[544e1665343af79b1baedd98165dae66]
+link h3 to bridge--><path d="M637,143.2195 C637,159.6495 637,181.8095 637,200.4595 " fill="none" id="h3-&gt;bridge" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="637,205.6195,641,196.6195,637,200.6195,633,196.6195,637,205.6195" style="stroke: #616974; stroke-width: 1.0;"/><!--MD5=[1e108adbf82b0dc8a8d0c99d1c1b3051]
+link bridge to core--><path d="M590.94,270.0295 C559.25,291.4095 517.18,319.8095 484.57,341.8095 " fill="none" id="bridge-&gt;core" style="stroke: #616974; stroke-width: 1.0;"/><polygon fill="#616974" points="480.23,344.7395,489.9265,343.0139,484.3726,341.9396,485.4468,336.3857,480.23,344.7395" style="stroke: #616974; stroke-width: 1.0;"/><text fill="#616974" font-family="Segoe UI" font-size="11" lengthAdjust="spacingAndGlyphs" textLength="47" x="542" y="311.5957">CorePort</text><!--MD5=[d5052ab43c2fa3c41c2dd8318637fbe2]
+@startuml ios_web_shell_stages
+
+skinparam backgroundColor            #FFFFFF
+skinparam defaultFontName            "Segoe UI"
+skinparam defaultFontSize            12
+skinparam defaultFontColor           #2A2E33
+skinparam shadowing                  false
+skinparam roundCorner                8
+
+skinparam ArrowColor                 #616974
+skinparam ArrowFontColor             #616974
+skinparam ArrowFontSize              11
+
+skinparam rectangle {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+  FontColor                          #2A2E33
+}
+skinparam database {
+  BackgroundColor                    #EDF4F1
+  BorderColor                        #2F7E6E
+}
+skinparam component {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+}
+skinparam note {
+  BackgroundColor                    #FDF6EC
+  BorderColor                        #C9A45C
+  FontColor                          #5A4A2A
+}
+skinparam class {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+  HeaderBackgroundColor              #EDF4F1
+}
+skinparam sequence {
+  ParticipantBackgroundColor         #FFFFFF
+  ParticipantBorderColor             #616974
+  LifeLineBorderColor                #A9B0B8
+  GroupBackgroundColor               #EDF4F1
+}
+skinparam state {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+}
+skinparam activity {
+  BackgroundColor                    #FFFFFF
+  BorderColor                        #616974
+  DiamondBackgroundColor             #EDF4F1
+  DiamondBorderColor                 #2F7E6E
+}
+skinparam title {
+  FontSize                           14
+  FontColor                          #2A2E33
+}
+
+
+title The iPhone web shell, in stages (proposed)
+
+package "1. Today: Qt canvas only" {
+  component "Qt canvas\nchrome + every page" as q0
+}
+
+package "2. W0: HTML chrome" {
+  component "HTML top bar and tab bar\ndrawn by Safari" as h0
+  component "Qt canvas\nevery page" as q1
+}
+
+package "3. W1: first HTML screen" {
+  component "HTML chrome" as h1
+  component "HTML Today screen\nand block sheet" as t1
+  component "Qt canvas\nCalendar, Tasks, Focus, dialogs" as q2
+}
+
+package "4. W3: no canvas" {
+  component "HTML chrome\nand every screen" as h3
+}
+
+component "WebBridge (C++)\nJSON snapshots out, intents in\nno rules" as bridge
+component "Core (C++)\nAppCore behind CorePort\nevery rule" as core
+
+q0 -[hidden]r-> h0
+q1 -[hidden]r-> h1
+q2 -[hidden]r-> h3
+h1 -[hidden]r-> h3
+t1 -[hidden]r-> h3
+h0 -[hidden]r-> h1
+
+q0 - -> core : CorePort
+h0 - -> bridge
+q1 - -> core : CorePort
+h1 - -> bridge
+t1 - -> bridge
+q2 - -> core : CorePort
+h3 - -> bridge
+bridge - -> core : CorePort
+
+@enduml
+
+PlantUML version 1.2020.02(Sun Mar 01 10:22:07 UTC 2020)
+(GPL source distribution)
+Java Runtime: OpenJDK Runtime Environment
+JVM: OpenJDK 64-Bit Server VM
+Java Version: 21.0.13.1+2-1-24.04.1-Ubuntu
+Operating System: Linux
+Default Encoding: UTF-8
+Language: en
+Country: US
+--></g></svg>

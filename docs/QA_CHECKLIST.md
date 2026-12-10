@@ -321,6 +321,24 @@ that machine could not make.*
       Back closes the top pop-up first and leaves the app only when nothing
       is open.*
 - [ ] iPhone, `/app/`: the phone shell. With `?probe`, the HUD still draws.
+- [ ] iPhone, `/app/`: four tabs with words (Today, Calendar, Focus, Tasks);
+      the top bar names the page; + is in the top bar and nothing floats.
+- [ ] iPhone, added to the Home Screen: the tab labels sit ABOVE the Home
+      bar, and the bar's white runs to the bottom edge (safe area, IS-5).
+- [ ] iPhone: a long press on the calendar shows no "Copy / Look Up" bubble
+      and no selection handles; a double tap does not zoom; typing in the
+      quick-add field still works.
+- [ ] iPhone, Home Screen mode: push Life areas from the avatar menu, then
+      swipe from the left edge. Does it go back? (No own swipe is built.)
+- [ ] iPhone, Calendar tab: flick the week up and down. Blocks keep their
+      rounded corners, border and colour stripe; no seams or gaps at the
+      corners. With `?probe`, note the `tap` and `upload` numbers.
+- [ ] Desktop at 100 % and at 125 %: calendar blocks look the same at both
+      (100 % draws from tiles, 125 % draws the old way).
+- [ ] iPhone, `/app/?probe`: the `ratio` line reads `2 (device 3)` and
+      `upload` reads about 1.3 Mpx each. Flick the day and the task list;
+      write down `frames` p95, max and the over-50 count. Then the same with
+      `?probe&dpr=3` (about 3 Mpx each). Is the text at ratio 2 sharp enough?
 - [ ] Laptop browser, the same `/app/` URL: the **desktop** shell, not the
       phone one.
 - [ ] `TICKTIMER_SHELL=android` on the desktop app shows the phone shell;
@@ -417,7 +435,8 @@ there: the first row and the phone rows are the proof.*
 *Built and tested on Linux with Qt 6.4. The Android and web builds were NOT
 run there; two Linux stand-ins were. The APK and `/app/` rows are the proof.*
 
-- [ ] `tools\run-tests.bat` on Windows: all eight green.
+- [x] `tools\run-tests.bat` on Windows: all eight green.
+      *Run by the owner 2026-12-10 on `shells-s8`: 8 of 8 pass.*
 - [ ] Desktop app starts and looks as before.
 - [ ] `tools\install-android.bat`: the APK builds, installs and opens with
       the tab bar at the bottom.

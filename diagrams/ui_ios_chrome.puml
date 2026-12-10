@@ -1,0 +1,65 @@
+@startsalt ui_ios_chrome
+' ---------------------------------------------------------------------------
+' ui_ios_chrome — docs/design-addendum-ios-shell.md (IS-1 to IS-4).
+' The iPhone chrome before this slice (the shared phone chrome) and after
+' (IosShell's own): a titled top bar with Add, four labelled tabs, no
+' floating +.
+' ---------------------------------------------------------------------------
+{
+{^"Before: the shared phone chrome"
+  {
+    (P) | <b>TickTimer</b> | . | [Glance]
+  }
+  {#
+    7 AM | Gym
+    9 AM | Walk
+    11 AM | Friends
+  }
+  {
+    . | . | . | <b>( + )</b>
+  }
+  {
+    [ icon ] | [ icon ] | [ icon ] | [ icon ] | [ icon ]
+  }
+  {
+    <i>five tabs, no words</i>
+  }
+} | {^"After: IosShell"
+  {
+    <b><size:16>Today</size></b> | . | [Glance] | [ + ] | (P)
+  }
+  {#
+    7 AM | Gym
+    9 AM | Walk
+    11 AM | Friends
+  }
+  {
+    <i>running timer bar, while tracking</i>
+  }
+  {
+    [Today] | [Calendar] | [Focus] | [Tasks]
+  }
+  {
+    <i>safe area under the tabs</i>
+  }
+} | {^"After: a pushed page"
+  {
+    [Back] | <b><size:16>Life areas</size></b> | . | [ + ]
+  }
+  {#
+    Work / Study | 3 tasks
+    Health | 2 tasks
+    Rest | 1 task
+  }
+  {
+    .
+  }
+  {
+    [Today] | [Calendar] | [Focus] | [Tasks]
+  }
+  {
+    <i>opened from the avatar menu</i>
+  }
+}
+}
+@endsalt

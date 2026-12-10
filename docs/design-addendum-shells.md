@@ -847,6 +847,22 @@ counting symbols in the app binary (`nm -C ticktimer | grep -c <name>`):
 | New `ui` test | `theTestBuildHasEveryShellAndTheFactoryBuildsEach` |
 | Suites | all seven other ctest entries pass. `ui`: 180 pass, 2 fail (the two Qt 6.4 wheel tests) |
 
+**Verified on Windows, 2026-12-10.** The owner ran `tools\run-tests.bat` on
+`shells-s8`: 8 of 8 pass.
+
+**Merged with the iPhone work, 2026-12-10** (branch `merge/shells-s8-ios`:
+`shells-s8` + `claude/cool-lovelace-q8ezku`). Two conflicts, both where each
+side had added to the same place:
+
+| File | Resolution |
+|---|---|
+| `CMakeLists.txt` | the leaves stay out of `UI_SOURCES` (S8). `IosTabBar` joins `SHELL_IOS_SOURCES`; `RoundTile` stays in `UI_SOURCES` because the calendar uses it on every shell |
+| `tests/test_ui.cpp` | both sides' helpers kept. The iPhone tests' `IosHook` now goes through `forceShell` / `releaseShell` (S6), or its tests would have run on the desktop layout |
+
+Measured on Linux after the merge: all seven other ctest entries pass; `ui`
+188 pass, 2 fail (the two Qt 6.4 wheel tests). The `android` mix has no
+`DesktopShell` and no `IosTabBar` symbol; the `desktop;ios` mix has both.
+
 **Still to prove, on the owner's machine.** The real Android build and the
 real web build (`QA_CHECKLIST.md`, slice S8). Each will re-configure by
 itself: `TICKTIMER_SHELLS` is a new cache entry and takes the platform's

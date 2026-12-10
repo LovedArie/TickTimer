@@ -36,18 +36,21 @@ Add-to-Home-Screen. Both need an iPhone and a real HTTPS origin, i.e. the VPS.
 See "What an iPhone still has to tell us" below for the specific questions,
 and `docs/ROLLOUT.md` Stage 4 for the one ordered pass that answers them.
 
-`ticktimer.wasm` is 23.3 MB raw. What a phone **actually downloads** is
-**8.1 MB (zstd) or 8.5 MB (gzip)** — measured against the live server on
-2026-08-31, not computed here. That is up from 5.8 MB before asyncify; see
-below for what bought the extra 1.8 MB.
+**Sizes, measured 2026-12-10** (`design-addendum-ios-performance.md`, the
+table `tools\pack-web.js` prints; MB here is 1,048,576 bytes):
 
-*This document said 7.6 MB for months and that number was never wrong so much
-as never true of the server.* 7.6 MB is what `gzip -9` produces on a desktop;
-Caddy compresses at its default level, which is faster and slightly looser. The
-figure that matters is the one the wire carries, so it is the one quoted here.
-Worse, for ten days the server was sending the file **uncompressed at 24.4 MB**
-because `encode` skips `application/wasm` unless told not to — see
-`deploy/Caddyfile.example`.
+| | With asyncify (until 31.2) | Stock kit, packed (now) |
+|---|---|---|
+| `ticktimer.wasm` raw | 23.3 MB | 16.0 MB |
+| What a phone downloads | 8.1 MB (zstd) or 8.5 MB (gzip), compressed by Caddy per request | **4.3 MB** (brotli 11, compressed once at build time) |
+| A second visit | one "has it changed?" request per file | one request, for `index.html` |
+
+*An earlier version of this document said 7.6 MB for months, a number that
+was never true of the server:* it was `gzip -9` on a desktop, and Caddy
+compresses at a faster, looser level. Worse, for ten days the server sent the
+file **uncompressed at 24.4 MB**, because `encode` skips `application/wasm`
+unless told not to. The lesson stands: quote the number the wire carries.
+The brotli number above was read from a real Caddy with the example config.
 
 **None of the six test suites run here.** `CMakeLists.txt` fences them off for
 Emscripten as it does for Android — every executable is its own web page, and
@@ -68,7 +71,9 @@ page above the Qt canvas, because this is the platform with no console.
 | Line | What it says | How to use it |
 |---|---|---|
 | `frames` | gaps between consecutive animation frames: p50, p95, max, and how many were over 50 ms | **tap the HUD to reset**, then do ONE thing — flick-scroll the day, switch pages, open a block — and read it again. The wasm work runs on the main thread, so a gap far above 16.7 ms is a long task; Safari ships no other detector for them |
-| `paint` | paints of top-level windows per second and the device pixels they covered (from `WebPerf.cpp`), plus the device pixel ratio | at DPR 3 a full-window frame is about 3 Mpx. If a scroll shows ~3 Mpx per frame, the whole window is being repainted, not the viewport |
+| `upload` | calls to `putImageData` per second and the pixels in each, counted in the page; then `tap`, the ms from the last finger lift to the next upload | uploads per second is the frame rate Qt really reached. Qt 6.11 always sends the whole window, so "Mpx each" is the window at the render ratio |
+| `dirty` | paint events on top-level windows per second and their dirty area (from `WebPerf.cpp`) | **not** a frame count: a scrolling child sends its window no paint event. Read `upload` for frames |
+| `ratio` | the ratio Qt renders at, beside the device's own | a phone shows `2 (device 3)`: the cap of `design-addendum-ios-performance.md`, IP-1 |
 | `back` | NavStack depth beside `history.length` | they must move together; one step apart means a `pushState` happened outside a tap (iOS drops those — `WebNav.h`) |
 | `wasm` | the module's wire size, whether it came from the network or the cache, and how long the fetch took | the cold/warm difference is the download; everything after it is compile + Qt startup |
 | `startup` | every mark in order, in seconds from navigation: `script`, `qtLoad`, `download-first`, `download-done`, `onLoaded`, then the C++'s own `main`, `theme`, `login-open`, `first-loop`, and the browser's `first-contentful-paint` (Qt's first `putImageData`, i.e. the first frame) | the gap `download-done → onLoaded` is compile + instantiate; `onLoaded → main` is Qt's runtime init; `main → first-contentful-paint` is ours |
@@ -77,82 +82,41 @@ Record the numbers (cold and warm, idle, flick, page switch) in
 `QA_CHECKLIST.md` with a date. That is what BACKLOG B11 has been waiting for.
 Off `?probe` nothing is constructed: no HUD, no paint counter, no marks.
 
-## THE QT KIT — read this before anything else
+## Which Qt kit
 
-**The stock WebAssembly kit from the Qt Maintenance Tool cannot run this app.**
-You need one built with **asyncify**, and this is the single most important
-fact in this document.
+**The stock kit: "WebAssembly (single-threaded)" for Qt 6.11, from the Qt
+Maintenance Tool.** It installs as `C:\Qt\6.11.x\wasm_singlethread`. You also
+need the desktop Qt of the **same version** (it provides `moc` and `rcc`).
 
-The failure is nasty because everything looks fine: it configures, compiles,
-links, loads in the browser, and then aborts the instant anything calls
-`QDialog::exec()` — which for TickTimer is the login window, so, immediately.
-In a Release build the entire message is `Aborted().`
+Nothing has to be built by hand any more.
 
-`exec()` runs a nested event loop. A browser's single main thread cannot do
-that without Emscripten's **asyncify**, which unwinds and rewinds the stack.
-Qt decides whether to support it when **Qt itself** is built — `QtWasmHelpers.
-cmake` reads `QT_EMSCRIPTEN_ASYNCIFY` out of `qdevice.pri` — so no flag on
-*our* build can rescue it.
+### The old way, and why it ended
 
-*The alternative was rewriting all 15 `exec()` call sites as `open()` plus
-signal callbacks, including restructuring startup, since `main()` blocks on
-`login.exec()` and v30.2's resume/offline logic lives in that dialog. That
-would make the DESKTOP code worse to suit a secondary platform, and it is
-all-or-nothing: miss one and the app dies when somebody opens Settings.*
+Until 2026-12 this section said the opposite, in capitals: the stock kit
+could not run the app, and you had to build Qt yourself with **asyncify**
+(one configure line, 40 minutes).
 
-> **That rewrite has now been done — for a different reason (UX-3, slice 1,
-> 2026-11-09).** The iPhone had no way back out of a dialog, and a back stack
-> cannot reach a dialog running its own nested loop; so every `exec()` became
-> `open()` plus signals (dialogs, message boxes, input and colour dialogs,
-> context menus, and `main()`'s login gate), with `NavStack` as the one Back.
-> "All-or-nothing" is now a grep: `grep -rn "exec()" src/ | grep -v app.exec`
-> must match comments only. The asyncify kit is still what `build-wasm.bat`
-> targets; **slice 9 builds against the stock `wasm_singlethread` kit and
-> verifies it on the phone** — when that passes, this whole section is
-> rewritten and the 40-minute kit build below retires.
+The reason was `QDialog::exec()`. It runs a nested event loop, and a
+browser's one thread cannot do that unless Emscripten rewinds the C++ stack
+by hand, which is what asyncify is. The app had 15 `exec()` calls, starting
+with the login.
 
-### Building the Qt kit (once, ~40 minutes)
+UX-3 (2026-11-09) turned every one into `open()` plus signals, for a
+different reason: the iPhone had no way back out of a dialog. That removed
+the need. `design-addendum-ios-performance.md` IP-2 then checked it: the
+stock-kit build starts, signs in, switches pages, opens a block dialog and
+closes it with the browser's Back.
 
-Only **qtbase** is needed — the app uses Widgets, Core, Gui and Network, all of
-which live there. You also need a **desktop Qt of the exact same version** as
-the host for `moc`/`rcc`; a mismatch is the usual reason this goes wrong.
+| | |
+|---|---|
+| What asyncify cost | 23.3 MB of `.wasm` against 16.0 MB |
+| If an `exec()` ever comes back | the stock build aborts when that dialog opens (`Aborted().` in Release) |
+| The check | `grep -rn "exec()" src/ | grep -v app.exec` must match comments only |
+| An asyncify kit you already built | still works; `build-wasm.bat` uses it only if no stock kit is installed, and says so |
+| A `build-wasm\` folder from the old kit | delete it. The script stops and tells you, because a build folder remembers its kit |
 
-```sh
-# 1. Source (~50 MB)
-curl -L -o qtbase.tar.xz \
-  https://download.qt.io/archive/qt/6.11/6.11.1/submodules/qtbase-everywhere-src-6.11.1.tar.xz
-tar -xf qtbase.tar.xz
-```
-
-```bat
-:: 2. Configure. The -device-option IS the point.
-call C:\emsdk\emsdk_env.bat
-mkdir build && cd build
-..\qtbase-everywhere-src-6.11.1\configure.bat ^
-    -platform wasm-emscripten ^
-    -prefix C:/Qt/6.11.1/wasm_asyncify ^
-    -qt-host-path C:/Qt/6.11.1/mingw_64 ^
-    -device-option QT_EMSCRIPTEN_ASYNCIFY=1 ^
-    -release -nomake examples -nomake tests ^
-    -- -G Ninja
-
-:: 3. Build and install
-cmake --build . --parallel
-cmake --install .
-```
-
-**Check the option took** before spending the build time — a silently ignored
-`-device-option` costs you the whole thing for nothing:
-
-```
-grep QT_EMSCRIPTEN_ASYNCIFY build/CMakeCache.txt
-→ QT_QMAKE_DEVICE_OPTIONS:UNINITIALIZED=QT_EMSCRIPTEN_ASYNCIFY=1
-```
-
-It installs to a **new prefix** beside your existing kits. Nothing that works
-today is touched, and `tools\build-wasm.bat` prefers `wasm_asyncify`
-automatically — refusing to build against the stock kit, with a message
-pointing back here.
+**Verified in desktop Chromium only.** iOS Safari has not run the stock-kit
+build yet.
 
 ---
 
@@ -168,11 +132,21 @@ It checks for all three prerequisites before doing anything:
   against and refuses a mismatch by name, which is the good kind of failure.
 - **Ninja** — the Qt kits ship none, and Emscripten cannot use MSVC's
   generator. `C:\msys64\ucrt64\bin\ninja.exe` will do.
-- **A `wasm_asyncify` Qt kit**, per the section above.
+- **The stock `wasm_singlethread` Qt kit**, per the section above.
 
-Output lands in `build-wasm\serve\` — the shell page and icons from `web\`
-plus the `.js`/`.wasm` from the build. Both halves are needed; neither is
-useful alone.
+Output lands in `build-wasm\serve\`, made by `tools\pack-web.js` (run for
+you, with the Node that the Emscripten SDK ships):
+
+| In `serve\` | What it is |
+|---|---|
+| `ticktimer.<12 hex digits>.wasm`, `ticktimer.<...>.js`, `qtloader.<...>.js` | the build's files, named by a hash of their content |
+| `index.html` | the shell page, with those names written in |
+| `*.br`, `*.gz` | each file compressed in advance; Caddy sends these as they are |
+| `manifest.webmanifest`, `icons\` | from `web\` |
+
+The folder is emptied first, so it never holds two builds. Packing takes
+about a minute: brotli at its smallest setting is slow, and it is paid once
+here instead of on every download.
 
 ### When something aborts
 
@@ -199,6 +173,9 @@ cd build-wasm\serve
 python -m http.server 8099
 ```
 
+(That server ignores the `.br` files and sends the plain ones. Fine for a
+local look; it is not what a phone gets.)
+
 Then open <http://localhost:8099/>. A plain file:// open will **not** work —
 WebAssembly needs a real HTTP origin.
 
@@ -210,10 +187,24 @@ deployed site.
 
 ## Putting it on the server
 
-Copy the *contents* of `build-wasm\serve\` to `/var/www/ticktimer-app/`.
-`deploy/Caddyfile.example` already has the `/app` block that serves it, with
-compression on and the right cache headers. It ends up at
-`https://your-domain/app/`.
+Copy the *contents* of `build-wasm\serve\` to `/var/www/ticktimer-app/`,
+**`index.html` last**. It ends up at `https://your-domain/app/`.
+
+| Why `index.html` last | It is the file that names the others. Copied first, a phone that loads in that minute is told to fetch a `.wasm` that has not arrived |
+|---|---|
+| Old hashed files | harmless; delete them a day later |
+| The Caddyfile | **must be updated too** (`deploy/Caddyfile.example`, the `/app` block): `precompressed br gzip`, and `immutable` for hashed names only |
+
+Then check the live answers, never the config:
+
+```sh
+curl -sI -H "Accept-Encoding: br" https://your-domain/app/ | grep -i cache-control
+#   Cache-Control: no-cache
+curl -sI -H "Accept-Encoding: br" https://your-domain/app/ticktimer.<hash>.wasm \
+     | grep -i -e content-encoding -e cache-control
+#   Cache-Control: public, max-age=31536000, immutable
+#   Content-Encoding: br
+```
 
 **Same origin as the API, on purpose.** The app's calls to `/login` and
 `/planner` are then not cross-origin at all, so most of the CORS question
@@ -276,6 +267,8 @@ that load, both reachable by editing a URL rather than rebuilding:
 | URL | What it does |
 |---|---|
 | `/app/?nostore` | Skips the storage mount. Answers "is it the storage layer or the app?" |
+| `/app/?dpr=3` | Renders at that ratio (1 to 4) instead of the phone cap of 2. For comparing sharpness against speed on the phone itself; combine as `?probe&dpr=3` |
+| `/app/?safe=34` | Pretends the Home bar area is that many px high (0 to 60), so the tab bar's bottom inset can be seen without an iPhone. Without it the page measures `env(safe-area-inset-bottom)` |
 | `/app/?probe` | Draws the layout probe **over the app**: screen geometry, available geometry, device pixel ratio, logical DPI, the `isCompactScreen()` verdict, and the window size |
 
 `?probe` sets `TICKTIMER_PROBE=1` inside the WebAssembly process before
@@ -361,7 +354,7 @@ the page in Safari (the compass icon) for anything past a first look.
       phone.
 
 - [ ] **1. It loads.** A TickTimer boot screen, then the login window. First
-      load fetches ~8.1-8.5 MB compressed; after that the browser caches it.
+      load fetches about 4.4 MB; after that the browser caches it.
       - ❌ A stuck progress bar or a blank page **on a desktop browser**: open
         the console, `web/index.html` reports failures there deliberately.
       - ❌ On an iPhone there is no console — the boot screen itself shows a
@@ -435,9 +428,9 @@ the page in Safari (the compass icon) for anything past a first look.
   authoritative copy.
 - **No sound.** Qt Multimedia is not in the WASM kit; the build says so at
   configure time and falls back to silence.
-- **First load is ~8.1-8.5 MB** (23.3 MB on the wire if compression is
-  misconfigured — check `Content-Encoding`). Cached afterwards, and re-fetched only when you
-  deploy a new build.
+- **First load is about 4.4 MB** (16 MB on the wire if compression is
+  misconfigured — check `Content-Encoding`). Cached afterwards without asking
+  again, and re-fetched only when you deploy a new build.
 
 ## Why not a normal web app
 

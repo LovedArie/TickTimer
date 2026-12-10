@@ -1,0 +1,49 @@
+@startuml ios_web_shell_stages
+' ---------------------------------------------------------------------------
+' ios_web_shell_stages — docs/design-addendum-ios-web-shell.md (PROPOSED
+' 2026-12-10, IW-1 and IW-2). The iPhone build in three stages: HTML drawn by
+' Safari takes over from the Qt canvas one layer at a time, over one core.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title The iPhone web shell, in stages (proposed)
+
+package "1. Today: Qt canvas only" {
+  component "Qt canvas\nchrome + every page" as q0
+}
+
+package "2. W0: HTML chrome" {
+  component "HTML top bar and tab bar\ndrawn by Safari" as h0
+  component "Qt canvas\nevery page" as q1
+}
+
+package "3. W1: first HTML screen" {
+  component "HTML chrome" as h1
+  component "HTML Today screen\nand block sheet" as t1
+  component "Qt canvas\nCalendar, Tasks, Focus, dialogs" as q2
+}
+
+package "4. W3: no canvas" {
+  component "HTML chrome\nand every screen" as h3
+}
+
+component "WebBridge (C++)\nJSON snapshots out, intents in\nno rules" as bridge
+component "Core (C++)\nAppCore behind CorePort\nevery rule" as core
+
+q0 -[hidden]r-> h0
+q1 -[hidden]r-> h1
+q2 -[hidden]r-> h3
+h1 -[hidden]r-> h3
+t1 -[hidden]r-> h3
+h0 -[hidden]r-> h1
+
+q0 --> core : CorePort
+h0 --> bridge
+q1 --> core : CorePort
+h1 --> bridge
+t1 --> bridge
+q2 --> core : CorePort
+h3 --> bridge
+bridge --> core : CorePort
+
+@enduml
