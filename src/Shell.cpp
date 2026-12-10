@@ -1,5 +1,10 @@
 #include "Shell.h"
 
+#include "AppCore.h"
+#include "AppData.h"
+#include "JsonStore.h"
+#include "TrackerService.h"
+
 #include "AndroidShell.h"
 #include "DesktopShell.h"
 #include "IosShell.h"
@@ -81,66 +86,19 @@
 #include "SyncDialog.h"
 #include "SyncService.h"
 
-Shell::Shell(shell::Kind kind, const QString& username)
-    // Per-account file when logged in; the global data.json when not. This
-    // one line is what makes two accounts on one machine keep separate local
-    // planners.
-    : m_username(username)
-    , m_store(JsonStore::filePathForUser(username))
-    , m_tracker(&m_data)
+Shell::Shell(shell::Kind kind, AppCore& core)
+    : m_core(core)
     , m_kind(kind)
 {
+    // The data is NOT loaded here any more (slice S3). main() built the core
+    // first, the core loaded the planner, and this window only borrows it.
     setWindowTitle(tr("TickTimer"));
 
-    // ---- THE autosave line (wired FIRST, before any data exists) ----------
-    // Every changed() — one keystroke in a note, one committed segment,
-    // one heartbeat — flows through here to the disk. QSaveFile makes each
-    // write atomic, so there is never a moment when the file is half-written.
-    // Order matters: connect BEFORE loading/seeding, so even the first-run
-    // seed categories are saved the instant they're created. (Loading
-    // itself doesn't re-trigger a save — resetFrom deliberately stays
-    // silent, exactly for this wiring.)
-    connect(&m_data, &AppData::changed, this, [this]() {
-        if (!m_store.save(m_data))
-            say(tr("Save failed: %1").arg(m_store.errorMessage()));
+    // The core cannot speak - it has no window. It says WHAT failed; this
+    // shell decides where such a line belongs (say()).
+    connect(&m_core, &AppCore::saveFailed, this, [this](const QString& why) {
+        say(tr("Save failed: %1").arg(why));
     });
-
-    // ---- STARTUP SEQUENCE (order is the design) ---------------------------
-    // 1. Load everything from disk (design-doc §4: load-all on startup).
-    // 2. If a RunningState survived — the app died while tracking — turn
-    //    it into a real Segment and tell the user what was rescued.
-    // 3. First run (no file): seed the starter categories instead.
-    // 0a. The old app-rename bridge (TimeFocusTracker → TickTimer).
-    m_migrated = JsonStore::migrateLegacyData();
-    // 0b. The accounts adoption: if THIS user has no file yet but the global
-    //     data.json exists, it becomes this account's data (your old planner
-    //     transfers to your account, once). Runs before load so the very
-    //     next line reads the adopted file.
-    m_adopted =
-        JsonStore::adoptGlobalDataForUser(m_username);
-
-    // m_recoveryMessage is shown by build(), once there is a window to say it.
-    // FOUR outcomes, not two (design-addendum-format-floor.md §F.2). The old
-    // `if (load) ... else seedDefaults()` answered "no file yet" and "could
-    // not read it" with the same starter categories — which the next
-    // autosave would have written over a planner this binary merely failed to
-    // understand. Each case now says what it means.
-    switch (m_store.load(m_data)) {
-    case JsonStore::LoadResult::Loaded:
-        m_recoveryMessage = m_data.recoverInterruptedTracking();
-        break;
-    case JsonStore::LoadResult::Empty:
-        m_data.seedDefaults(); // genuinely a first run: seeding is correct
-        break;
-    case JsonStore::LoadResult::TooNew:
-    case JsonStore::LoadResult::Unreadable:
-        // Seed NOTHING. An empty planner here is indistinguishable, to the
-        // autosave, from a planner the user just emptied. The store has
-        // latched read-only, so this window cannot write; main() refuses to
-        // show it at all.
-        m_plannerRefused = true;
-        break;
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -196,7 +154,7 @@ void Shell::build()
     // The overlay is built once and summoned on demand; the header button is
     // the discoverable twin of the shortcut (a shortcut nobody finds is a
     // feature nobody has).
-    m_capture = new QuickCaptureOverlay(&m_data, this);
+    m_capture = new QuickCaptureOverlay(&m_core.data(), this);
     {
         QSettings settings;
         m_capture->setDefaultCategoryId(
@@ -243,83 +201,43 @@ void Shell::build()
     buildChrome(ChromeSlot::BesideThePages);
 
     m_pages = new QStackedWidget(body);
-    m_planner = new PlannerPage(&m_data, &m_tracker, m_pages);
+    m_planner = new PlannerPage(&m_core.data(), &m_core.tracker(), m_pages);
     m_pages->addWidget(m_planner);
-    m_pages->addWidget(new UpcomingPage(&m_data, m_pages));
-    m_activities = new ActivitiesPage(&m_data, m_pages);
+    m_pages->addWidget(new UpcomingPage(&m_core.data(), m_pages));
+    m_activities = new ActivitiesPage(&m_core.data(), m_pages);
     m_pages->addWidget(m_activities);
-    m_pages->addWidget(new SpecialDaysPage(&m_data, m_pages));
-    // The Pomodoro machine is app-lifetime state, exactly like m_tracker
-    // (the page is just its biggest face). Built here so the link adapter
-    // can hold both services, and so notifications outlive any page.
-    m_pomodoro     = new PomodoroEngine(this);
-    m_pomodoroLink = new PomodoroLink(m_pomodoro, &m_tracker, this);
-    m_pages->addWidget(new PomodoroPage(m_pomodoro, m_pomodoroLink,
-                                        &m_tracker, &m_data, m_pages));
+    m_pages->addWidget(new SpecialDaysPage(&m_core.data(), m_pages));
+    // The Pomodoro machine is app-lifetime state and lives in AppCore; the
+    // page is just its biggest face.
+    m_pages->addWidget(new PomodoroPage(m_core.pomodoro(), m_core.pomodoroLink(),
+                                        &m_core.tracker(), &m_core.data(), m_pages));
     // HOW THIS APP SPEAKS, decided once (v30.6). Built BEFORE the services
     // that talk through it, and before setupNotifications() wires them —
     // construction order is the cheapest kind of guarantee.
     m_notifier = notify::make(this);
 
-    m_alarms = new AlarmService(&m_data, this);
-    // The two facts the schedule needs that the planner does not hold.
-    // Injected here because WHICH collaborators exist is composition
-    // knowledge — the same reason DebugPanel takes its clock seam as a
-    // callback rather than reaching for the services itself.
-    m_alarms->setTrackedEventProvider(
-        [this] { return m_tracker.trackedEventId(); });
-    m_alarms->setExtrasProvider([this] {
-        QVector<alarms::Alarm> extras;
-        // The Pomodoro's phase end: a known instant the moment a phase
-        // starts, so it schedules like anything else. remaining() is
-        // seconds, and a paused engine yields nothing (forPhase's guard).
-        if (prefs::pomodoroNotify()) {
-            const bool toBreak =
-                (m_pomodoro->phase() == PomodoroEngine::Phase::Focus);
-            extras += alarms::forPhase(
-                m_pomodoro->running(), toBreak, m_pomodoro->round(),
-                QDateTime::currentDateTime().addSecs(m_pomodoro->remaining()));
-        }
-        // The morning knock, gated by the same once-a-day ledger the live
-        // CheckInService keeps. Today AND tomorrow are offered: today's is
-        // dropped by derive()'s window when 08:00 has already gone by, so
-        // an app opened at noon still arms tomorrow's without arming a
-        // knock in the past.
-        if (features::enabled(features::Feature::CheckIn)) { // UX-1
-            const QDate today = QDate::currentDate();
-            const QDate seen  = CheckInService::lastOffered();
-            extras += alarms::forCheckIn(m_data, today, seen, m_alarms->rule);
-            extras += alarms::forCheckIn(m_data, today.addDays(1), seen,
-                                         m_alarms->rule);
-        }
-        return extras;
-    });
-    // Neither the tracker nor the Pomodoro is a planner edit, so neither
-    // reaches AlarmService through AppData::changed. Both move the
-    // schedule, so both must republish it.
-    connect(&m_tracker, &TrackerService::stateChanged, m_alarms,
-            &AlarmService::republish);
-    connect(m_pomodoro, &PomodoroEngine::modeChanged, m_alarms,
-            &AlarmService::republish);
-    // ...and the schedule goes wherever this platform keeps schedules: a
-    // no-op on desktop (our own timer already has it), the OS on Android.
-    connect(m_alarms, &AlarmService::scheduleChanged, this,
+    // AlarmService and its two providers are built by AppCore.
+    // The schedule goes wherever this platform keeps schedules: a no-op on
+    // desktop (our own timer already has it), the OS on Android.
+    connect(m_core.alarms(), &AlarmService::scheduleChanged, this,
             [this](const QVector<alarms::Alarm>& schedule) {
                 m_notifier->publish(schedule);
             });
-
+    // The core derived its first schedule before this window existed, so
+    // nobody heard it. Ask once more now that someone is listening.
+    m_core.alarms()->republish();
     // v28.0 — the proactive heads-up, with NO model in it. The whole
     // pipeline (trigger → verdict → manners → sentence) already works;
     // 28.1 swaps only the sentence-writer. The service sends finished
     // text, unlike BlockAlarm's ids-then-resolve, because the sentence is
     // BUILT from a Report computed at sweep time — re-deriving it at toast
     // time would just run the same query twice for the same instant.
-    m_afford = new AffordabilityService(&m_data, this);
+    // (AffordabilityService itself is built by AppCore; this is its voice.)
     // One assistant, one voice: the nudge speaks in whatever persona the
     // chat is set to. Injected (see the service header for why).
-    m_afford->setPersonaProvider(
+    m_core.afford()->setPersonaProvider(
         [] { return chat::configuredPersonaBand(); });
-    connect(m_afford, &AffordabilityService::nudge, this,
+    connect(m_core.afford(), &AffordabilityService::nudge, this,
             [this](const QString& title, const QString& body,
                const QString& /*taskId — the §G.1 action's seam, unused
                                 until the check-in gives tapping a toast
@@ -337,8 +255,8 @@ void Shell::build()
     // consumer it was built for (v28.0's seam, §G.1's shape): notification
     // → tap → the Assistant opens with the check-in waiting. Index 6 by
     // IDENTITY, per the stack's own comment above.
-    m_checkIn = new CheckInService(&m_data, this);
-    connect(m_checkIn, &CheckInService::offer, this,
+    // (CheckInService itself is built by AppCore; this is its voice.)
+    connect(m_core.checkIn(), &CheckInService::offer, this,
             [this](const QString& title, const QString& body) {
                 ToastSpec spec;
                 spec.title      = title;
@@ -356,39 +274,8 @@ void Shell::build()
 
     setupNotifications();
 
-    // Schedules materialise HERE (v31; was rollRepeats, v19.10) — at
-    // startup, and again at each midnight for sessions that outlive the
-    // day. The work is a domain door (AppData::syncSchedules); Shell
-    // only owns the CALENDAR of when to knock, the same division as the
-    // alarm service. What changed underneath is the reach: the old call
-    // advanced ONE occurrence per repeating block, this one fills the next
-    // 120 days, so a term's timetable is visible end to end.
-    m_data.syncSchedules(QDate::currentDate());
-    // Lapsed dismissals get tidied on the same knocks (needs-a-block §C).
-    // Housekeeping, not correctness: the flag rule compares dismissedUntil
-    // against `now` itself, so nothing depends on this having run — it
-    // just keeps the stored data from carrying dead timestamps around.
-    m_data.expireDismissals(QDateTime::currentDateTime());
-    m_data.trimMoods(QDate::currentDate(),
-                     checkin::Rule().retentionDays); // §G.2: forgetting is
-                                                     // a domain promise
-    const auto armMidnightRoll = [this](auto&& self) -> void {
-        const QDateTime nextMidnight(QDate::currentDate().addDays(1),
-                                     QTime(0, 0, 5)); // +5 s: land safely
-                                                      // PAST the boundary
-        QTimer::singleShot(
-            QDateTime::currentDateTime().msecsTo(nextMidnight), this,
-            [this, self]() {
-                m_data.syncSchedules(QDate::currentDate());
-                m_data.expireDismissals(QDateTime::currentDateTime());
-    m_data.trimMoods(QDate::currentDate(),
-                     checkin::Rule().retentionDays); // §G.2: forgetting is
-                                                     // a domain promise
-                self(self); // re-arm for the following midnight
-            });
-    };
-    armMidnightRoll(armMidnightRoll);
-    m_pages->addWidget(new ArchivePage(&m_data, m_pages)); // index 5 — the quiet room
+    // The schedule roll and the midnight re-arm are the core's (AppCore).
+    m_pages->addWidget(new ArchivePage(&m_core.data(), m_pages)); // index 5 — the quiet room
     // index 6 — the assistant (v25). Appended LAST although its nav button
     // sits above Archive's, because the stack index is an identity other code
     // already relies on (showPage(5) is Archive in the screenshot tool and in
@@ -396,7 +283,7 @@ void Shell::build()
     // renumbered a page behind an unrelated feature's back — the classic
     // "index means position" trap. Visual order is the rail's business;
     // identity is the stack's.
-    m_chat = new ChatPage(&m_data, m_pages);
+    m_chat = new ChatPage(&m_core.data(), m_pages);
     m_pages->addWidget(m_chat);
 
     // Every page is built; from here on the stack's width is what decides how
@@ -453,7 +340,7 @@ void Shell::build()
     // slides over it, click-away closes. Found by runTaskDetail via
     // findChild from window(), so this line is still the panel's entire
     // integration.
-    new TaskDetailPanel(&m_data, body);
+    new TaskDetailPanel(&m_core.data(), body);
 
     rootLayout->addWidget(header);
     rootLayout->addWidget(body, 1);
@@ -462,7 +349,7 @@ void Shell::build()
     // A layout child between the pages and the phone's tab bar: it RESERVES
     // its strip, so no page paints under it. Hidden while idle, and on the
     // calendar, where the Now card is already the same sentence.
-    m_pill = new TrackingPill(&m_data, &m_tracker, central);
+    m_pill = new TrackingPill(&m_core.data(), &m_core.tracker(), central);
     connect(m_pill, &TrackingPill::openRequested, this,
             [this](const QString& eventId) {
                 showPage(0);
@@ -486,14 +373,16 @@ void Shell::build()
     // answers this. The rarer notes below still show on every shell: those
     // say something happened to the planner, which every platform must hear.
     QString startupNote = startupDiagnostic();
-    if (m_adopted)
+    if (m_core.adopted())
         startupNote = tr("Welcome — your existing planner was moved into "
                          "your account. ") + startupNote;
-    if (m_migrated)
+    if (m_core.migrated())
         startupNote = tr("Welcome to TickTimer — your existing data "
                          "moved in with the new name.");
-    if (!m_recoveryMessage.isEmpty())
-        startupNote = m_recoveryMessage; // rarer and more important: it wins
+    if (!m_core.recoveryMessage().isEmpty())
+        startupNote = m_core.recoveryMessage(); // rarer and more important: it wins
+    if (!m_core.earlySaveError().isEmpty()) // failed before any window existed
+        startupNote = tr("Save failed: %1").arg(m_core.earlySaveError());
     if (!m_pendingSay.isEmpty())
         startupNote = m_pendingSay; // said before there was a voice (say())
     if (!startupNote.isEmpty())
@@ -509,7 +398,7 @@ void Shell::build()
     connect(debugChord, &QShortcut::activated, this, [this]() {
         if (!m_debug) {
             m_debug = new DebugPanel(
-                m_afford, m_checkIn, m_alarms,
+                m_core.afford(), m_core.checkIn(), m_core.alarms(),
                 [this] { return m_chat->currentBriefing(); },
                 [this](const std::optional<QDateTime>& fake) {
                     // One rewire, every clock: the panel promises "the app
@@ -521,8 +410,8 @@ void Shell::build()
                              : std::function<QDateTime()>([] {
                                    return QDateTime::currentDateTime();
                                });
-                    m_afford->setNowProvider(now);
-                    m_checkIn->setNowProvider(now);
+                    m_core.afford()->setNowProvider(now);
+                    m_core.checkIn()->setNowProvider(now);
                     m_chat->nowProvider = now;
                 },
                 [this]() -> QString {
@@ -532,7 +421,7 @@ void Shell::build()
                     // itself worth demonstrating, but not by default.
                     m_chat->currentBriefing();
                     const verbs::HandleMap& handles = m_chat->handles();
-                    for (const Task& t : m_data.tasks()) {
+                    for (const Task& t : m_core.data().tasks()) {
                         if (t.done || t.archived || t.estimateMinutes != 0)
                             continue;
                         const int at = handles.taskIds.indexOf(t.id);
@@ -586,10 +475,10 @@ void Shell::build()
                     out << QString();
 
                     const QVector<alarms::Alarm>& schedule =
-                        m_alarms->schedule();
+                        m_core.alarms()->schedule();
                     if (schedule.isEmpty()) {
                         out << tr("(nothing scheduled in the next %1 hours)")
-                                   .arg(m_alarms->rule.horizonHours);
+                                   .arg(m_core.alarms()->rule.horizonHours);
                     }
                     for (const alarms::Alarm& a : schedule) {
                         out << QStringLiteral("%1  %2\n    %3\n    key=%4")
@@ -611,7 +500,7 @@ void Shell::build()
     // archive (archives are what version control is for). No UI, no
     // button — a file that exists if it is ever needed.
     m_chat->preApplyHook = [this]() {
-        const QString src = m_store.filePath();
+        const QString src = m_core.store().filePath();
         const QString dst = src + QStringLiteral(".pre-apply");
         QFile::remove(dst);
         QFile::copy(src, dst);
@@ -627,7 +516,7 @@ void Shell::build()
     // next question, not the next launch.
     m_chat->memoryBandProvider = [this]() {
         return memory::promptBand(
-            MemoryStore(MemoryStore::pathForUser(m_username)).load());
+            MemoryStore(MemoryStore::pathForUser(m_core.username())).load());
     };
 
     // LAST, on purpose. Everything above adds widgets, and adding widgets
@@ -697,6 +586,16 @@ void Shell::placeAccountButton(QToolButton* button)
         button->hide();
 }
 
+const QString& Shell::username() const
+{
+    return m_core.username();
+}
+
+QString Shell::dataFilePath() const
+{
+    return m_core.store().filePath();
+}
+
 void Shell::openCapture()
 {
     if (m_capture)
@@ -742,7 +641,7 @@ void Shell::setupNotifications()
     // click-to-raise only, and it carries no notification traffic.
 
     // ---- client 1: the Pomodoro's phase ends --------------------------------
-    connect(m_pomodoro, &PomodoroEngine::phaseEnded, this,
+    connect(m_core.pomodoro(), &PomodoroEngine::phaseEnded, this,
             [this](PomodoroEngine::Phase, PomodoroEngine::Phase next) {
                 // The preference is read AT FIRE TIME (derive-don't-store):
                 // unticking the box mid-phase silences the very next toast,
@@ -761,10 +660,10 @@ void Shell::setupNotifications()
                 spec.title = toBreak ? tr("Focus done") : tr("Break over");
                 spec.body =
                     toBreak ? tr("Time for a break — %1 on the clock.")
-                                  .arg(m_pomodoro->timeText())
+                                  .arg(m_core.pomodoro()->timeText())
                             : tr("Round %1 — %2 of focus. You've got this.")
-                                  .arg(m_pomodoro->round())
-                                  .arg(m_pomodoro->timeText());
+                                  .arg(m_core.pomodoro()->round())
+                                  .arg(m_core.pomodoro()->timeText());
                 spec.sound = ToastSpec::Sound::Phase;
                 m_notifier->announce(spec);
             });
@@ -782,7 +681,7 @@ void Shell::setupNotifications()
     // poll are one toast on a desktop, where cards stack in a corner. On
     // Android they are separate notifications, which is what a shade is
     // for — and that path never reaches here at all.
-    connect(m_alarms, &AlarmService::due, this,
+    connect(m_core.alarms(), &AlarmService::due, this,
             [this](const QVector<alarms::Alarm>& ready) {
                 if (!prefs::blockStartNotify()) // one agenda voice, one pref
                     return;
@@ -837,8 +736,8 @@ void Shell::closeEvent(QCloseEvent* event)
     // clears the crash insurance — both of which emit changed() and hence
     // already saved. The explicit save after is belt-and-braces (it also
     // covers the nothing-was-running case where stop() is a no-op).
-    m_tracker.stop();
-    m_store.save(m_data);
+    m_core.tracker().stop();
+    m_core.store().save(m_core.data());
     // The window's own memory is the DESKTOP's: DesktopShell::closeEvent
     // saves it and then calls this.
     event->accept();
@@ -858,7 +757,7 @@ Shell::~Shell()
         disconnect(m_pages, nullptr, this, nullptr);
 
     // Same reasoning, a different lifetime mismatch (v30.6). m_notifier is a
-    // MEMBER, so it dies with the members — right after this body. m_alarms
+    // MEMBER, so it dies with the members — right after this body. m_core.alarms()
     // is a QObject CHILD, so it dies later still, inside ~QObject. That
     // leaves a window in which the service is alive, its connection intact,
     // and the notifier its handler dereferences already gone. Nothing emits
@@ -868,8 +767,16 @@ Shell::~Shell()
     // Severing it here costs one line and closes the window while every
     // pointer involved is still valid — the same "last moment everything is
     // still true" argument as above.
-    if (m_alarms)
-        disconnect(m_alarms, nullptr, this, nullptr);
+    if (m_core.alarms())
+        disconnect(m_core.alarms(), nullptr, this, nullptr);
+    // Since slice S3 the core OUTLIVES this window, so the same argument now
+    // covers every core object that speaks through m_notifier.
+    if (m_core.afford())
+        disconnect(m_core.afford(), nullptr, this, nullptr);
+    if (m_core.checkIn())
+        disconnect(m_core.checkIn(), nullptr, this, nullptr);
+    disconnect(m_core.pomodoro(), nullptr, this, nullptr);
+    disconnect(&m_core, nullptr, this, nullptr);
 }
 
 void Shell::showPage(int index)
@@ -987,10 +894,10 @@ void Shell::buildProfileMenu(QMenu* menu)
     menu->clear();
 
     QAction* who = menu->addAction(
-        m_username.isEmpty()
+        m_core.username().isEmpty()
             ? tr("Not signed in")
-            : (m_sync ? tr("Signed in as %1").arg(m_username)
-                      : tr("%1 — working offline").arg(m_username)));
+            : (m_core.sync() ? tr("Signed in as %1").arg(m_core.username())
+                      : tr("%1 — working offline").arg(m_core.username())));
     who->setEnabled(false);
     menu->addSeparator();
 
@@ -1017,14 +924,14 @@ void Shell::buildProfileMenu(QMenu* menu)
 
     menu->addAction(tr("Settings"), this, &Shell::openSettings);
 
-    if (m_sync) {
+    if (m_core.sync()) {
         // The ⚠ is derived here, the same way the rail's Sync button derives
         // it — asked at the moment of display, never stored.
-        menu->addAction(m_sync->hasPendingConflict() ? tr("⚠  Sync")
+        menu->addAction(m_core.sync()->hasPendingConflict() ? tr("⚠  Sync")
                                                      : tr("Sync"),
                         this, &Shell::openSyncDialog);
     }
-    if (m_shareClient)
+    if (m_core.shareClient())
         menu->addAction(tr("Share"), this, &Shell::openSharingDialog);
     if (m_signInBtn)
         menu->addAction(tr("Sign in to sync"), this, &Shell::promptSignIn);
@@ -1036,8 +943,8 @@ void Shell::openSettings()
     // the dialog and the web kit no longer needs asyncify. Heap-allocated
     // with WA_DeleteOnClose - the dialog owns its own lifetime now that this
     // function returns before it closes; Qt deletes it after done().
-    auto* dialog = new SettingsDialog(this, MemoryStore::pathForUser(m_username),
-                                      m_username);
+    auto* dialog = new SettingsDialog(this, MemoryStore::pathForUser(m_core.username()),
+                                      m_core.username());
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     // The dialog wrote QSettings; now the pages re-read and re-tell their
     // widgets. Pull, not push: the dialog stays ignorant of who listens, and
@@ -1086,27 +993,27 @@ void Shell::signOut()
     // here, and close. Not a mid-life identity change: this window is
     // holding one account's planner and cannot become another's
     // (promptSignIn's guard says why). The next launch shows the login form.
-    if (!m_username.isEmpty())
-        session::clearDeviceToken(m_username);
+    if (!m_core.username().isEmpty())
+        session::clearDeviceToken(m_core.username());
     session::setLastUser(QString());
     QTimer::singleShot(0, qApp, &QCoreApplication::quit);
 }
 
 void Shell::openSyncDialog()
 {
-    if (!m_sync)
+    if (!m_core.sync())
         return; // no session: the caller should not have offered it
-    auto* dialog = new SyncDialog(m_sync, this);
+    auto* dialog = new SyncDialog(m_core.sync(), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
 
 void Shell::openSharingDialog()
 {
-    if (!m_shareClient)
+    if (!m_core.shareClient())
         return;
     auto* dialog =
-        new SharingDialog(m_shareClient, &m_data, &m_tracker, m_username, this);
+        new SharingDialog(m_core.shareClient(), &m_core.data(), &m_core.tracker(), m_core.username(), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
@@ -1120,15 +1027,15 @@ void Shell::promptSignIn()
             return; // chose to stay offline again
 
         // THE GUARD THAT MATTERS. This window is already holding
-        // data-<m_username>.json in memory and saving to it. Enabling sync
+        // data-<m_core.username()>.json in memory and saving to it. Enabling sync
         // for a DIFFERENT account would push this planner up as theirs and
         // pull theirs down over it — one tap, two planners destroyed. The
         // window cannot change identity mid-life, so a different account is
         // a refusal, not a switch.
-        if (dialog->loggedInUser().compare(m_username, Qt::CaseInsensitive)
+        if (dialog->loggedInUser().compare(m_core.username(), Qt::CaseInsensitive)
             != 0) {
             say(tr("That's a different account. Restart TickTimer to use it — "
-                   "this window is holding %1's planner.").arg(m_username),
+                   "this window is holding %1's planner.").arg(m_core.username()),
                 8000);
             return;
         }
@@ -1172,10 +1079,10 @@ void Shell::goOnline(const QString& serverUrl, const QString& token)
     // offline session's edits were never seen by any sync service, and asking
     // an undirty service to sync against a moved server means PULL — which
     // overwrites them.
-    if (m_sync) {
-        if (session::offlineEditsPending(m_username))
-            m_sync->markDirty();
-        m_sync->syncNow();
+    if (m_core.sync()) {
+        if (session::offlineEditsPending(m_core.username()))
+            m_core.sync()->markDirty();
+        m_core.sync()->syncNow();
     }
 }
 
@@ -1197,7 +1104,7 @@ void Shell::beginOffline(const QString& serverUrl,
     m_offlineServerUrl   = serverUrl;
     m_offlineServerField = serverField;
 
-    const QString token = session::deviceToken(m_username);
+    const QString token = session::deviceToken(m_core.username());
 
     // Say only what is true. v30.4.3: the first field run started offline with
     // no device token — which is the normal state for anyone upgrading from
@@ -1220,8 +1127,8 @@ void Shell::beginOffline(const QString& serverUrl,
     // an offline session has no SyncService, so its changes are invisible to
     // the one constructed afterwards. Persisted, because "offline session"
     // very often ends with closing the app.
-    connect(&m_data, &AppData::changed, this, [this]() {
-        session::setOfflineEditsPending(m_username, true);
+    connect(&m_core.data(), &AppData::changed, this, [this]() {
+        session::setOfflineEditsPending(m_core.username(), true);
     });
 
     // A silent retry needs something to retry WITH. Without a remembered
@@ -1266,7 +1173,7 @@ void Shell::beginOffline(const QString& serverUrl,
             // and forget it — the next launch will ask for a password, which
             // is the honest thing to ask for.
             m_reconnect->stop();
-            session::clearDeviceToken(m_username);
+            session::clearDeviceToken(m_core.username());
             say(tr("This device is no longer signed in. Log in again to "
                    "sync."));
         }
@@ -1280,14 +1187,9 @@ void Shell::beginOffline(const QString& serverUrl,
     // short enough that walking back into Wi-Fi feels like it just worked.
     m_reconnect->setInterval(60 * 1000);
     connect(m_reconnect, &QTimer::timeout, this, [this]() {
-        m_reconnectClient->resumeSession(session::deviceToken(m_username));
+        m_reconnectClient->resumeSession(session::deviceToken(m_core.username()));
     });
     m_reconnect->start();
-}
-
-QString Shell::plannerError() const
-{
-    return m_store.errorMessage();
 }
 
 void Shell::enableSync(const QString& serverUrl, const QString& token)
@@ -1295,11 +1197,12 @@ void Shell::enableSync(const QString& serverUrl, const QString& token)
     // v30.2 — beginOffline()'s retry can reach this mid-session, and the
     // window may only have one sync stack: a second would mean two services
     // racing to push the same planner, and two Sync buttons in the rail.
-    if (m_sync)
+    if (m_core.sync())
         return;
 
-    m_syncClient = new SyncClient(serverUrl, token, this);
-    m_sync       = new SyncService(&m_data, m_syncClient, m_username, this);
+    // The clients and the service are the core's (slice S3): it owns them
+    // and outlives this window. What stays here is the glass - the buttons.
+    m_core.enableSync(serverUrl, token);
 
     // The button sits BELOW the rail's stretch — pinned to the bottom, away
     // from the page navigation it isn't part of. Same objectName as the nav
@@ -1320,7 +1223,7 @@ void Shell::enableSync(const QString& serverUrl, const QString& token)
     //
     // Cleared only on a SUCCESSFUL sync. A failed one must leave the flag
     // standing, or one bad moment loses the work permanently.
-    if (session::offlineEditsPending(m_username)) {
+    if (session::offlineEditsPending(m_core.username())) {
         // MARK DIRTY FIRST, and the order is the whole point (v30.4.5).
         //
         // syncNow() alone was not just insufficient, it was dangerous: with
@@ -1329,14 +1232,14 @@ void Shell::enableSync(const QString& serverUrl, const QString& token)
         // Marked dirty, the same situation is a CONFLICT — and a conflict is
         // a question put to a human, which is exactly what an unresolvable
         // divergence deserves.
-        m_sync->markDirty();
+        m_core.sync()->markDirty();
 
-        connect(m_sync, &SyncService::finished, this,
+        connect(m_core.sync(), &SyncService::finished, this,
                 [this](bool ok, const QString&) {
             if (ok)
-                session::setOfflineEditsPending(m_username, false);
+                session::setOfflineEditsPending(m_core.username(), false);
         });
-        QTimer::singleShot(0, m_sync, &SyncService::syncNow);
+        QTimer::singleShot(0, m_core.sync(), &SyncService::syncNow);
     }
 
     // Auto-sync on: edits push themselves 5s after a burst goes quiet.
@@ -1344,23 +1247,23 @@ void Shell::enableSync(const QString& serverUrl, const QString& token)
     // decision (never auto-WHO-WINS). With no dialog open, the nudge is
     // the Sync button itself turning ⚠; opening it shows the resolution
     // box (SyncDialog checks hasPendingConflict on construction).
-    m_sync->setAutoSync(true);
+    m_core.sync()->setAutoSync(true);
     // The ⚠ is DERIVED from service state after every event, never toggled
     // by the events themselves — an event-toggled icon can strand (a failed
     // force-push once left ⚠ lit with no conflict behind it). Derive,
     // don't store: the same §3.5 rule, applied to one glyph.
     const auto reflectSyncState = [this, b]() {
-        b->setText(m_sync->hasPendingConflict() ? tr("⚠  Sync")
+        b->setText(m_core.sync()->hasPendingConflict() ? tr("⚠  Sync")
                                                 : tr("⇅  Sync"));
-        b->setToolTip(m_sync->hasPendingConflict()
+        b->setToolTip(m_core.sync()->hasPendingConflict()
                           ? tr("A sync conflict needs your decision — "
                                "click to choose which version wins.")
                           : tr("Auto-sync is on; edits push themselves. "
                                "Click to sync manually or pull."));
     };
-    connect(m_sync, &SyncService::conflictDetected, this,
+    connect(m_core.sync(), &SyncService::conflictDetected, this,
             [reflectSyncState](int) { reflectSyncState(); });
-    connect(m_sync, &SyncService::finished, this,
+    connect(m_core.sync(), &SyncService::finished, this,
             [reflectSyncState](bool, const QString&) { reflectSyncState(); });
     reflectSyncState();
 
@@ -1368,7 +1271,6 @@ void Shell::enableSync(const QString& serverUrl, const QString& token)
     // only once a session token exists, so this is their shared front door.
     // The client is created ONCE here (it holds the token); the dialog is
     // created per click and thrown away — services persist, glass doesn't.
-    m_shareClient = new ShareClient(serverUrl, token, this);
     auto* shareBtn = new QToolButton(this);
     shareBtn->setObjectName("nav");
     shareBtn->setText(tr("👥  Share"));
@@ -1445,17 +1347,17 @@ Kind pick()
     return kindFor(currentPlatform(), screenIsCompact());
 }
 
-std::unique_ptr<Shell> make(Kind kind, const QString& username)
+std::unique_ptr<Shell> make(Kind kind, AppCore& core)
 {
     switch (kind) {
     case Kind::Ios:
-        return std::make_unique<IosShell>(username);
+        return std::make_unique<IosShell>(core);
     case Kind::Android:
-        return std::make_unique<AndroidShell>(username);
+        return std::make_unique<AndroidShell>(core);
     case Kind::Desktop:
         break;
     }
-    return std::make_unique<DesktopShell>(username);
+    return std::make_unique<DesktopShell>(core);
 }
 
 } // namespace shell

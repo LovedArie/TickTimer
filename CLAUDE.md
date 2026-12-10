@@ -89,7 +89,7 @@ diagram is `diagrams/app_architecture.*`.
 **The core spine — one signal drives everything.** `AppData` is the aggregate
 root: it privately owns every container, exposes read-only accessors, enforces
 every integrity rule in its mutation methods, and ends each mutation with
-`emit changed()`. `Shell` (the window, `MainWindow` until shells slice S1) connects that one signal to the autosave; pages
+`emit changed()`. `AppCore` connects that one signal to the autosave; pages
 connect it to their refresh. AppData never knows the UI exists. **Put new rules
 in AppData, never in a page** — otherwise the next screen re-implements them and
 one day forgets.
@@ -109,7 +109,7 @@ The recurring shape across the networked and AI arcs is **wire / pure brain /
 policy / glass**. When adding a networked feature, follow the existing family
 rather than inventing a fifth pattern.
 
-**Three shells, one base** (`design-addendum-shells.md`, slices S1 and S2 shipped).
+**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S3 shipped).
 The window is `Shell`; nobody builds one directly. `main()` asks the pure
 `shell::kindFor(Platform, compactScreen)` (`ShellKind.h`, no Qt) once, records
 the answer with `shell::choose()`, and `shell::make()` builds the leaf:
@@ -119,12 +119,22 @@ status bar and window memory are `DesktopShell`'s; the tab bar, avatar,
 chevron and big + are `PhoneShell`'s. They reach `Shell` through protected
 virtual **hooks** (`buildChrome(ChromeSlot)`, `say`, `pageChanged`,
 `featuresChanged`, ...) that have do-nothing bodies. **Construction is two
-phases:** `Shell`'s constructor loads data and builds no widget; each leaf is
+phases:** `Shell`'s constructor builds no widget; each leaf is
 `final` and its constructor ends with `build()`, because a base constructor
 cannot reach a subclass's virtual. New shell-only chrome goes in the leaf,
 never behind an `if` in `Shell.cpp`. `TICKTIMER_SHELL=desktop|
 ios|android` forces the shell; `TICKTIMER_COMPACT` is kept as an alias for
-`android`. A test builds the leaf it means (`DesktopShell w;`), never `Shell`.
+`android`.
+
+**The core is not the window** (slice S3). `AppCore` owns `AppData`,
+`JsonStore`, `TrackerService` and the services (Pomodoro, alarms, nudges,
+check-in, sync); `main()` builds it **first** and a shell only borrows it
+(`DesktopShell w(core);`), so the core must be declared before the shell and
+dies after it. `AppCore` has no widget and no voice: it emits `saveFailed()`
+and the shell says it. It lives in the CMake list `CORE_SOURCES`, and the
+target `core_without_widgets` compiles it without Qt Widgets on the include
+path — the day it includes a widget header, the build breaks. A test builds a
+core, then the leaf it means (`AppCore core; DesktopShell w(core);`).
 
 **UI update strategy is mixed on purpose.** Most pages rebuild/derive on
 `changed()`. The two task lists are Qt model/view (`TaskSnapshotModel` →
@@ -153,8 +163,8 @@ that tests already pin — never a second implementation of them.
 
 ## Conventions that bite
 
-- **New source files must be added to `CMakeLists.txt`** — to `DOMAIN_SOURCES`
-  or `UI_SOURCES`, and **headers are listed alongside .cpp on purpose** (AUTOMOC
+- **New source files must be added to `CMakeLists.txt`** — to `DOMAIN_SOURCES`,
+  `CORE_SOURCES` or `UI_SOURCES`, and **headers are listed alongside .cpp on purpose** (AUTOMOC
   only mocs what the target lists; a missing header is the classic "undefined
   reference to vtable").
 - **`test_domain` / `test_taskmodel` / `test_nlp` link without Qt Widgets.**

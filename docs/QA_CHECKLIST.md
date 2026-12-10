@@ -339,6 +339,19 @@ the last row.*
 - [ ] Android **tablet**, 840dp or wider: the tagline and "Welcome, x" are
       gone from the header. This is the one intended change.
 
+### Slice S3 — the core is not the window
+
+*Built and tested on Linux with Qt 6.4. Nothing on screen should differ.*
+
+- [ ] `tools\run-tests.bat` on Windows: all six suites green.
+- [ ] Start, add a task, close, start again: the task is there (autosave).
+- [ ] Kill the app while a block is tracking, start again: the "recovered"
+      note shows and the segment exists.
+- [ ] A block alarm fires on the desktop, and on the Android phone with the
+      app closed (the schedule reached the OS).
+- [ ] Log in: Sync and Share appear, and a sync completes.
+- [ ] Start offline, then bring the server back: "Back online" and a sync.
+
 ## Known and expected — not bugs
 
 - **Memory does not sync.** It stays on this machine. That is the trade the

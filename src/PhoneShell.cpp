@@ -17,8 +17,8 @@
 #include <QScreen>
 #include <QVBoxLayout>
 
-PhoneShell::PhoneShell(shell::Kind kind, const QString& username)
-    : Shell(kind, username)
+PhoneShell::PhoneShell(shell::Kind kind, AppCore& core)
+    : Shell(kind, core)
 {
     // No build() here: this is not the final class. IosShell and
     // AndroidShell call it, when the object is whole.

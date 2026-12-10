@@ -44,8 +44,8 @@ bool isReachable(const QRect& frame)
 }
 } // namespace
 
-DesktopShell::DesktopShell(const QString& username)
-    : Shell(shell::Kind::Desktop, username)
+DesktopShell::DesktopShell(AppCore& core)
+    : Shell(shell::Kind::Desktop, core)
 {
     // LAST, and only here: this class is final, so the object is already a
     // whole DesktopShell and build()'s hooks reach the overrides below.

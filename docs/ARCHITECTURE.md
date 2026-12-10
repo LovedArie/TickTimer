@@ -362,8 +362,9 @@ a requirement there becomes a decision when its phase is picked up.
 
 **Decisions for the shell split** (PROPOSED 2026-12-10) are SH-1 … SH-7 in
 `design-addendum-shells.md`: three shells chosen once by platform, the core
-out of the window, and one contract (`CorePort`) between them. Slices S1 and
-S2 have shipped: §5.2 and §6.4 above name `Shell` and the shell choice, and
+out of the window, and one contract (`CorePort`) between them. Slices S1 to
+S3 have shipped (S3: `AppCore` owns the data and the services, and a shell
+borrows it): §5.2 and §6.4 above name `Shell` and the shell choice, and
 the chrome §6.5 describes now lives in `PhoneShell` (the phone's) and
 `DesktopShell` (the rail, tray, status bar and window memory).
 

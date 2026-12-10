@@ -14,6 +14,7 @@
 #include "WheelGuard.h"
 #include "WebNav.h"  // UX-3: the web build's Back
 #include "WebPerf.h" // UX-11: the web build's probe HUD marks
+#include "AppCore.h"
 #include "Shell.h"
 
 #include <QMessageBox>
@@ -165,6 +166,7 @@ int main(int argc, char* argv[])
     LoginDialog login(serverUrl, fixedServer.isEmpty()
                                      ? LoginDialog::ServerField::Editable
                                      : LoginDialog::ServerField::Fixed);
+    std::unique_ptr<AppCore> core; // declared FIRST: destroyed LAST
     std::unique_ptr<Shell> window;
 
     QObject::connect(&login, &QDialog::finished, &app, [&](int result) {
@@ -182,7 +184,10 @@ int main(int argc, char* argv[])
         if (!login.deviceToken().isEmpty())
             session::setDeviceToken(login.loggedInUser(), login.deviceToken());
 
-        window = shell::make(shellKind, login.loggedInUser());
+        // THE CORE FIRST (slice S3): the planner is loaded by the core, and
+        // the window only borrows it. `core` is declared before `window`
+        // below, so it is destroyed after it.
+        core = std::make_unique<AppCore>(login.loggedInUser());
 
         // THE FORMAT FLOOR (design-addendum-format-floor.md). Checked before
         // any of the sync wiring below and before show(): a planner written
@@ -190,17 +195,20 @@ int main(int argc, char* argv[])
         // the user should see, let alone edit. Refusing here rather than
         // inside the window keeps the decision where the app's lifetime is
         // decided.
-        if (window->plannerRefused()) {
+        if (core->plannerRefused()) {
             auto* box = new QMessageBox(
                 QMessageBox::Critical,
                 QObject::tr("TickTimer cannot open this planner"),
-                window->plannerError(), QMessageBox::Ok);
+                core->plannerError(), QMessageBox::Ok);
             box->setAttribute(Qt::WA_DeleteOnClose);
             QObject::connect(box, &QDialog::finished, &app,
                              [&app]() { app.exit(1); });
             box->open();
             return;
         }
+        // Only NOW a window: nothing is ever built over a refused planner.
+        window = shell::make(shellKind, *core);
+
         // Sync needs two things login just produced: where the server is,
         // and the session token proving who we are. Handed over once, here
         // — the window never sees a password. Note we ask the DIALOG for the

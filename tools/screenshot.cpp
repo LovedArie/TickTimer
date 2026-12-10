@@ -37,6 +37,7 @@
 
 #include "AppData.h"
 #include "JsonStore.h"
+#include "AppCore.h"
 #include "Shell.h"
 #include "PlannerPage.h"
 #include "Segment.h"
@@ -169,7 +170,8 @@ int main(int argc, char* argv[])
     // screenshot is of the shell a device would really get.
     const shell::Kind shellKind = shell::pick();
     shell::choose(shellKind);
-    const std::unique_ptr<Shell> windowOwner = shell::make(shellKind);
+    AppCore core; // first: the window borrows it (slice S3)
+    const std::unique_ptr<Shell> windowOwner = shell::make(shellKind, core);
     Shell& window = *windowOwner;
     // Optional 4th/5th arguments: window size — lets the tool render the
     // COMPACT layout ("what will this look like on a phone?") without

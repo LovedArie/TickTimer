@@ -1,6 +1,6 @@
 # Design addendum — Three shells, one core, one contract
 
-**Status: slices S1 and S2 shipped 2026-12-10; S3 to S8 are PROPOSED.** Written 2026-12-10 against
+**Status: slices S1, S2 and S3 shipped 2026-12-10; S4 to S8 are PROPOSED.** Written 2026-12-10 against
 `3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
 this arc: *"We do not write code without documentation."* Continues the
 decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
@@ -480,6 +480,30 @@ it includes reaches for a widget, that target stops compiling. Same idea as
 *Risk.* Destruction order. The shell must die before the core it borrows.
 `main()` declares the core first, so it is destroyed last; every test site
 does the same.
+
+**Shipped 2026-12-10.** What was measured:
+
+| | Before S3 | After S3 |
+|---|---|---|
+| Core members owned by `Shell` | 11 | 0 (one `AppCore&`) |
+| `Shell.h` includes of `AppData.h`, `JsonStore.h`, `TrackerService.h` | 3 | 0 |
+| `core_without_widgets` | did not exist | compiles |
+| Suites on Linux, Qt 6.4 | 5 green, `ui` 171 of 173 | 5 green, `ui` 173 of 175 (the same 2 wheel tests) |
+
+Two tests are new: `theCoreLoadsMutatesAndAutosavesWithNoWindow` and
+`twoShellsInARowShowTheSameCore`. 24 test sites now build a core, then a
+shell. `main()` no longer builds a window at all over a refused planner.
+
+Three things this slice did **not** move, on purpose: the offline retry
+timer, the persona the nudge speaks in, and the policy around the first sync
+after an offline session. Each touches `say()` or a dialog, so each stays in
+the shell until `CorePort` (S4) gives the core a way to ask.
+
+One ordering fact changed. The core now rolls the schedules **before** any
+page exists, where the window used to do it after. The alarm schedule it
+derived then had no listener, so the shell asks for one `republish()` after it
+connects its notifier. Not verified here: Windows with Qt 6.11, the APK, the
+web build.
 
 ### S4 · The contract (SH-4)
 

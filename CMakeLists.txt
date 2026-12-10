@@ -128,6 +128,15 @@ set(DOMAIN_SOURCES
     src/NavStack.cpp
 )
 
+# ---- the core: the app without its window (shells slice S3) ---------------
+# AppCore owns the data, the store, the tracker and the services. It may use
+# Qt Network (sync, share, nudges) and must NEVER use Qt Widgets: three
+# shells share it. `core_without_widgets`, further down, is the proof.
+set(CORE_SOURCES
+    include/AppCore.h
+    src/AppCore.cpp
+)
+
 set(UI_SOURCES
     include/ActivitiesPage.h
     # v31 — the editor an Activity never had. Header listed beside the .cpp
@@ -306,6 +315,7 @@ set(UI_SOURCES
 
 qt_add_executable(ticktimer
     ${DOMAIN_SOURCES}
+    ${CORE_SOURCES}
     ${UI_SOURCES}
     src/main.cpp
     # WIN32-only: the .rc compiles to the embedded icon + version metadata.
@@ -600,6 +610,17 @@ if(TICKTIMER_DESKTOP)
 
 enable_testing()
 
+# ---- the architecture test for the core (shells slice S3) -----------------
+# Compiles AppCore.cpp with Qt Core, Gui and Network on the include path and
+# NOT Qt Widgets. The day AppCore, or any header it includes, reaches for a
+# widget, this target stops compiling. It is the same idea as test_domain
+# linking without Widgets, one layer up. An OBJECT library: nothing links it,
+# so it costs one compile and proves one thing.
+qt_add_library(core_without_widgets OBJECT ${CORE_SOURCES})
+target_include_directories(core_without_widgets PRIVATE include)
+target_link_libraries(core_without_widgets PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Network)
+
 qt_add_executable(test_domain
     ${DOMAIN_SOURCES}
     tests/test_domain.cpp
@@ -702,6 +723,7 @@ set_tests_properties(taskmodel PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen
 # tombstone, guaranteed to resurrect the failure if the fix is ever undone.
 qt_add_executable(test_ui
     ${DOMAIN_SOURCES}
+    ${CORE_SOURCES}
     ${UI_SOURCES}
     tests/test_ui.cpp
 )
@@ -745,7 +767,8 @@ option(BUILD_TOOLS "Build developer tools (README screenshot generator)" OFF)
 if(BUILD_TOOLS)
     qt_add_executable(screenshot-tool
         ${DOMAIN_SOURCES}
-        ${UI_SOURCES}
+        ${CORE_SOURCES}
+    ${UI_SOURCES}
         tools/screenshot.cpp
     )
     target_include_directories(screenshot-tool PRIVATE include)

@@ -32,7 +32,7 @@ class PhoneShell : public Shell
 
 protected:
     // `kind` says which leaf this is; it travels up to Shell.
-    PhoneShell(shell::Kind kind, const QString& username);
+    PhoneShell(shell::Kind kind, AppCore& core);
 
     // ---- Shell's hooks ----------------------------------------------------
     void prepareWindow() override;

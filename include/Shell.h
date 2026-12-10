@@ -21,7 +21,8 @@
 // protected virtual HOOKS declared below. Slice S3 moves the core out to
 // AppCore.
 //
-// Ownership picture (worth drawing once and remembering forever):
+// Ownership picture BEFORE slice S3 (kept: it is now AppCore's picture, and
+// this window borrows the three boxes instead of owning them):
 //
 //   Shell
 //    ├── AppData        (the data, and its rules)
@@ -41,10 +42,7 @@
 // is now structurally impossible — the design-doc §4 strategy realized.
 // ---------------------------------------------------------------------------
 
-#include "AppData.h"
-#include "JsonStore.h"
 #include "LoginDialog.h" // ServerField: a nested enum cannot be forward-declared
-#include "TrackerService.h"
 
 #include <QMetaObject>
 
@@ -55,6 +53,7 @@
 
 #include <QMainWindow>
 
+class AppCore;
 class AlarmService;
 class Notifier;
 class AffordabilityService;
@@ -94,7 +93,8 @@ Kind pick();
 
 // Build the leaf class for `kind`. The ONE place that maps a Kind to a
 // class, so main() and the screenshot tool cannot drift apart.
-std::unique_ptr<Shell> make(Kind kind, const QString& username = QString());
+// The shell BORROWS `core`: build the core first, destroy it last.
+std::unique_ptr<Shell> make(Kind kind, AppCore& core);
 
 } // namespace shell
 
@@ -127,14 +127,8 @@ public:
     void beginOffline(const QString& serverUrl,
                       LoginDialog::ServerField serverField);
 
-    // v31 — the format floor (design-addendum-format-floor.md). True when the
-    // planner on disk was written by a NEWER TickTimer and was therefore not
-    // opened at all. main() checks this BEFORE show(): a window built over a
-    // refused planner must never reach the screen, because everything in it
-    // would be a lie the user could then edit and autosave. plannerError()
-    // carries the sentence naming both versions.
-    bool    plannerRefused() const { return m_plannerRefused; }
-    QString plannerError() const;
+    // plannerRefused() / plannerError() moved to AppCore in slice S3: main()
+    // asks the CORE, before any shell is built.
 
 private:
     // v30.4.3 — the two halves of coming back online, shared by the silent
@@ -154,11 +148,10 @@ protected:
     // "which shell am I?" a fact of the object's type rather than something
     // re-asked from the screen.
     //
-    // The logged-in username scopes local storage to this account
-    // (data-<username>.json) and the sync-state keys. An empty one - what
-    // every test that builds a bare shell passes - keeps using the legacy
-    // global file unchanged.
-    Shell(shell::Kind kind, const QString& username);
+    // The core is BORROWED (slice S3): it was built before this window and
+    // must outlive it. It carries the account - an empty username, which is
+    // what a bare test core has, means the legacy global data file.
+    Shell(shell::Kind kind, AppCore& core);
 
 public:
 
@@ -256,8 +249,8 @@ protected:
     QWidget*     centralArea() const { return m_central; }
     PlannerPage*    planner() const { return m_planner; }
     ActivitiesPage* activities() const { return m_activities; }
-    const QString&  username() const { return m_username; }
-    QString dataFilePath() const { return m_store.filePath(); }
+    const QString&  username() const;
+    QString dataFilePath() const;
     bool    pageIsPushed() const { return m_pageNavToken != 0; }
     void    openCapture(); // the quick-add overlay (Ctrl+N)
 
@@ -287,14 +280,9 @@ private:
 
     void applyChromeMode(responsive::Mode mode);
 
-    // Declaration ORDER matters here, and it's a genuine C++ lesson:
-    // members are constructed top-to-bottom and destroyed bottom-to-top.
-    // TrackerService holds a pointer to AppData, so AppData is declared
-    // FIRST (born first, dies last) — the tracker can never outlive the
-    // data it points into.
-    AppData        m_data;
-    JsonStore      m_store;
-    TrackerService m_tracker;
+    // THE CORE, borrowed (slice S3). The data, the store, the tracker and
+    // the services live there now; this window owns widgets and a voice.
+    AppCore& m_core;
 
     QStackedWidget* m_pages = nullptr;
 
@@ -307,14 +295,10 @@ private:
     // width. A desktop user who narrows a window is rearranging a desktop app;
     // they must not lose Archive, Ctrl+B or the rail because of it. See
     // docs/design-addendum-shells.md, SH-1.
-    bool m_plannerRefused = false; // set in the constructor by a TooNew load
     const shell::Kind m_kind;
 
     // Phase one's findings, said by build() once there is a window.
     bool    m_built    = false;
-    bool    m_migrated = false;
-    bool    m_adopted  = false;
-    QString m_recoveryMessage;
     QString m_pendingSay; // a say() from before the notifier existed
 
     // The skeleton the leaves add their chrome to.
@@ -354,20 +338,13 @@ private:
     bool m_tearingDown   = false;
     class QHBoxLayout* m_headerLayout = nullptr; // margins tighten when narrow
     PlannerPage*  m_planner = nullptr; // typed: Settings re-applies prefs here
-    PomodoroEngine* m_pomodoro     = nullptr; // app-lifetime, like m_tracker
-    PomodoroLink*   m_pomodoroLink = nullptr; // engine→tracker adapter
-    AlarmService*   m_alarms  = nullptr;       // owns the whole schedule
     // HOW THE APP SPEAKS, chosen once at construction (v30.6). A
     // unique_ptr and not a QObject child: Notifier has no signals and no
     // place in a widget tree, so plain exclusive ownership is the honest
     // tool. Destroyed with the window, deterministically.
     std::unique_ptr<Notifier> m_notifier;
-    AffordabilityService* m_afford = nullptr;  // "Lab 4 is looking tight" (v28)
-    CheckInService* m_checkIn = nullptr;       // the morning knock (v28.2p2)
     ChatPage*       m_chat    = nullptr;       // typed: the check-in opens it
     DebugPanel*     m_debug   = nullptr;       // lazy; Ctrl+Shift+D (v28.10)
-    QString       m_username; // scopes local storage + sync state
-    SyncClient*   m_syncClient  = nullptr;
     // v30.2 — the offline retry. Non-null only between beginOffline() and
     // the first successful resume, after which it stops and is never armed
     // again: once sync exists, keeping a login timer alive would be a second
@@ -378,7 +355,5 @@ private:
     QString            m_offlineServerUrl;
     LoginDialog::ServerField m_offlineServerField =
         LoginDialog::ServerField::Editable;
-    SyncService*  m_sync        = nullptr;
-    ShareClient*  m_shareClient = nullptr; // share & compare (needs the token)
     QuickCaptureOverlay* m_capture = nullptr; // Ctrl+N global quick-add (v21.1)
 };

@@ -17,5 +17,5 @@ class IosShell final : public PhoneShell
     Q_OBJECT
 
 public:
-    explicit IosShell(const QString& username = QString());
+    explicit IosShell(AppCore& core);
 };

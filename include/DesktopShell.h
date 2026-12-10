@@ -32,9 +32,8 @@ class DesktopShell final : public Shell
     Q_OBJECT
 
 public:
-    // The default argument is the bare window every older test builds: no
-    // account, the legacy global data file.
-    explicit DesktopShell(const QString& username = QString());
+    // Borrows the core; build the core first (slice S3).
+    explicit DesktopShell(AppCore& core);
 
 protected:
     // ---- Shell's hooks ----------------------------------------------------
