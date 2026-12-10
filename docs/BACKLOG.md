@@ -72,6 +72,7 @@ lines below.*
 - **B11** **The iPhone web app feels slow.** Measured in an emulated phone 2026-12-10 (`design-addendum-ios-performance.md`): it is paint-bound. IP-1 to IP-5 are built (ratio cap, HUD, stock kit, brotli and hashed names). Owed before the next deploy: run `build-wasm.bat` once on Windows, and update the live Caddyfile to the example. Still owed: the same readings on a real iPhone with `?probe`, into `QA_CHECKLIST.md`.
 - **B16** **iPhone: the week view costs 20 to 21 ms a frame** when flicked (budget 16.7), and the Calendar tab now opens it in one tap. It is `AgendaWidget` paint (`design-addendum-ios-shell.md`, "Built"; performance addendum section 5). Shared file: say before touching.
 - **B17** **iPhone chrome, what shared widgets still owe** (`design-addendum-ios-shell.md`): pause and tap-to-open on `TrackingPill` (I4); the planner's own "Today" row doubles the top bar title; the avatar menu rows are 23 px, under the 44 pt target.
+- **B18** **The month view pans sideways on a phone**: the caption under the grid ("Each dot is a day's focus level...") is one unwrapped label in `MonthReviewPage`, so the page is wider than 390 px. Seen 2026-12-10 while measuring B16; shared page, not touched.
 - **B9** **Changing a block's recurrence destroys a rule with no confirmation
   and no scope question.** Even by deliberate click, picking "Does not repeat"
   removes the whole Schedule instantly. This is the same missing question as

@@ -1,0 +1,39 @@
+@startuml agenda_block_tile
+' ---------------------------------------------------------------------------
+' agenda_block_tile — docs/design-addendum-agenda-paint.md (AP-1, PROPOSED
+' 2026-12-10). How one calendar block is painted before (curved paths every
+' frame) and after (corners copied from a cached tile, the rest plain fills).
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title One calendar block: before and after AP-1
+
+rectangle "1. Before: every frame, per block" as before {
+  card "rounded rectangle + border\n(curved path, smoothed)" as b1
+  card "same shape again,\nclipped to the 5 px stripe" as b2
+  card "bar track + up to 3 bar pieces\n(4 more curved paths)" as b3
+  b1 -down-> b2
+  b2 -down-> b3
+}
+
+rectangle "2. Once per colour" as once {
+  card "the TILE: a small block\ndrawn with the same calls" as tile
+}
+
+rectangle "3. After: every frame, per block" as after {
+  card "4 corners\ncopied from the tile" as a1
+  card "4 edges\n1 px slice of the tile, stretched" as a2
+  card "stripe + middle\nplain fills (Qt's fast path)" as a3
+  a1 -down-> a2
+  a2 -down-> a3
+}
+
+tile -right-> a1 : cached by colours,\nradius, pixel ratio
+before -[hidden]right-> once
+
+note bottom of after
+  Falls back to 1 (Before) when the pixel ratio
+  is not a whole number, the block is too small
+  for four corners, or the painter is faded.
+end note
+@enduml
