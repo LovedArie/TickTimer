@@ -72,7 +72,7 @@ one plain sentence if it fails.
 |---|---|---|
 | 1 | Load `secrets\signing.env` | the file, the keystore or one of the four names is missing |
 | 2 | `adb devices` | no phone, more than one, or the phone says `unauthorized` |
-| 3 | Build the release APK (`build-android\`) | the build fails |
+| 3 | Build the release APK: `cmake --build build-android --target apk` | the build fails, or `build-android\` was never configured |
 | 4 | `apksigner sign` (AI-2) | wrong password or alias |
 | 5 | `apksigner verify` | the signature does not verify |
 | 6 | `aapt2 dump badging`: `versionName` equals `Version.h` | the stale-version trap in `CLAUDE.md` |
@@ -120,19 +120,31 @@ Either copy that file to `secrets\release.keystore`, or leave it where it is
 and set `KEYSTORE_FILE` to its path. **It must be the same key** the phone's
 installed app was signed with. Do not create a new one.
 
+## What the script does not do for you (as written)
+
+- **It does not configure `build-android\` the first time.** That is done
+  once in Qt Creator: Android kit, build directory `build-android`, build
+  type **Release**, signing **off** (the script signs). After that the script
+  rebuilds by itself. The exact `qt-cmake` command line for this PC was not
+  known when the script was written, and a guessed one that half-works is
+  worse than a clear message.
+- `tools\install-android.bat nobuild` skips step 3 and signs and installs
+  the APK that is already built.
+- A password that contains a double quote (`"`) cannot be read from
+  `signing.env`. Every other character is fine, `!` and `=` included.
+
 ## Explicitly NOT done
 
-- No script yet. It is written after this is agreed.
 - No uninstall, ever, from the script.
 - No Play Store upload, no CI signing (backlog F30 has its own design).
 - No install over Wi-Fi; USB only.
 
 ## Not verified
 
-- The exact Qt and Android SDK paths on the owner's PC. The script will find
-  them the way `sign-apk.bat` and `build-wasm.bat` do, and say what it
-  looked for when it finds nothing.
-- How step 3 is run from a command line on this project today. `ANDROID.md`
-  builds from Qt Creator; `sign-apk.bat` expects
-  `build-android\android-build\build\outputs\apk\release\`. The first
-  job when writing the script is to make that build repeatable.
+- **The whole script.** Not one line of it has run. Batch files fail in ways
+  that only show on Windows.
+- That the `apk` target leaves the unsigned release APK where
+  `sign-apk.bat` already expects it:
+  `build-android\android-build\build\outputs\apk\release\`.
+- The Android SDK location. The script uses `ANDROID_SDK_ROOT`, else
+  `%LOCALAPPDATA%\Android\Sdk`, the same place `sign-apk.bat` looks.

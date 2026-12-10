@@ -343,7 +343,8 @@ the last row.*
 
 *Built and tested on Linux with Qt 6.4. Nothing on screen should differ.*
 
-- [ ] `tools\run-tests.bat` on Windows: all six suites green.
+- [x] `tools\run-tests.bat` on Windows: all six suites green.
+      *Run by the owner 2026-12-10 on `shells-s3` (`b5c0b04`): all pass.*
 - [ ] Start, add a task, close, start again: the task is there (autosave).
 - [ ] Kill the app while a block is tracking, start again: the "recovered"
       note shows and the segment exists.
@@ -376,3 +377,18 @@ usually contains the answer:
 Plus `test-results.txt`, and — for anything touching stored data — the actual
 `data-<you>.json` or `memory-<you>.md`. **The files are the evidence; a
 description of them is not.**
+
+## 7. `tools\install-android.bat` *(`design-addendum-android-install.md`)*
+
+*Written on Linux and never run. Every row is a first run.*
+
+- [ ] No `secrets\signing.env`: the script stops and says to copy the
+      template. Nothing else happens.
+- [ ] A value left empty: it names the **variable**, and no password is
+      printed anywhere in the window.
+- [ ] Phone unplugged: it stops at "No phone found", **before** building.
+- [ ] Phone plugged in, "Allow USB debugging?" not answered: it says so.
+- [ ] Full run: `[1/5]` to `[5/5]`, then `[OK]`, and the app opens on the
+      phone at the version in `Version.h` with the planner still there.
+- [ ] `git status` after creating `secrets\`: nothing under it is listed.
+- [ ] Wrong `KEY_PASS`: "Signing failed", and the password is not shown.

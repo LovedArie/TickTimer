@@ -502,8 +502,8 @@ the shell until `CorePort` (S4) gives the core a way to ask.
 One ordering fact changed. The core now rolls the schedules **before** any
 page exists, where the window used to do it after. The alarm schedule it
 derived then had no listener, so the shell asks for one `republish()` after it
-connects its notifier. Not verified here: Windows with Qt 6.11, the APK, the
-web build.
+connects its notifier. **Verified on Windows 2026-12-10** by the owner on
+`b5c0b04`: all six suites pass. Not verified: the APK and the web build.
 
 ### S4 · The contract (SH-4)
 
