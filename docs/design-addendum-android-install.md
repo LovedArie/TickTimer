@@ -1,9 +1,9 @@
 # Design addendum — one command from source to the phone
 
-**Status: the script is WRITTEN, 2026-12-10, and has NOT been run.** It was
-written on a Linux machine, which cannot run a `.bat` file or reach a phone.
-Its first run on the owner's PC is the test; the checks are in
-`QA_CHECKLIST.md`.
+**Status: SHIPPED 2026-12-10.** The script's first real run, on the owner's
+Windows PC, built, signed and installed TickTimer 31.2.0 on a Galaxy S21.
+The failure paths (no secrets file, no phone, wrong password) have not been
+tried; they are rows in `QA_CHECKLIST.md`.
 
 The owner's words: *"when the android shell is ready, i want to connect my
 android phone and have the apk install"*, and *"the release keystore, would it
@@ -141,10 +141,7 @@ installed app was signed with. Do not create a new one.
 
 ## Not verified
 
-- **The whole script.** Not one line of it has run. Batch files fail in ways
-  that only show on Windows.
-- That the `apk` target leaves the unsigned release APK where
-  `sign-apk.bat` already expects it:
-  `build-android\android-build\build\outputs\apk\release\`.
+- The failure paths. The full run works (2026-12-10); the branches that stop
+  with a message have not been exercised.
 - The Android SDK location. The script uses `ANDROID_SDK_ROOT`, else
   `%LOCALAPPDATA%\Android\Sdk`, the same place `sign-apk.bat` looks.

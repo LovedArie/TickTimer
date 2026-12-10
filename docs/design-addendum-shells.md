@@ -445,7 +445,9 @@ desktop shell has both and no phone chrome). It was done as one commit, not
 the four listed above: the hooks have nothing to call until the code they
 call has moved. Three `isCompactScreen()` calls moved with their code, unchanged; S6
 retires them. **Verified on Windows 2026-12-10** by the owner on
-`d63fb3b`: all six suites pass. Not verified: the APK and the web build.
+`d63fb3b`: all six suites pass. **On a phone, 2026-12-10:** the APK built from S3 runs on a
+Galaxy S21, with the tab bar at the bottom and Back closing the top pop-up
+first. Not verified: the web build (iPhone and laptop browser).
 
 ### S3 · The core leaves the window (SH-3)
 
@@ -503,7 +505,9 @@ One ordering fact changed. The core now rolls the schedules **before** any
 page exists, where the window used to do it after. The alarm schedule it
 derived then had no listener, so the shell asks for one `republish()` after it
 connects its notifier. **Verified on Windows 2026-12-10** by the owner on
-`b5c0b04`: all six suites pass. Not verified: the APK and the web build.
+`b5c0b04`: all six suites pass. **On a phone, 2026-12-10:** the APK built from S3 runs on a
+Galaxy S21, with the tab bar at the bottom and Back closing the top pop-up
+first. Not verified: the web build (iPhone and laptop browser).
 
 ### S4 · The contract (SH-4)
 

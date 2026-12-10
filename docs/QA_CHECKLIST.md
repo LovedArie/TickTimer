@@ -314,8 +314,12 @@ that machine could not make.*
       *Run by the owner 2026-12-10 on `shells-s1` (`80a2e8a`): all green.*
 - [ ] Desktop app: starts as before - rail, tray, status bar, the window
       remembers its size.
-- [ ] Android phone (APK): bottom bar, the big +, no rail. Back closes the top
+- [x] Android phone (APK): bottom bar, the big +, no rail. Back closes the top
       surface.
+      *Owner, 2026-12-10, Galaxy S21, TickTimer 31.2.0 built from
+      `docs/android-install` (contains S3 `b5c0b04`): the bar is at the bottom;
+      Back closes the top pop-up first and leaves the app only when nothing
+      is open.*
 - [ ] iPhone, `/app/`: the phone shell. With `?probe`, the HUD still draws.
 - [ ] Laptop browser, the same `/app/` URL: the **desktop** shell, not the
       phone one.
@@ -380,7 +384,8 @@ description of them is not.**
 
 ## 7. `tools\install-android.bat` *(`design-addendum-android-install.md`)*
 
-*Written on Linux and never run. Every row is a first run.*
+*Written on Linux. The full run passed on the owner's PC on 2026-12-10; the
+failure-path rows below have not been tried.*
 
 - [ ] No `secrets\signing.env`: the script stops and says to copy the
       template. Nothing else happens.
@@ -388,7 +393,9 @@ description of them is not.**
       printed anywhere in the window.
 - [ ] Phone unplugged: it stops at "No phone found", **before** building.
 - [ ] Phone plugged in, "Allow USB debugging?" not answered: it says so.
-- [ ] Full run: `[1/5]` to `[5/5]`, then `[OK]`, and the app opens on the
+- [x] Full run: `[1/5]` to `[5/5]`, then `[OK]`, and the app opens on the
       phone at the version in `Version.h` with the planner still there.
+      *Owner, 2026-12-10: first real run on Windows built, signed and
+      installed TickTimer 31.2.0 on a Galaxy S21.*
 - [ ] `git status` after creating `secrets\`: nothing under it is listed.
 - [ ] Wrong `KEY_PASS`: "Signing failed", and the password is not shown.
