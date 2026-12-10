@@ -462,9 +462,24 @@
           });
         };
 
+        // ---- hashed file names (design-addendum-ios-performance, IP-3) ----
+        //
+        // tools/pack-web.js copies ticktimer.wasm to a name that carries a
+        // hash of its content (ticktimer.3fa9c1d20b77.wasm), so the server
+        // can mark it "immutable" and a phone never asks for it twice. It
+        // writes that name into the table below, and rewrites the two
+        // <script src> lines above the same way.
+        //
+        // ticktimer.js still asks for "ticktimer.wasm" by its plain name;
+        // locateFile is Emscripten's hook for answering "where is it really".
+        // An EMPTY table means nobody ran the script (a build served straight
+        // from its folder), and every name is then returned unchanged.
+        const assetNames = {/*PACK-WEB-ASSETS*/};
+
         try {
           markAt('qtLoad', performance.now());
           const instance = await qtLoad({
+            locateFile: (name) => assetNames[name] || name,
             preRun: [function (Module) {
               try {
                 mod = Module; // the only handle the page ever gets to FS

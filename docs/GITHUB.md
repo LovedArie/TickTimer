@@ -133,8 +133,14 @@ that PROVES it took — skip the proofs and you'll ship ghosts.
    tools\build-wasm.bat
    ```
    ```sh
-   # the iPhone app
-   scp -r build-wasm/serve/* root@YOUR.SERVER.IP:/var/www/ticktimer-app/
+   # the iPhone app: the hashed files first, index.html LAST. index.html
+   # names the others, so until it arrives phones keep loading the old
+   # build, whole (design-addendum-ios-performance, IP-3).
+   cd build-wasm/serve
+   scp -r icons manifest.webmanifest* ticktimer.* qtloader.* \
+       root@YOUR.SERVER.IP:/var/www/ticktimer-app/
+   scp index.html* root@YOUR.SERVER.IP:/var/www/ticktimer-app/
+   cd ../..
 
    # the Android APK — rotate the old one so a rollback is one mv
    scp build-android/ticktimer-X.Y.Z.apk root@YOUR.SERVER.IP:/tmp/new.apk
