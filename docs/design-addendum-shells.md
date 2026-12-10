@@ -200,7 +200,8 @@ intent, not by object.
 | Rule | Why |
 |---|---|
 | **Add only.** A function in `CorePort` is never renamed, re-typed or removed. | A shell written last year still compiles. |
-| **Every `CorePort` function is pure (`= 0`).** | `CoreAdapter` cannot forget one. The compiler stops the build. |
+| **Every function in the first version (S4) is pure (`= 0`).** | `CoreAdapter` cannot forget one. The compiler stops the build. |
+| **Every function added after S4 has a do-nothing default body.** *(owner's decision, 2026-12-10)* | A shell or a fake written before the addition still compiles and runs. |
 | **A shell file never includes `AppCore.h`, `AppData.h` or a service header.** | The contract is real only if nothing can go around it. A ctest reads the shell sources and fails on such an include. |
 
 *What a core change costs.* Rename `TrackerService::stop()`: edit one line in
@@ -210,10 +211,16 @@ intent, not by object.
 `CoreAdapter`. The shell that wants it calls it. The others change by 0 lines,
 because shells are **callers** of the contract, not implementers.
 
-*Why not a do-nothing default on `CorePort`.* A default body would let
+*Why not a do-nothing default on the S4 functions.* A default body would let
 `CoreAdapter` silently skip a function, and the button that calls it would do
 nothing with no error. The do-nothing defaults live on the **shell** side
 (SH-2), where "this shell chose not to" is a real answer.
+
+*Amended 2026-12-10 by the owner.* That reasoning holds for the 34 calls of
+S4. A function added **later** gets a do-nothing default, so the contract can
+grow without touching every implementer. The cost named above (a silent
+no-op if `CoreAdapter` skips it) is accepted for later additions; each one
+gets a test that calls it through `CoreAdapter`.
 
 *Alternative rejected.* **Shells keep calling `AppData` directly.** `AppData`
 is already a careful facade, and for the *pages* that stays true (see the

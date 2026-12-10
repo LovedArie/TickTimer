@@ -317,6 +317,10 @@ that machine could not make.*
 - [ ] Android phone (APK): bottom bar, the big +, no rail. Back closes the top
       surface.
 - [ ] iPhone, `/app/`: the phone shell. With `?probe`, the HUD still draws.
+- [ ] iPhone, `/app/?probe`: the `ratio` line reads `2 (device 3)` and
+      `upload` reads about 1.3 Mpx each. Flick the day and the task list;
+      write down `frames` p95, max and the over-50 count. Then the same with
+      `?probe&dpr=3` (about 3 Mpx each). Is the text at ratio 2 sharp enough?
 - [ ] Laptop browser, the same `/app/` URL: the **desktop** shell, not the
       phone one.
 - [ ] `TICKTIMER_SHELL=android` on the desktop app shows the phone shell;

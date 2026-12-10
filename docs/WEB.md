@@ -68,7 +68,9 @@ page above the Qt canvas, because this is the platform with no console.
 | Line | What it says | How to use it |
 |---|---|---|
 | `frames` | gaps between consecutive animation frames: p50, p95, max, and how many were over 50 ms | **tap the HUD to reset**, then do ONE thing — flick-scroll the day, switch pages, open a block — and read it again. The wasm work runs on the main thread, so a gap far above 16.7 ms is a long task; Safari ships no other detector for them |
-| `paint` | paints of top-level windows per second and the device pixels they covered (from `WebPerf.cpp`), plus the device pixel ratio | at DPR 3 a full-window frame is about 3 Mpx. If a scroll shows ~3 Mpx per frame, the whole window is being repainted, not the viewport |
+| `upload` | calls to `putImageData` per second and the pixels in each, counted in the page; then `tap`, the ms from the last finger lift to the next upload | uploads per second is the frame rate Qt really reached. Qt 6.11 always sends the whole window, so "Mpx each" is the window at the render ratio |
+| `dirty` | paint events on top-level windows per second and their dirty area (from `WebPerf.cpp`) | **not** a frame count: a scrolling child sends its window no paint event. Read `upload` for frames |
+| `ratio` | the ratio Qt renders at, beside the device's own | a phone shows `2 (device 3)`: the cap of `design-addendum-ios-performance.md`, IP-1 |
 | `back` | NavStack depth beside `history.length` | they must move together; one step apart means a `pushState` happened outside a tap (iOS drops those — `WebNav.h`) |
 | `wasm` | the module's wire size, whether it came from the network or the cache, and how long the fetch took | the cold/warm difference is the download; everything after it is compile + Qt startup |
 | `startup` | every mark in order, in seconds from navigation: `script`, `qtLoad`, `download-first`, `download-done`, `onLoaded`, then the C++'s own `main`, `theme`, `login-open`, `first-loop`, and the browser's `first-contentful-paint` (Qt's first `putImageData`, i.e. the first frame) | the gap `download-done → onLoaded` is compile + instantiate; `onLoaded → main` is Qt's runtime init; `main → first-contentful-paint` is ours |
@@ -276,6 +278,7 @@ that load, both reachable by editing a URL rather than rebuilding:
 | URL | What it does |
 |---|---|
 | `/app/?nostore` | Skips the storage mount. Answers "is it the storage layer or the app?" |
+| `/app/?dpr=3` | Renders at that ratio (1 to 4) instead of the phone cap of 2. For comparing sharpness against speed on the phone itself; combine as `?probe&dpr=3` |
 | `/app/?probe` | Draws the layout probe **over the app**: screen geometry, available geometry, device pixel ratio, logical DPI, the `isCompactScreen()` verdict, and the window size |
 
 `?probe` sets `TICKTIMER_PROBE=1` inside the WebAssembly process before
