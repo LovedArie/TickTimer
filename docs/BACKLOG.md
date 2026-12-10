@@ -69,11 +69,7 @@ lines below.*
 - **B15** **`test_domain` does not link in an unoptimised build** (no `CMAKE_BUILD_TYPE`): `features::assistantDefault()` in `FeatureRegistry.h` is inline and calls `ai::configured()`, which that target does not link. Release hides it by dropping the unused inline. Found 2026-12-10 on Linux; not a shells regression (same on S1).
 - **B12** **The Pomodoro page's summary footnote is clipped to one line on the desktop** ("25 min focus, 5 min break, a 15"): the label wraps but its row never grows (`PomodoroPage.cpp` ~564). Seen in a fresh screenshot 2026-11-09.
 - **B14** **"Today" is right-click only** on the period label, and synthesised context-menu events never arrive on touch — a phone user who stepped away from today gets back by tapping ‹ › repeatedly. Part of UX-6.
-- **B11** **The iPhone web app feels slow.** The instrument now exists
-  (`?probe` HUD, slice 2 — `docs/WEB.md` "Measuring it on the phone"); what is
-  left is to redeploy `/app/`, run it on the iPhone cold and warm, idle /
-  flick / page switch, and write the numbers into `QA_CHECKLIST.md`. Then
-  slice 9 (non-asyncify kit, caching, repaint area) has a baseline to beat.
+- **B11** **The iPhone web app feels slow.** Measured in an emulated phone 2026-12-10 (`design-addendum-ios-performance.md`): it is paint-bound, and the plan is IP-1 to IP-5 there (ratio cap first). Still owed: the same readings on a real iPhone with `?probe`, into `QA_CHECKLIST.md`.
 - **B9** **Changing a block's recurrence destroys a rule with no confirmation
   and no scope question.** Even by deliberate click, picking "Does not repeat"
   removes the whole Schedule instantly. This is the same missing question as

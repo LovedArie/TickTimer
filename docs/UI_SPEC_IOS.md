@@ -25,10 +25,13 @@ compiled to run inside Safari. Five facts from the code and `docs/WEB.md`:
 | 4 | **Start-up downloads and compiles 8.1 to 8.5 MB.** No service worker, so every launch asks the server | `WEB.md`, "Status" and "Known limits" | 23.3 MB once unpacked |
 | 5 | **Scrolling is imitated.** `QScroller` moves the content; it is not Safari's scroll | 6 source files use `QScroller` | each scroll frame is cause 1 again |
 
-**What is not known.** No number has been recorded on a real iPhone. The
-instrument exists (`?probe`, UX-11 step 1) and `BACKLOG.md` B11 is still
-waiting for its first reading. So the table says *why* it lags, not *how
-much*.
+**Measured 2026-12-10, in an emulated phone, not on an iPhone**
+(`design-addendum-ios-performance.md`). Cause 1 dominates: about 50% of a
+scroll frame is plain rectangle fills and 7 to 14% is the whole-window copy.
+Everything that is not painting is under 5%. The task list costs 27 ms of CPU
+per frame against a 16.7 ms budget. Rendering at ratio 2 instead of 3 halves
+it. Cause 3 is gone from the build: the stock kit (no asyncify) runs the app.
+No number has been recorded on a real iPhone yet (`BACKLOG.md` B11).
 
 ## 2. Why it does not feel like iOS
 
@@ -155,7 +158,8 @@ depend on it.
 
 ## 9. Not verified
 
-- No measurement on a device exists (section 1).
+- No measurement on a real iPhone exists. Section 1 is an emulated phone
+  (`design-addendum-ios-performance.md`, section 6 lists what is left).
 - Whether the left-edge back swipe works in Home Screen mode on current iOS.
 - That option B meets the I1 numbers: expected, because Safari draws web
   elements on the graphics chip, but unproven until a first screen is built

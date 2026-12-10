@@ -77,6 +77,7 @@ not the vibe.
 | `ui_android_focus_button` | state | PROPOSED: the one Focus button and its four faces (`UI_SPEC_ANDROID.md`) |
 | `ui_ios_today` | wireframe (salt) | PROPOSED: the iPhone Today screen and a block sheet (`UI_SPEC_IOS.md`) |
 | `ui_ios_options` | component | PROPOSED: four ways to build the iPhone shell over the same core (`UI_SPEC_IOS.md`) |
+| `ios_frame_cost` | activity | MEASURED 2026-12-10: what one scroll frame of the WebAssembly build does and the share of each step (`design-addendum-ios-performance.md`) |
 | `shells_build` | component | PROPOSED: which shell classes each platform build compiles; the APK has no `DesktopShell` (shells addendum SH-7) |
 | `shells_contract` | component | PROPOSED: three shells reach the core only through `CorePort` and `CoreAdapter` (shells addendum SH-4) |
 | `repeat_chain` | component | recurrence: the rule on the newest link |
