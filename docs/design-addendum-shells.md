@@ -1,0 +1,327 @@
+# Design addendum — Three shells, one core, one contract
+
+**Status: PROPOSED — nothing here has shipped.** Written 2026-12-10 against
+`3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
+this arc: *"We do not write code without documentation."* Continues the
+decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
+
+**The request, in the owner's words:**
+
+> *"I don't like how the desktop and mobile UI feel meshed together. I want a
+> separate service for the mobile UI and the desktop UI."*
+>
+> *"Start with three shells: desktop, iOS mobile and Android mobile."*
+>
+> *"What if the shell talks to the core through an adaptor? So when the core
+> changes, it won't negatively affect the shells."*
+>
+> *"The desktop will have the most feature, the mobile don't need all the
+> feature due to limited screen size."*
+
+This file also fills a hole. `MainWindow.h` has cited a
+`design-addendum-mobile-shell.md` since v30; that file never existed
+(`BACKLOG.md` H2, row 9 of `UX_RESEARCH.md` §7). This is that document.
+
+---
+
+## 0. Diagnosis — one class is doing three jobs
+
+Measured at `3c4019d`:
+
+| Fact | Number |
+|---|---|
+| `src/MainWindow.cpp` | 2,001 lines |
+| Members of `MainWindow` commented "phone only" | 4 |
+| Reads of `m_phoneShell` in `MainWindow.cpp` | 18 |
+| Calls to `isCompactScreen()` across the app | 71, in 31 files |
+| Core objects `MainWindow` owns | `AppData`, `JsonStore`, `TrackerService` |
+| Core objects it creates and wires | 8 more (Pomodoro engine and link, alarms, affordability, check-in, sync client and service, share client) |
+
+`MainWindow` is the desktop window, the phone window, and the composition root
+(the one place parts are created and wired). Every change to one job is made
+inside a file that holds the other two.
+
+The shell idea is **already in the code**. `m_phoneShell` is "decided ONCE, at
+construction, from the device". It is a `bool` where a type should be. This
+arc turns the `bool` into classes.
+
+**The governing principle: separate by ownership, not by copying.** A thing
+that only one shell uses moves into that shell. A thing all shells use stays
+in one place. Nothing is duplicated to make the split look clean.
+
+Two house rules still bound everything: **glass decides nothing**, and **put
+new rules in `AppData`, never in a page**. No decision below touches
+`JsonStore::kFormatVersion` or the server.
+
+---
+
+## SH-1 · Three shells, chosen once, by platform
+
+```
+build target        screen            shell
+─────────────────────────────────────────────────
+Android             any               AndroidShell
+WebAssembly         compact           IosShell
+WebAssembly         not compact       DesktopShell
+Windows/Linux/mac   any               DesktopShell
+```
+
+*Choice.* A pure function `shell::kindFor(Platform, bool compactScreen)`
+returns `Kind::Desktop`, `Kind::Ios` or `Kind::Android`. `main()` calls it
+once, before any window exists, and builds that shell. The answer never
+changes while the app runs.
+
+*Why.* The iPhone app is the web build, so "iOS" means "the web build on a
+small screen". A laptop browser opening the same URL keeps the desktop shell,
+as it does today. A pure function means a table of microsecond tests pins
+every row above, the same shape as `SyncPlan::decide`.
+
+*Alternative rejected.* **One adaptive window that changes shape with width**
+(today's design, `design-addendum-responsive.md` §3.41). It is what produced
+the 18 branches. It also made a desktop user who narrows a window risk losing
+desktop features, which `MainWindow.h` already calls wrong.
+
+*Test hook.* `TICKTIMER_SHELL=desktop|ios|android` forces the kind. It
+replaces `TICKTIMER_COMPACT`, which stays as an alias for `android` until the
+last test stops using it.
+
+*Limit, named.* An Android phone that opens the **web** app gets `IosShell`.
+The shell is named for the device it was designed for, not checked against it.
+
+---
+
+## SH-2 · The class shape
+
+```
+QMainWindow
+    └── Shell                 pages, page stack, NavStack entry, features
+          ├── DesktopShell    rail, tray, status bar, window memory, Ctrl+B
+          └── PhoneShell      tab bar, + button, header, chevron, profile menu
+                ├── IosShell      web history Back (WebNav), no hardware key
+                └── AndroidShell  Back key, AndroidNotifier, alarm schedule
+```
+
+*Choice.* `MainWindow` becomes the base class `Shell`. Each difference between
+shells is a **virtual function** (a function a subclass may replace) on
+`Shell`, with a do-nothing body in the base:
+
+```cpp
+class Shell : public QMainWindow {
+protected:
+    virtual void buildChrome() {}                 // rail, or tab bar
+    virtual void say(const QString&, int msecs);  // status bar, or toast
+    virtual void pageChanged(int index) {}        // highlight, header action
+};
+```
+
+A new capability arrives as a new virtual with an empty body. A shell that
+wants it overrides it. A shell that does not is not edited.
+
+*Why two phone shells share a parent.* The tab bar, the + button and the
+header are identical on both phones. Without `PhoneShell`, every phone fix is
+typed twice and one copy is eventually forgotten. iOS and Android differ in
+Back, notifications and scheduled alarms only.
+
+*Alternative rejected.* **Three unrelated window classes.** It is the most
+separate and the most duplicated: the page wiring all shells share would exist
+three times.
+
+*Alternative rejected.* **Keep one class and pass a `Kind` enum around.** That
+is today's `bool` with a third value. The branches stay.
+
+*The name.* `MainWindow` retires. Tests that build a bare `MainWindow` build a
+`DesktopShell`; tests that set `TICKTIMER_COMPACT` build an `AndroidShell`.
+
+---
+
+## SH-3 · The core leaves the window
+
+```
+before                          after
+──────                          ─────
+MainWindow                      main()
+ ├── AppData                     ├── AppCore            (no widgets)
+ ├── JsonStore                   │    ├── AppData
+ ├── TrackerService              │    ├── JsonStore
+ └── pages                       │    ├── TrackerService
+                                 │    └── services, sync, alarms
+                                 └── Shell(core)        (borrows, never owns)
+                                      └── pages
+```
+
+*Choice.* A new class `AppCore` (`include/AppCore.h`) is the composition root.
+It has no Qt Widgets include. It owns `AppData`, `JsonStore`,
+`TrackerService`, the Pomodoro engine and link, the alarm, affordability and
+check-in services, and sync. The `Notifier` (how this device speaks) is
+glass and stays with the shell. `main()` creates it first and hands it to the
+shell.
+
+*Why.* A window that owns the data cannot be one of three. It also means a
+test can build the whole core with no window at all. The declaration-order
+lesson in `MainWindow.h` (data first, tracker second) moves to `AppCore.h`
+unchanged.
+
+*Kept.* `connect(data.changed → store.save)` stays one line, in `AppCore`.
+The format-floor check (`plannerRefused()`) moves there too, so `main()` can
+ask it **before** building any shell.
+
+*Alternative rejected.* **Leave ownership in `Shell`.** It works, because only
+one shell exists per run. But then SH-4's adapter would live inside the thing
+it is meant to shield.
+
+---
+
+## SH-4 · The contract: `CorePort`, and its adapter
+
+```
+DesktopShell   IosShell   AndroidShell
+      └───────────┼───────────┘
+              CorePort          contract: what a shell may ask
+                  │
+             CoreAdapter        the one file that knows AppCore
+                  │
+               AppCore
+```
+
+*Choice.* Shell code reaches the core only through `CorePort`, an interface (a
+class of promised functions with no bodies). `CoreAdapter` implements it by
+calling `AppCore`. Sketch:
+
+```cpp
+class CorePort : public QObject {
+    Q_OBJECT
+public:
+    virtual QString signedInAs() const = 0;
+    virtual bool    isTracking() const = 0;
+    virtual void    stopTracking() = 0;
+    virtual void    syncNow() = 0;
+signals:
+    void changed();          // re-read what you show
+};
+```
+
+Its first version is exactly what `MainWindow.cpp` asks of the core today:
+34 distinct calls on 9 objects (counted by grep at `3c4019d`), grouped by
+intent, not by object.
+
+**Three rules.**
+
+| Rule | Why |
+|---|---|
+| **Add only.** A function in `CorePort` is never renamed, re-typed or removed. | A shell written last year still compiles. |
+| **Every `CorePort` function is pure (`= 0`).** | `CoreAdapter` cannot forget one. The compiler stops the build. |
+| **A shell file never includes `AppCore.h`, `AppData.h` or a service header.** | The contract is real only if nothing can go around it. A ctest reads the shell sources and fails on such an include. |
+
+*What a core change costs.* Rename `TrackerService::stop()`: edit one line in
+`CoreAdapter.cpp`. Shell lines changed: 0.
+
+*What a new capability costs.* Add one function to `CorePort`, implement it in
+`CoreAdapter`. The shell that wants it calls it. The others change by 0 lines,
+because shells are **callers** of the contract, not implementers.
+
+*Why not a do-nothing default on `CorePort`.* A default body would let
+`CoreAdapter` silently skip a function, and the button that calls it would do
+nothing with no error. The do-nothing defaults live on the **shell** side
+(SH-2), where "this shell chose not to" is a real answer.
+
+*Alternative rejected.* **Shells keep calling `AppData` directly.** `AppData`
+is already a careful facade, and for the *pages* that stays true (see the
+limit). For the shell it means nine headers and no written list of what a shell
+may do.
+
+*Limit, named.* **Pages are not behind the contract in this arc.** Planner,
+Activities and the other pages still receive `AppData*`, as today. The shell
+passes them through from `CorePort::pageContext()` without looking inside.
+Moving a page behind the contract is a later, per-page decision.
+
+---
+
+## SH-5 · Each shell lists what it offers
+
+```
+shown on this device  =  shell offers it  AND  user has it on
+                         (this addendum)       (UX-1, FeatureRegistry.h)
+```
+
+*Choice.* A second `constexpr` table beside the registry,
+`shell::offers(Kind, Feature)`, holds one yes/no per shell per feature.
+`features::enabled()` gains the shell's answer: a feature the shell does not
+offer reads as **off**, through the same door.
+
+*Why one door.* Slice 3 already built and tested "off means gone": the surface
+hides, the service declines at the first line. "Not offered here" is the same
+state with a different cause. A second path would need its own tests and
+would drift.
+
+*The Features page* shows only the rows this shell offers. A phone user never
+sees a switch for something their phone cannot show.
+
+*The first table changes nothing.* Every cell is filled from what each shell
+shows at `3c4019d`. The desktop offers everything. Removing a feature from a
+phone is then a one-cell edit, made by the owner, one feature at a time.
+
+*Alternative rejected.* **Each shell hides things in its own constructor.**
+That is 18 branches again, spread across three files.
+
+*Limit, named.* The table is per shell, not per screen size. A tablet running
+the Android build gets the phone list.
+
+---
+
+## SH-6 · What happens to the responsive design
+
+*Choice.* Two questions that were one become two.
+
+| Question | Asked by | Answered by | Changes while running? |
+|---|---|---|---|
+| Which shell am I? | shells, dialogs | `shell::kind()` | never |
+| How wide is my container? | pages | `ResponsiveWatcher` | yes |
+
+`design-addendum-responsive.md` §3.41 (the layout mode comes from the
+container) **stays** for pages: a page inside any shell still rearranges
+itself by width. What is **superseded** is `isCompactScreen()`: its 71 calls
+ask "is this a phone?", and that is now `shell::kind()`.
+
+*Why keep the watcher.* A desktop window at half width and a landscape phone
+both exist. Width is still the right question for a page.
+
+---
+
+## The change plan — slices, in order
+
+Each slice ends with all six suites green and no visible change, except where
+it says so.
+
+| Slice | What | New tests |
+|---|---|---|
+| **S1** | `MainWindow` → `Shell`; add `DesktopShell`, `PhoneShell`, `IosShell`, `AndroidShell` as empty subclasses; `shell::kindFor`; `main()` picks one | `test_nlp`: the `kindFor` table. `test_ui`: each shell constructs offscreen |
+| **S2** | Move chrome members down to the shell that uses them. `m_phoneShell` is deleted | existing phone and desktop tests, re-aimed at the right shell |
+| **S3** | `AppCore` takes ownership from `Shell` (SH-3) | `test_domain`: `AppCore` builds and saves with no window |
+| **S4** | `CorePort` + `CoreAdapter`; the include check (SH-4) | `test_ui`: a shell runs against a fake `CorePort`. ctest: the include check |
+| **S5** | `shell::offers` table; Features page filters by it (SH-5) | `test_domain`: not-offered reads as off. `test_ui`: the row is absent |
+| **S6** | `isCompactScreen()` → `shell::kind()`, one file family per commit (SH-6) | none new; the suites are the guard |
+| **S7** | Platform leaves: Back key and `AndroidNotifier` into `AndroidShell`; `WebNav` into `IosShell` | `test_ui`: Back on each phone shell |
+
+S1 and S2 are pure moves. S3 and S4 are where a mistake can change behaviour,
+so each lands alone.
+
+---
+
+## Explicitly NOT done
+
+- **No second copy of any page.** One `PlannerPage`, used by all three shells.
+- **No QML and no native iOS app.** `IosShell` is Qt Widgets in the web build.
+- **No separate executables.** Each platform already builds its own binary;
+  it will contain all three shell classes until a later slice trims that.
+- **No feature removed from any device** by this arc. SH-5 builds the switch;
+  using it is a separate decision.
+- **No format bump, no server change.**
+
+## What could go wrong
+
+| Risk | Guard |
+|---|---|
+| A move in S2 changes construction order, and a widget is used before it exists | S2 moves one member group per commit; `test_ui` builds every shell |
+| `CorePort` grows into a copy of `AppData`'s whole API | It holds only what a **shell** calls. Pages stay on `AppData` (SH-4 limit) |
+| The web build cannot be tested by the suites | QA rows: open `/app/` on the iPhone and on a laptop browser, confirm the shell |
+| Two phone shells drift apart | Anything both need lives in `PhoneShell`; a leaf holds only platform code |
