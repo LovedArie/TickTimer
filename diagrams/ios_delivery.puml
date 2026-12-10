@@ -1,0 +1,42 @@
+@startuml ios_delivery
+' ---------------------------------------------------------------------------
+' ios_delivery — docs/design-addendum-ios-performance.md, section 10
+' (IP-2 and IP-3). How the WebAssembly build reaches the phone: built on the
+' stock Qt kit, packed once (hashed names, brotli), served as files.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title From the build to the phone (IP-2, IP-3)
+
+|Build machine|
+start
+:build-wasm.bat\nstock kit ""wasm_singlethread"";
+note right: no asyncify\n23.3 MB becomes 16.7 MB
+:pack-web.js;
+note right
+  1. name each file by its content hash
+  2. write the names into index.html
+  3. write .br and .gz copies
+end note
+:serve/ folder;
+
+|Server (Caddy)|
+:hashed .wasm and .js\n""immutable"", sent as .br;
+note right: 4.5 MB on the wire\n(was 8.1 MB)
+:index.html\n""no-cache"";
+
+|Phone|
+if (first visit?) then (yes)
+  :download 4.5 MB;
+else (no)
+  :ask only for index.html;
+  if (same file names?) then (yes)
+    :start from the cache\nno other request;
+  else (new build)
+    :download the new files;
+  endif
+endif
+:app starts;
+stop
+
+@enduml

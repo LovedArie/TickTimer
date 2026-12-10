@@ -78,6 +78,7 @@ not the vibe.
 | `ui_ios_today` | wireframe (salt) | PROPOSED: the iPhone Today screen and a block sheet (`UI_SPEC_IOS.md`) |
 | `ui_ios_options` | component | PROPOSED: four ways to build the iPhone shell over the same core (`UI_SPEC_IOS.md`) |
 | `ios_frame_cost` | activity | MEASURED 2026-12-10: what one scroll frame of the WebAssembly build does and the share of each step (`design-addendum-ios-performance.md`) |
+| `ios_delivery` | activity (swimlanes) | how the WebAssembly build reaches the phone: stock kit, hashed names, brotli, what the phone asks for on a second visit (`design-addendum-ios-performance.md`, section 10) |
 | `shells_build` | component | PROPOSED: which shell classes each platform build compiles; the APK has no `DesktopShell` (shells addendum SH-7) |
 | `shells_contract` | component | PROPOSED: three shells reach the core only through `CorePort` and `CoreAdapter` (shells addendum SH-4) |
 | `repeat_chain` | component | recurrence: the rule on the newest link |

@@ -1,7 +1,7 @@
 # Design addendum: why the iPhone build lags, measured
 
 **Status: IP-1, IP-4 and IP-5 BUILT 2026-12-10 (section 9). IP-2 and IP-3
-proposed. Nothing has been seen on a real iPhone.**
+designed in section 10, not built. Nothing has been seen on a real iPhone.**
 Answers requirement **I1** of `UI_SPEC_IOS.md` and backlog item **B11**.
 Scope: `IosShell` and the web build's own files (`web/`, `tools/build-wasm.bat`,
 `tools/webperf/`, `deploy/`). Fixes outside that scope are listed, not planned.
@@ -230,3 +230,77 @@ give 1 to 4, so the line now says under 5.
 override the way Chromium does, and whether ratio 2 looks sharp enough, are
 `QA_CHECKLIST.md` rows. The task list at CPU/4 still has a p95 gap of 33 ms
 against a 20 ms target: the remaining cost is section 5.
+
+---
+
+## 10. Steps 3 and 4 in detail (written before the code)
+
+![From the build to the phone](../diagrams/ios_delivery.svg)
+
+*Source: `diagrams/ios_delivery.puml`.*
+
+### IP-2 · The stock kit
+
+| | |
+|---|---|
+| **Changes** | `tools/build-wasm.bat` looks for `wasm_singlethread` first. If only `wasm_asyncify` is installed it still builds with it and says so: that kit runs the app too, only larger |
+| **Docs** | `WEB.md` "THE QT KIT" becomes "which kit"; the 40-minute recipe moves to a short "the old way" note |
+| **Not changed** | `CMakeLists.txt`: nothing in it names asyncify |
+| **Risk** | a hidden `exec()`. Check: `grep -rn "exec()" src/ | grep -v app.exec` matches comments only (UX-3) |
+
+### IP-3 · Send less, once
+
+*Choice.* One new script, `tools/pack-web.js`, turns a build into `serve/`.
+`build-wasm.bat` runs it with the Node that the Emscripten SDK already
+ships, so no new tool is installed.
+
+| Step | What the script does | Why |
+|---|---|---|
+| 1 | Empties `serve/` | no file from an older build is left behind |
+| 2 | Copies `ticktimer.wasm`, `ticktimer.js`, `qtloader.js` under a name with 12 hex digits of their SHA-256: `ticktimer.3fa9c1d20b77.wasm` | the name changes exactly when the content does |
+| 3 | Writes those names into `index.html`: the two `<script src>` and one small table that `locateFile` reads to find the `.wasm` | `index.html` is the only file that knows the names |
+| 4 | Writes a `.br` (brotli 11) and a `.gz` (gzip 9) copy beside each text or wasm file | compressed once, at build time, at the slowest and smallest setting |
+| 5 | Prints each file's raw, gzip and brotli size | the number in the docs is the number the script printed |
+
+The server side, `deploy/Caddyfile.example`:
+
+| File | `Cache-Control` | Why |
+|---|---|---|
+| hashed `.wasm` and `.js` | `public, max-age=31536000, immutable` | a hashed name never changes content, so the phone never asks again |
+| `index.html`, `/app/`, the manifest | `no-cache` | one small question per launch: "is there a new build?" |
+| icons | 30 days, as today | unchanged |
+
+`file_server` gets `precompressed br gzip`, so Caddy sends the `.br` file as
+it is. `encode` stays as the fallback for a browser that accepts neither.
+
+*Why.* Caddy's own `encode` compresses on every request at a fast setting
+(8.1 to 8.5 MB). Brotli 11 is too slow for that but free at build time
+(4.5 MB). And the Caddyfile already says why `immutable` was not used:
+"content-addressed filenames would let us use immutable properly". This is
+that change.
+
+*A second gain.* Today a deploy copies three fixed names one after another.
+A phone that loads in between gets a new `ticktimer.js` with an old
+`ticktimer.wasm`. With hashed names `index.html` names a matching pair, and
+it is copied last.
+
+*Alternatives rejected.*
+- **A version in the name** (`ticktimer.31.2.0.wasm`): two builds of the same
+  version would share a name, and `immutable` would then serve the old one
+  for a year.
+- **A service worker cache**: UX-11 already defers it, because it adds a third
+  copy of "the current version".
+- **PowerShell for the script**: Windows PowerShell 5.1 has no brotli.
+- **Brotli in Caddy**: stock Caddy cannot encode brotli, only serve it.
+
+*Running the unpacked build still works.* If the table in `index.html` is
+empty (nobody ran the script), `locateFile` returns the plain name.
+
+*Deploy rule.* Copy `serve/` with the hashed files **first** and
+`index.html` **last**. Old hashed files may be deleted after a day.
+
+*Tests.* `pack-web.js` is run here on the real build, served by a real Caddy
+with the example config, and checked with `curl`: `Content-Encoding: br`,
+the two `Cache-Control` values, and the app starting in the harness.
+`build-wasm.bat` itself cannot be run in this Linux container: it is read,
+checked for non-ASCII bytes, and marked not verified on Windows.
