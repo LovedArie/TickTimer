@@ -1,6 +1,6 @@
 @startuml agenda_block_tile
 ' ---------------------------------------------------------------------------
-' agenda_block_tile — docs/design-addendum-agenda-paint.md (AP-1, PROPOSED
+' agenda_block_tile — docs/design-addendum-agenda-paint.md (AP-1, BUILT
 ' 2026-12-10). How one calendar block is painted before (curved paths every
 ' frame) and after (corners copied from a cached tile, the rest plain fills).
 ' ---------------------------------------------------------------------------
@@ -22,7 +22,7 @@ rectangle "2. Once per colour" as once {
 
 rectangle "3. After: every frame, per block" as after {
   card "4 corners\ncopied from the tile" as a1
-  card "4 edges\n1 px slice of the tile, stretched" as a2
+  card "4 edges\nthin plain fills in the\ntile's edge colours" as a2
   card "stripe + middle\nplain fills (Qt's fast path)" as a3
   a1 -down-> a2
   a2 -down-> a3

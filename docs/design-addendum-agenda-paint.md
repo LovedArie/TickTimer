@@ -1,6 +1,6 @@
 # Design addendum: what one calendar frame paints (`AgendaWidget`)
 
-**Status: PROPOSED 2026-12-10, written before the code.** Answers backlog
+**Status: BUILT 2026-12-10 (see "Built" at the end); written before the code.** Answers backlog
 **B16**: flicking the week view costs 20 to 21 ms a frame on the iPhone
 build; the budget is 16.7 ms. The owner asked for the fix on 2026-12-10,
 for the week view and the month view.
@@ -65,7 +65,7 @@ sideways (the trap in CLAUDE.md, "an unwrapped QLabel").
 | Piece | How | Cost |
 |---|---|---|
 | 4 corners | copied from a small picture drawn ONCE per colour | 4 small copies |
-| 4 edges | the same picture's 1 px slice, stretched | thin strips |
+| 4 edges | thin plain fills in the picture's edge colours (first built as a stretched slice; see "Built") | fast path |
 | the stripe between the left corners | one plain fill | fast path |
 | the middle | plain fills in the fill colour | fast path |
 
@@ -149,3 +149,81 @@ emulated phone, as in the performance addendum.
 `AgendaWidget.cpp` is also being changed by the S5 work on `shells-s4`.
 The edit is kept inside `paintEvent` and one constructor line so that a
 merge has one place to look.
+
+---
+
+## 5. Built (2026-12-10)
+
+Same emulated phone, same flick script (`tools/webperf/exp.js`), three runs
+after. CPU ms per frame; the budget is 16.7.
+
+| Screen | Before | After | |
+|---|---|---|---|
+| Calendar (week view) | 20.1 to 21.1 | **11.4 to 13.4** | under budget |
+| Today (day view) | 8.6 to 9.5 | **5.7 to 6.9** | also `AgendaWidget` |
+| Tasks | 14.1 to 14.6 | 12.3 to 13.9 | not touched; shows the run-to-run noise |
+
+The profiled twelve-flick run: 8 073 ms of CPU before, 4 889 ms after
+(39 % less).
+
+| Check | Result |
+|---|---|
+| all 7 ctest entries, native, offscreen | pass |
+| `test_ui` | 186 pass (183 before, plus the 3 below) |
+| a tiled block equals a direct block, ratios 1, 2, 3 | worst channel difference 1 of 255 |
+| screenshots of Today and Calendar, before and after | no pixel differs by more than 1 of 255 |
+
+Tests added: `aTiledBlockEqualsADirectlyDrawnBlock`,
+`theTileStepsAsideWhereItCouldDiffer`,
+`aPartOfTheCalendarPaintsLikeTheWhole` (AP-2 and AP-4: a part painted alone
+equals that part of the whole, and no pixel is left unpainted).
+
+### Two things the plan did not know
+
+**1. With smoothing on, a plain fill is not plain.** The first build of
+AP-1 measured 14.3 to 15.8 ms: better, but the profile showed every
+`fillRect` and every corner copy going through Qt's line rasteriser.
+The cause is the painter's `Antialiasing` hint: Qt's raster engine takes
+its fast rectangle road only with the hint off. So:
+
+- `paintEvent` now fills the floor BEFORE it turns smoothing on;
+- `roundtile::draw` turns it off for its pieces (all on whole device
+  pixels, so no pixel changes) and back on after.
+
+This one was a tenth of the frame by itself, and it applies to any custom
+widget in the app that fills rectangles under a smoothing painter.
+
+**2. A stretched picture is the slow road too.** The edges were first the
+tile's 1 px slice, stretched. They are now thin plain fills, one per device
+row, in colours read from the tile once. Same pixels; 13.8 to 15.2 became
+11.4 to 13.4.
+
+Also found by the pixel test: `QPainter::drawPixmap`'s source rectangle is
+in the picture's own pixels, not the painter's units. At ratio 1 the two
+agree, at ratio 2 every corner came from the wrong place.
+
+### What is left in a week frame (after)
+
+| Where | Share |
+|---|---|
+| `AgendaWidget::paintEvent` | 54 % |
+| - its floor fill | about 20 % |
+| - `roundtile::draw` (was `drawRoundedRect`, 33 %) | 16 % |
+| - text, of which eliding is half | 8 % |
+| Qt clearing the dirty area before painting (`beginPaint`) | 15 % |
+| `putImageData` | 7 % |
+
+The floor fill and Qt's clear are the same pixels filled twice, and both
+are whole-screen costs that only a pixel-moving scroll would remove (see
+"Not chosen" in AP-4). Eliding each block's title every frame is the next
+cheap thing; it is not done here.
+
+### Not verified
+
+- A real iPhone. These are emulated-phone numbers; the phone's own
+  `?probe` HUD is the check (`docs/QA_CHECKLIST.md`).
+- Android and a fractional-ratio desktop take the fallback (pinned by the
+  guard test), so they draw as before and gain only AP-2 to AP-4 and the
+  floor-fill order. Not measured there.
+- A desktop at ratio 1 or 2 DOES take the tile. The pixel test covers the
+  block; nobody has looked at a real desktop window.

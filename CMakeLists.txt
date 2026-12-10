@@ -165,6 +165,7 @@ set(UI_SOURCES
     include/PhoneShell.h
     include/IosShell.h
     include/IosTabBar.h
+    include/RoundTile.h
     include/AndroidShell.h
     include/PickActivityDialog.h
     include/PlannerPage.h
@@ -246,6 +247,7 @@ set(UI_SOURCES
     src/PhoneShell.cpp
     src/IosShell.cpp
     src/IosTabBar.cpp
+    src/RoundTile.cpp
     src/AndroidShell.cpp
     src/PickActivityDialog.cpp
     src/PlannerPage.cpp

@@ -330,6 +330,11 @@ that machine could not make.*
       quick-add field still works.
 - [ ] iPhone, Home Screen mode: push Life areas from the avatar menu, then
       swipe from the left edge. Does it go back? (No own swipe is built.)
+- [ ] iPhone, Calendar tab: flick the week up and down. Blocks keep their
+      rounded corners, border and colour stripe; no seams or gaps at the
+      corners. With `?probe`, note the `tap` and `upload` numbers.
+- [ ] Desktop at 100 % and at 125 %: calendar blocks look the same at both
+      (100 % draws from tiles, 125 % draws the old way).
 - [ ] iPhone, `/app/?probe`: the `ratio` line reads `2 (device 3)` and
       `upload` reads about 1.3 Mpx each. Flick the day and the task list;
       write down `frames` p95, max and the over-50 count. Then the same with
