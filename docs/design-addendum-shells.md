@@ -57,14 +57,12 @@ new rules in `AppData`, never in a page**. No decision below touches
 
 ## SH-1 · Three shells, chosen once, by platform
 
-```
-build target        screen            shell
-─────────────────────────────────────────────────
-Android             any               AndroidShell
-WebAssembly         compact           IosShell
-WebAssembly         not compact       DesktopShell
-Windows/Linux/mac   any               DesktopShell
-```
+| Build target | Screen | Shell |
+|---|---|---|
+| Android | any | `AndroidShell` |
+| WebAssembly | compact | `IosShell` |
+| WebAssembly | not compact | `DesktopShell` |
+| Windows / Linux / macOS | any | `DesktopShell` |
 
 *Choice.* A pure function `shell::kindFor(Platform, bool compactScreen)`
 returns `Kind::Desktop`, `Kind::Ios` or `Kind::Android`. `main()` calls it
@@ -92,14 +90,9 @@ The shell is named for the device it was designed for, not checked against it.
 
 ## SH-2 · The class shape
 
-```
-QMainWindow
-    └── Shell                 pages, page stack, NavStack entry, features
-          ├── DesktopShell    rail, tray, status bar, window memory, Ctrl+B
-          └── PhoneShell      tab bar, + button, header, chevron, profile menu
-                ├── IosShell      web history Back (WebNav), no hardware key
-                └── AndroidShell  Back key, AndroidNotifier, alarm schedule
-```
+![The shell classes](../diagrams/shells_class.svg)
+
+*Source: `diagrams/shells_class.puml`.*
 
 *Choice.* `MainWindow` becomes the base class `Shell`. Each difference between
 shells is a **virtual function** (a function a subclass may replace) on
@@ -136,18 +129,9 @@ is today's `bool` with a third value. The branches stay.
 
 ## SH-3 · The core leaves the window
 
-```
-before                          after
-──────                          ─────
-MainWindow                      main()
- ├── AppData                     ├── AppCore            (no widgets)
- ├── JsonStore                   │    ├── AppData
- ├── TrackerService              │    ├── JsonStore
- └── pages                       │    ├── TrackerService
-                                 │    └── services, sync, alarms
-                                 └── Shell(core)        (borrows, never owns)
-                                      └── pages
-```
+![Who owns the core, before and after](../diagrams/shells_ownership.svg)
+
+*Source: `diagrams/shells_ownership.puml`.*
 
 *Choice.* A new class `AppCore` (`include/AppCore.h`) is the composition root.
 It has no Qt Widgets include. It owns `AppData`, `JsonStore`,
@@ -173,15 +157,9 @@ it is meant to shield.
 
 ## SH-4 · The contract: `CorePort`, and its adapter
 
-```
-DesktopShell   IosShell   AndroidShell
-      └───────────┼───────────┘
-              CorePort          contract: what a shell may ask
-                  │
-             CoreAdapter        the one file that knows AppCore
-                  │
-               AppCore
-```
+![One contract between shells and core](../diagrams/shells_contract.svg)
+
+*Source: `diagrams/shells_contract.puml`.*
 
 *Choice.* Shell code reaches the core only through `CorePort`, an interface (a
 class of promised functions with no bodies). `CoreAdapter` implements it by
@@ -238,10 +216,13 @@ Moving a page behind the contract is a later, per-page decision.
 
 ## SH-5 · Each shell lists what it offers
 
-```
-shown on this device  =  shell offers it  AND  user has it on
-                         (this addendum)       (UX-1, FeatureRegistry.h)
-```
+| Shell offers it | User has it on | Shown on this device |
+|---|---|---|
+| yes | yes | **yes** |
+| yes | no | no |
+| no | either | no |
+
+The first column is this addendum. The second is UX-1 (`FeatureRegistry.h`).
 
 *Choice.* A second `constexpr` table beside the registry,
 `shell::offers(Kind, Feature)`, holds one yes/no per shell per feature.

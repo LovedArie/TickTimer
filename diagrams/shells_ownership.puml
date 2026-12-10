@@ -1,0 +1,41 @@
+@startuml shells_ownership
+' ---------------------------------------------------------------------------
+' shells_ownership — SH-3 of design-addendum-shells.md (PROPOSED 2026-12-10).
+' Today the window owns the data. After S3, main() builds AppCore first and
+' the shell only borrows it.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title Who owns the core: before and after (SH-3, proposed)
+
+package "Before (3c4019d)" {
+  component "MainWindow" as mw
+  database "AppData" as d1
+  component "JsonStore" as s1
+  component "TrackerService" as t1
+  component "pages" as p1
+  mw *-- d1
+  mw *-- s1
+  mw *-- t1
+  mw *-- p1
+}
+
+package "After" {
+  component "main()" as main
+  component "AppCore\n(no widgets)" as core
+  database "AppData" as d2
+  component "JsonStore" as s2
+  component "TrackerService" as t2
+  component "services, sync,\nalarms" as sv
+  component "Shell" as shell
+  component "pages" as p2
+  main *-- core
+  main *-- shell
+  core *-- d2
+  core *-- s2
+  core *-- t2
+  core *-- sv
+  shell *-- p2
+  shell ..> core : borrows,\nnever owns
+}
+@enduml

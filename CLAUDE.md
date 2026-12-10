@@ -22,6 +22,18 @@ The rule behind the split, learned the expensive way from §4 of
 `06_IterationPlan.md`: **a record and a queue have opposite lifetimes, so they
 never share a file.** Do not start a second tracker — add to the backlog.
 
+## The owner's standing rules
+
+These three come from the owner and apply to every session.
+
+1. **No code is written without documentation first.** The design addendum
+   (or the doc change) is written and agreed before the code it describes.
+2. **All diagrams are written in PlantUML.** A `.puml` source in `diagrams/`
+   that starts with `!include _style.puml`, rendered to `.png` and `.svg`, and
+   indexed in `diagrams/README.md`. No ASCII-art diagrams and no new Mermaid.
+3. **Never put a Claude signature, `Co-Authored-By` line or `Claude-Session`
+   line on any commit or PR.** Commits carry the owner's name only.
+
 ## Build & test
 
 ```sh

@@ -1,0 +1,59 @@
+@startuml shells_class
+' ---------------------------------------------------------------------------
+' shells_class — SH-2 of design-addendum-shells.md (PROPOSED 2026-12-10).
+' MainWindow becomes Shell. A member moves to the class that uses it; the
+' two phone shells share PhoneShell so a phone fix is typed once.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title The shell classes (SH-2, proposed)
+
+class QMainWindow
+
+abstract class Shell {
+  page stack and pages
+  NavStack entry for a pushed page
+  applyFeatures()
+  --
+  # buildChrome()
+  # say(text, msecs)
+  # pageChanged(index)
+}
+
+class DesktopShell {
+  nav rail, Ctrl+B
+  tray icon
+  status bar
+  window memory
+}
+
+abstract class PhoneShell {
+  tab bar
+  capture + button
+  header and chevron
+  profile menu
+}
+
+class IosShell {
+  web history Back (WebNav)
+  no hardware key
+}
+
+class AndroidShell {
+  Back key
+  AndroidNotifier
+  alarm schedule
+}
+
+QMainWindow <|-- Shell
+Shell <|-- DesktopShell
+Shell <|-- PhoneShell
+PhoneShell <|-- IosShell
+PhoneShell <|-- AndroidShell
+
+note bottom of Shell
+  The three # functions are virtual
+  with a do-nothing body. A shell
+  overrides only what it wants.
+end note
+@enduml

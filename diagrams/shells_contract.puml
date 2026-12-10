@@ -1,0 +1,43 @@
+@startuml shells_contract
+' ---------------------------------------------------------------------------
+' shells_contract — SH-4 of design-addendum-shells.md (PROPOSED 2026-12-10).
+' A shell reaches the core only through CorePort. CoreAdapter is the one
+' file that knows AppCore, so a core rename is one edit, made there.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title One contract between shells and core (SH-4, proposed)
+
+package "Glass" {
+  component "DesktopShell" as desk
+  component "IosShell" as ios
+  component "AndroidShell" as andr
+}
+
+interface "CorePort" as port
+
+component "CoreAdapter" as adapter
+
+package "Core (no widgets)" {
+  component "AppCore" as core
+  database "AppData" as data
+  component "TrackerService" as tracker
+  component "SyncService" as sync
+}
+
+desk --> port
+ios --> port
+andr --> port
+port <|.. adapter : implements
+adapter --> core
+core *-- data
+core *-- tracker
+core *-- sync
+
+note right of port
+  Add only.
+  Every function is pure (= 0).
+  A shell file never includes
+  a core header.
+end note
+@enduml
