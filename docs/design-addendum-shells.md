@@ -363,29 +363,71 @@ additions.
 
 ### S2 · The chrome moves to the shell that uses it
 
+*Amended 2026-12-10, before the code, after reading every line of
+`Shell.cpp`. Three points of the first write-up were wrong on the facts; each
+is marked "corrected".*
+
 | | |
 |---|---|
 | **Goal** | `Shell.cpp` holds no phone-or-desktop branch. `m_phoneShell` is deleted |
-| **Moves to `PhoneShell`** | `m_mobileNav`, `m_profileBtn`, `m_captureFab`, `m_backBtn`, `m_headerAction` and its connection, `placeCaptureFab()`, `updateCaptureFabVisibility()`, the two FAB flags, `refitToScreen()`, the born-at-screen-size rule |
-| **Moves to `DesktopShell`** | the rail (`m_nav`, `m_navLayout`, `m_navButtons`, `m_railWanted`), `m_tray`, the status bar, the window memory (`restoreWindowState()`, `saveWindowState()`, the debounce timer and its gate), `m_tagline`, `m_welcome` |
-| **Stays in `Shell`** | the page stack and pages, `showPage()`, `pushPage()`, `applyFeatures()`, the tracking pill, the Undo bar, sync and offline wiring |
-| **New hooks on `Shell`** | `buildChrome()`, `say()`, `pageChanged(int)`, `featuresChanged()`: virtual, do-nothing in the base |
+| **Moves to `PhoneShell`** | `m_mobileNav`, `m_profileBtn`, `m_captureFab`, `m_backBtn`, `placeCaptureFab()`, `updateCaptureFabVisibility()`, the two FAB flags, `refitToScreen()` and the event filter that feeds it, no status bar, the born-at-screen-size rule |
+| **Moves to `DesktopShell`** | the rail and its toggle (`m_nav`, `m_navLayout`, `m_navButtons`, `m_railWanted`), `m_tray`, the status bar, the window memory (`restoreWindowState()`, `saveWindowState()`, the debounce timer, its gate and its three events), `m_tagline`, `m_welcome`, the header's "+ Capture" button, the "Data file" startup note |
+| **Stays in `Shell`** | the page stack and pages, `showPage()`, `pushPage()`, `applyFeatures()`, the tracking pill, the Undo bar, sync and offline wiring, the profile menu's contents, and **`m_headerAction`** (corrected: the desktop shows it too, on Upcoming and on Special days) |
+| **Hooks on `Shell`** | below |
 | **Contract / features / CMake** | none / none / none (the files exist since S1) |
-| **Tests** | the six suites, unchanged in meaning. `eachShellBuildsAndKnowsWhichOneItIs` is the guard |
+| **Tests** | the six suites. One assertion changes: a phone shell now has **no** rail and **no** rail toggle, where the old test asked for a hidden one |
 | **Done when** | `grep -c m_phoneShell src include` prints 0, and all suites are green |
+
+**The hooks.** All are `protected virtual` on `Shell`.
+
+| Hook | Base does | Desktop | Phone |
+|---|---|---|---|
+| `prepareWindow()` | nothing | default size 1150 x 780 | no status bar; born at screen size |
+| `buildChrome(ChromeSlot)` | nothing | toggle, tagline, capture button, welcome, rail, tray, window memory | chevron, avatar, big +, tab bar |
+| `say(text, ms)` | a toast (corrected: not "nothing", a lost message is a bug) | the status bar | inherits the toast |
+| `pageChanged(index)` | nothing | rail highlight | tab highlight, chevron or avatar, whether the + shows |
+| `featuresChanged()` | nothing | rail buttons | tabs |
+| `chromeModeChanged(mode)` | nothing | tagline and welcome yield | give width back to the screen |
+| `placeAccountButton(button)` | hides it | adds it to the rail | inherits (the profile menu is its door) |
+| `headerNamesTheWayBack()` | `false` | `true` | inherits (the chevron is the way back) |
+| `bottomRightClearance()` | `0` | inherits | the + button's height + 24 |
+| `startupDiagnostic()` | empty | "Data file: ..." | inherits |
+
+`ChromeSlot` exists because the header is **one flat row** and its order is
+the design: the leaf must add its widgets at exact places, not at the end.
+
+| Slot | Where | Desktop adds | Phone adds |
+|---|---|---|---|
+| `HeaderLeading` | before the brand | rail toggle | chevron, avatar |
+| `HeaderTitle` | after the brand | tagline | |
+| `HeaderTrailing` | after the per-page action | "+ Capture" | |
+| `HeaderEnd` | last in the row | welcome | |
+| `BesideThePages` | left of the page stack | the rail's frame | |
+| `OverThePages` | floating over the body | the rail's buttons | the big + |
+| `BelowThePages` | under the tracking pill | | the tab bar |
+| `Finished` | everything exists | tray, window memory | |
 
 *The C++ trap this slice must step around.* A constructor cannot call a
 subclass's virtual function: while `Shell`'s constructor runs, the object is
 still only a `Shell`, so `buildChrome()` would run the empty base version. The
-fix is **two-phase construction**: the constructor builds what every shell
-shares, and `shell::make()` then calls a non-virtual `Shell::build()`, which
-calls the hooks. That is why S1 already made `make()` the only place a shell
-is built for the app. Tests that build a leaf directly call `build()` too;
-one helper in `test_ui.cpp` does both.
+fix is **two-phase construction**: `Shell`'s constructor loads the data and
+builds no widget; a non-virtual `Shell::build()` builds the window and calls
+the hooks.
 
-*Order inside the slice.* One member group per commit: (1) the hooks and
-`build()`, with nothing moved; (2) the phone group; (3) the desktop group;
-(4) delete `m_phoneShell`. Each commit is green.
+*Who calls `build()`* (corrected). The first write-up said `shell::make()`.
+That would leave every test that builds a leaf directly with an empty window
+unless it remembered a second call. Instead **each leaf's constructor ends
+with `build()`**, and the three leaves are `final`. In the constructor body
+of a `final` class the object already is its full type, so the hooks dispatch
+correctly, and nobody can forget the call.
+
+*One visible change, on Android tablets only.* The tagline and the welcome
+label are desktop chrome now. A phone never showed them (they yield below
+840 and 600); an Android tablet at 840 or wider did, and no longer does. The
+avatar's initial still says whose planner it is.
+
+*Order inside the slice.* (1) the hooks and `build()`, with nothing moved;
+(2) the phone group; (3) the desktop group; (4) delete `m_phoneShell`.
 
 ### S3 · The core leaves the window (SH-3)
 
