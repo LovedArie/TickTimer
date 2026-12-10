@@ -164,6 +164,7 @@ set(UI_SOURCES
     include/DesktopShell.h
     include/PhoneShell.h
     include/IosShell.h
+    include/IosTabBar.h
     include/AndroidShell.h
     include/PickActivityDialog.h
     include/PlannerPage.h
@@ -244,6 +245,7 @@ set(UI_SOURCES
     src/DesktopShell.cpp
     src/PhoneShell.cpp
     src/IosShell.cpp
+    src/IosTabBar.cpp
     src/AndroidShell.cpp
     src/PickActivityDialog.cpp
     src/PlannerPage.cpp

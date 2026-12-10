@@ -26,8 +26,10 @@ const dpr = +process.argv[2] || 0, probe = process.argv[3] === '1';
       `  p95 ${r.p95} max ${r.max} >50ms ${r.over50}` + (probe ? `  Qt paints ${r.paint.n}, ${(r.paint.px / 1e6 / Math.max(1, r.paint.n)).toFixed(2)} Mpx dirty each` : '') + `  canvas ${r.canvas}`);
   };
   await one('day  ', 1); await one('day  ', 4);
-  await p.touchscreen.tap(146, 815); await p.waitForTimeout(1000);
+  await p.touchscreen.tap(341, 815); await p.waitForTimeout(1000);   // Tasks: the 4th of the iPhone's 4 tabs
   await one('tasks', 1); await one('tasks', 4);
+  await p.touchscreen.tap(146, 815); await p.waitForTimeout(1500);   // Calendar: the week view
+  await one('week', 1); await one('week', 4);
   if (dpr) await shot('dpr-' + dpr);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await p.touchscreen.tap(48, 815); await p.waitForTimeout(1500);

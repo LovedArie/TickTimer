@@ -268,6 +268,7 @@ that load, both reachable by editing a URL rather than rebuilding:
 |---|---|
 | `/app/?nostore` | Skips the storage mount. Answers "is it the storage layer or the app?" |
 | `/app/?dpr=3` | Renders at that ratio (1 to 4) instead of the phone cap of 2. For comparing sharpness against speed on the phone itself; combine as `?probe&dpr=3` |
+| `/app/?safe=34` | Pretends the Home bar area is that many px high (0 to 60), so the tab bar's bottom inset can be seen without an iPhone. Without it the page measures `env(safe-area-inset-bottom)` |
 | `/app/?probe` | Draws the layout probe **over the app**: screen geometry, available geometry, device pixel ratio, logical DPI, the `isCompactScreen()` verdict, and the window size |
 
 `?probe` sets `TICKTIMER_PROBE=1` inside the WebAssembly process before

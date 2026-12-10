@@ -1,6 +1,6 @@
 # Design addendum: the iPhone chrome (`IosShell`, first slice)
 
-**Status: PROPOSED 2026-12-10, written before the code.** Builds step 3 of
+**Status: IS-1 to IS-5 BUILT 2026-12-10 (see "Built" at the end); written before the code.** Builds step 3 of
 `UI_SPEC_IOS.md` section 8: requirements **I3**, **I7** (chevron) and the
 "no floating +" rule of its section 7, in the current Qt shell.
 
@@ -158,4 +158,61 @@ get worse.
 | `include/IosShell.h`, `src/IosShell.cpp` | overrides `buildChrome`, `pageChanged`, `featuresChanged` |
 | `CMakeLists.txt` | two lines in `UI_SOURCES` (shared file, smallest possible edit) |
 | `web/index.html` | IS-5 |
-| `tests/test_ui.cpp` | five tests appended |
+| `tests/test_ui.cpp` | five tests added; two older assertions now accept `IosTabBar` |
+| `tools/webperf/exp.js`, `measure.js` | tap positions for four tabs; `exp.js` also measures the week view |
+
+## Built (2026-12-10)
+
+Status: **IS-1 to IS-5 built**, on the emulated phone only. IS-6 unchanged.
+
+| Check | Result |
+|---|---|
+| all 7 ctest entries, native, offscreen | pass |
+| `test_ui` | 183 pass (178 before, plus the 5 above) |
+| `shell_includes` | pass: `IosShell` includes no core-owned header |
+| WASM build on the stock kit | builds, signs in, all four tabs open |
+| `?safe=34` | the bar grows to 83 px; labels sit above the inset |
+
+Scroll cost, same flick script, emulated 390 x 844 at ratio 2 (CPU ms per
+frame; the budget is 16.7):
+
+| Screen | Before this slice | After | |
+|---|---|---|---|
+| Today (day view) | 8.0 to 8.2 | 8.6 to 9.5 | about 1 ms more |
+| Tasks | 13.3 | 14.1 to 14.6 | about 1 ms more |
+| Calendar (week view) | not measured | **20.1 to 21.1** | over budget |
+
+**The 1 ms is not explained.** This branch also merged `shells-s4` between
+the two measurements, so the chrome and the merge are not separated. The
+acceptance line "must not get worse" is therefore **not met**, by a small
+amount; it is stated here and not rounded away.
+
+**The week view is the new finding.** The Calendar tab puts it one tap
+away, and it costs more per frame than any screen measured so far. It is
+`AgendaWidget` (shared; see the performance addendum, section 5). Queued as
+a backlog line, not fixed here.
+
+### Deviations from the plan above
+
+| Planned | Built | Why |
+|---|---|---|
+| avatar 34 pt | 48 px circle | `touch::sizeFor` lifts every target to the app's 48 minimum; the radius is now computed from the real height |
+| tests "appended at the end" | placed after the shell factory test | they belong with the other shell tests |
+| nothing about `?safe` | `?safe=N` URL switch | the only way to see the inset without an iPhone |
+| harness untouched | `tools/webperf` tap positions changed | the old positions were for five tabs; one of them now hit Calendar |
+
+### Seen in the screenshots, owned by shared pages (not changed)
+
+- The planner still draws its own "‹ Today ›" row under a top bar that
+  already says "Today". The row is `PlannerPage`'s.
+- The header action ("Glance", "Special days") is a text button from
+  `Shell`. It reads as a second title next to the page title.
+- The avatar menu is a desktop-sized `QMenu`: rows about 23 px high, under
+  Apple's 44 pt. An iPhone would show a sheet.
+
+### Not verified
+
+- Anything on a real iPhone: the four CSS rules of IS-5, the measured
+  `env(safe-area-inset-bottom)`, and typing after `user-select: none`
+  (inputs are exempted in the CSS for that reason, untested on iOS).
+- `tools/build-wasm.bat` on Windows with the two new source files.

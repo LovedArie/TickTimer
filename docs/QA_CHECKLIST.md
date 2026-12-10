@@ -321,6 +321,15 @@ that machine could not make.*
       Back closes the top pop-up first and leaves the app only when nothing
       is open.*
 - [ ] iPhone, `/app/`: the phone shell. With `?probe`, the HUD still draws.
+- [ ] iPhone, `/app/`: four tabs with words (Today, Calendar, Focus, Tasks);
+      the top bar names the page; + is in the top bar and nothing floats.
+- [ ] iPhone, added to the Home Screen: the tab labels sit ABOVE the Home
+      bar, and the bar's white runs to the bottom edge (safe area, IS-5).
+- [ ] iPhone: a long press on the calendar shows no "Copy / Look Up" bubble
+      and no selection handles; a double tap does not zoom; typing in the
+      quick-add field still works.
+- [ ] iPhone, Home Screen mode: push Life areas from the avatar menu, then
+      swipe from the left edge. Does it go back? (No own swipe is built.)
 - [ ] iPhone, `/app/?probe`: the `ratio` line reads `2 (device 3)` and
       `upload` reads about 1.3 Mpx each. Flick the day and the task list;
       write down `frames` p95, max and the over-50 count. Then the same with

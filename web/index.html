@@ -65,6 +65,26 @@
          first guess, for a browser with no visualViewport. */
       #screen { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
 
+      /* IS-5 (design-addendum-ios-shell.md): the four things Safari does to
+         a web page that an app never does. Qt draws its own selection, its
+         own pressed states and its own menus, so the browser's are a second,
+         wrong copy on top:
+           touch-action           no double-tap zoom, no rubber-band pan
+           user-select            no text-selection handles on a long press
+           touch-callout          no "Copy / Look Up" bubble
+           tap-highlight-color    no grey flash on every tap */
+      #screen {
+        touch-action: none;
+        -webkit-user-select: none; user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      /* Qt types through a hidden <input> under #screen, and iOS refuses
+         text in an input it may not select. So inputs are let back in. */
+      #screen input, #screen textarea, #screen [contenteditable] {
+        -webkit-user-select: text; user-select: text;
+      }
+
       #boot {
         display: flex; flex-direction: column;
         align-items: center; justify-content: center;
@@ -354,6 +374,30 @@
         // here is. `?server=` would make a link on the real domain that sends
         // the password somewhere else, with the field that shows where hidden.
         qtEnvironment.TICKTIMER_SERVER = location.origin;
+
+        // TICKTIMER_SAFE_BOTTOM — the height of the iPhone's Home bar area
+        // (IS-5). Only CSS knows it, as env(safe-area-inset-bottom), so a
+        // throwaway element is given that as padding and measured. IosTabBar
+        // adds this much empty bar under its tabs. Zero on a phone with a
+        // Home button, in Safari while its toolbar shows, and on a desktop.
+        //   ?safe=N   pretend it is N px (0..60): the way to see the inset
+        //             without an iPhone, which reports 34 in portrait.
+        {
+          let safeBottom = 0;
+          const asked = params.get('safe');
+          if (asked !== null && /^\d{1,2}$/.test(asked) && Number(asked) <= 60) {
+            safeBottom = Number(asked);
+          } else {
+            const ruler = document.createElement('div');
+            ruler.style.cssText =
+              'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom)';
+            document.body.appendChild(ruler);
+            safeBottom = Math.round(parseFloat(getComputedStyle(ruler).paddingBottom) || 0);
+            ruler.remove();
+          }
+          if (safeBottom > 0)
+            qtEnvironment.TICKTIMER_SAFE_BOTTOM = String(safeBottom);
+        }
 
         // ---- the keyboard -------------------------------------------------
         //

@@ -68,8 +68,10 @@ lines below.*
 
 - **B15** **`test_domain` does not link in an unoptimised build** (no `CMAKE_BUILD_TYPE`): `features::assistantDefault()` in `FeatureRegistry.h` is inline and calls `ai::configured()`, which that target does not link. Release hides it by dropping the unused inline. Found 2026-12-10 on Linux; not a shells regression (same on S1).
 - **B12** **The Pomodoro page's summary footnote is clipped to one line on the desktop** ("25 min focus, 5 min break, a 15"): the label wraps but its row never grows (`PomodoroPage.cpp` ~564). Seen in a fresh screenshot 2026-11-09.
-- **B14** **"Today" is right-click only** on the period label, and synthesised context-menu events never arrive on touch — a phone user who stepped away from today gets back by tapping ‹ › repeatedly. Part of UX-6.
+- **B14** **"Today" is right-click only** on the period label, and synthesised context-menu events never arrive on touch — a phone user who stepped away from today gets back by tapping ‹ › repeatedly. Part of UX-6. **iPhone: answered by the Today tab (IS-1); still open on Android and desktop touch.**
 - **B11** **The iPhone web app feels slow.** Measured in an emulated phone 2026-12-10 (`design-addendum-ios-performance.md`): it is paint-bound. IP-1 to IP-5 are built (ratio cap, HUD, stock kit, brotli and hashed names). Owed before the next deploy: run `build-wasm.bat` once on Windows, and update the live Caddyfile to the example. Still owed: the same readings on a real iPhone with `?probe`, into `QA_CHECKLIST.md`.
+- **B16** **iPhone: the week view costs 20 to 21 ms a frame** when flicked (budget 16.7), and the Calendar tab now opens it in one tap. It is `AgendaWidget` paint (`design-addendum-ios-shell.md`, "Built"; performance addendum section 5). Shared file: say before touching.
+- **B17** **iPhone chrome, what shared widgets still owe** (`design-addendum-ios-shell.md`): pause and tap-to-open on `TrackingPill` (I4); the planner's own "Today" row doubles the top bar title; the avatar menu rows are 23 px, under the 44 pt target.
 - **B9** **Changing a block's recurrence destroys a rule with no confirmation
   and no scope question.** Even by deliberate click, picking "Does not repeat"
   removes the whole Schedule instantly. This is the same missing question as
