@@ -55,6 +55,7 @@
 // ---------------------------------------------------------------------------
 
 #include "LlmProvider.h" // the assistant's default: is a provider usable?
+#include "ShellKind.h"   // shells SH-5: enabled() also asks the shell
 
 #include <QCoreApplication>
 #include <QSettings>
@@ -203,8 +204,24 @@ inline bool defaultFor(Feature f)
     return f == Feature::Assistant ? assistantDefault() : info(f).defaultOn;
 }
 
+} // namespace features
+
+// Shells SH-5: the SHELL's half of the answer lives in ShellFeatures.h, which
+// needs the Feature list above - so it is declared here and included on this
+// file's last line. Either header may be included first.
+namespace shell {
+inline bool offeredHere(features::Feature f);
+}
+
+namespace features {
+
+// THE ONE DOOR. Shown on this device = the shell offers it AND the user has
+// it on. "Not offered" answers off WITHOUT touching QSettings, so the
+// user's choice survives and returns with the feature.
 inline bool enabled(Feature f)
 {
+    if (!shell::offeredHere(f))
+        return false;
     return QSettings().value(settingsKey(f), defaultFor(f)).toBool();
 }
 
@@ -214,3 +231,5 @@ inline void setEnabled(Feature f, bool on)
 }
 
 } // namespace features
+
+#include "ShellFeatures.h" // last on purpose: see the note above enabled()

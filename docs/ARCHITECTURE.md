@@ -365,7 +365,9 @@ a requirement there becomes a decision when its phase is picked up.
 out of the window, and one contract (`CorePort`) between them. Slices S1 to
 S4 have shipped (S3: `AppCore` owns the data and the services, and a shell
 borrows it; S4: a shell reaches the core through `CorePort` only, and the
-ctest `shell_includes` fails the build's tests if one goes around it): §5.2 and §6.4 above name `Shell` and the shell choice, and
+ctest `shell_includes` fails the build's tests if one goes around it; S5:
+`ShellFeatures.h` lists what each shell offers, asked through
+`features::enabled()`): §5.2 and §6.4 above name `Shell` and the shell choice, and
 the chrome §6.5 describes now lives in `PhoneShell` (the phone's) and
 `DesktopShell` (the rail, tray, status bar and window memory).
 

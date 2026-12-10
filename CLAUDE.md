@@ -116,7 +116,7 @@ The recurring shape across the networked and AI arcs is **wire / pure brain /
 policy / glass**. When adding a networked feature, follow the existing family
 rather than inventing a fifth pattern.
 
-**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S4 shipped).
+**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S5 shipped).
 The window is `Shell`; nobody builds one directly. `main()` asks the pure
 `shell::kindFor(Platform, compactScreen)` (`ShellKind.h`, no Qt) once, records
 the answer with `shell::choose()`, and `shell::make()` builds the leaf:
@@ -256,6 +256,14 @@ that tests already pin — never a second implementation of them.
   `sweep()`, the card's `refresh()`), and lets `Shell::applyFeatures()`
   hide its tab. "Off" removes the surface and keeps the data; a feature that
   interrupts or leaves the machine defaults off.
+- **Which shell shows a feature is one cell in `ShellFeatures.h`** (SH-5,
+  slice S5). `features::enabled()` asks it first: not offered reads as off
+  and never writes `QSettings`, so the user's choice returns with the
+  feature. A new `Feature` needs a row there too (`static_assert`). The
+  table is all `true` today; a `false` is the owner's call, and
+  `theOffersTableHasARowPerFeatureAndRemovesNothingYet` is edited with it.
+  Never hide a feature per shell with an `if` in a page.
+  `TICKTIMER_WITHHOLD=pomodoro,assistant` tries a cell without a rebuild.
 - Documentation numbers (test counts, versions, diagram counts) have drifted
   repeatedly in this repo's history; measure before writing one down.
 

@@ -1,6 +1,6 @@
 # Design addendum — Three shells, one core, one contract
 
-**Status: slices S1, S2, S3 and S4 shipped 2026-12-10; S5 to S8 are PROPOSED.** Written 2026-12-10 against
+**Status: slices S1 to S5 shipped 2026-12-10; S6 to S8 are PROPOSED.** Written 2026-12-10 against
 `3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
 this arc: *"We do not write code without documentation."* Continues the
 decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
@@ -596,8 +596,8 @@ have.*
 | **Adds** | `shell::offers(Kind, Feature)` in `include/ShellFeatures.h`: a `constexpr` table with a `static_assert` that every `Feature` has a row, in order |
 | **Changes** | `features::enabled()` also asks the table; `FeaturesSettingsPage` lists only offered rows, and a group with no offered row gets no heading |
 | **The first table** | every cell is "yes". Checked 2026-12-10: no shell hides a feature today (the phone has no Special days *tab*, but it reaches the page from Upcoming and the menu) |
-| **Contract / CMake** | none / one header added to `DOMAIN_SOURCES` |
-| **Tests** | `nlp`: a row per feature, and every shell offers all of them today. `domain`: a withheld feature reads as off, and its stored choice is kept. `ui`: the Features page has no row and no orphan heading for a withheld feature |
+| **Contract / CMake** | none / one header added to `DOMAIN_SOURCES`; `LlmProvider` moves there too (see "Shipped") |
+| **Tests** | `domain`: a row per feature, and every shell offers all of them today. `domain`: a withheld feature reads as off, and its stored choice is kept. `ui`: the Features page has no row and no orphan heading for a withheld feature |
 | **Done when** | flipping one cell to "no" removes that feature's tab, settings row and service sweep on that shell only, with no other edit (tried once, then reverted) |
 
 **The four facts.**
@@ -612,6 +612,26 @@ have.*
 *Alternative rejected.* **A table a test can write to** (`shell::withhold()`
 at run time). A table that code can change is no longer the one place that
 says what a shell shows.
+
+**Shipped 2026-12-10** (branch `shells-s5`). Measured on Linux, Qt 6.4:
+
+| What | Result |
+|---|---|
+| `ShellFeatures.h` | 9 rows x 3 shells, all "yes"; two `static_assert`s |
+| New tests | `domain`: `theOffersTableHasARowPerFeatureAndRemovesNothingYet`, `aFeatureTheShellWithholdsReadsAsOffAndKeepsItsStoredChoice`. `ui`: `aWithheldFeatureHasNoRowNoHeadingAndNoTab` |
+| The flip trial | Android's Pomodoro cell set to "no", nothing else edited: both `domain` tests failed and named `pomodoro`; reverted |
+| Suites | `domain` (268), `taskmodel`, `nlp`, `auth`, `login_live`, `shell_includes` pass. `ui`: 177 pass, 2 fail (the two Qt 6.4 wheel tests) |
+
+*Corrected while building, two things.*
+
+| Written first | What is true |
+|---|---|
+| the table test goes in `nlp` | it is in `domain`, beside the registry's own test. `nlp` does not include the registry |
+| CMake: "one header added" | also `LlmProvider.h/.cpp` moved from `UI_SOURCES` to `DOMAIN_SOURCES`. `enabled()` reaches `ai::configured()` through the assistant's default, and `test_domain` now calls `enabled()`. This was backlog B15 (hidden by Release builds); it is closed. The provider file is Core-only, so the "domain has no widgets" rule holds |
+
+*The flip trial tests the table and the door, not a real tab on a phone.* The
+tab, the settings row and the missing heading are tested through the hook
+(`TICKTIMER_WITHHOLD`), which takes the same path as a "no" cell.
 
 ### S6 · `isCompactScreen()` retires (SH-6)
 

@@ -369,6 +369,18 @@ the last row.*
 - [ ] Close the app while a block is tracking, start again: the segment was
       saved (the shell asks the core to shut down through the port).
 
+### Slice S5 — each shell lists what it offers
+
+*Built and tested on Linux with Qt 6.4. Nothing on screen should differ: the
+first table offers everything.*
+
+- [ ] `tools\run-tests.bat` on Windows: all seven green.
+- [ ] Settings, Features: the same nine switches as before, on the desktop
+      and on the phone.
+- [ ] Optional trial: start the desktop app with `TICKTIMER_WITHHOLD=pomodoro`
+      set. The Pomodoro rail button and its Features switch are gone. Start
+      without it: both are back, and the switch is where you left it.
+
 ## Known and expected — not bugs
 
 - **Memory does not sync.** It stays on this machine. That is the trade the

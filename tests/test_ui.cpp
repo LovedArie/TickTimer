@@ -7495,6 +7495,74 @@ private slots:
         s.sync();
     }
 
+    // Shells SH-5 (slice S5): a feature the shell does not offer has no
+    // switch, no orphan heading, and no tab.
+    void aWithheldFeatureHasNoRowNoHeadingAndNoTab()
+    {
+        clearFeaturePrefs();
+        clearWindowPrefs();
+        struct Restore {
+            ~Restore()
+            {
+                qunsetenv("TICKTIMER_WITHHOLD");
+                clearFeaturePrefs();
+                clearWindowPrefs();
+            }
+        } restore;
+        features::setEnabled(features::Feature::Pomodoro, true);
+
+        const auto headings = [](QWidget& page) {
+            QStringList out;
+            for (QLabel* l : page.findChildren<QLabel*>())
+                if (l->objectName() == QLatin1String("h2"))
+                    out << l->text();
+            return out;
+        };
+        const auto railShows = [](QWidget& w, const QString& word) {
+            for (QToolButton* b : w.findChildren<QToolButton*>())
+                if (b->text().contains(word) && !b->isHidden())
+                    return true;
+            return false;
+        };
+
+        // Before: everything is offered.
+        {
+            FeaturesSettingsPage page;
+            QVERIFY(page.findChild<QCheckBox*>(QStringLiteral("feature_assistant")));
+            QVERIFY(page.findChild<QCheckBox*>(QStringLiteral("feature_pomodoro")));
+            QVERIFY(headings(page).contains(QStringLiteral("Assistant")));
+            AppCore core;
+            DesktopShell w(core.port());
+            QVERIFY2(railShows(w, QStringLiteral("Pomodoro")),
+                     "the rail has a Pomodoro button while it is offered and on");
+        }
+
+        // The assistant is the ONLY row of its group: withhold it and the
+        // group's heading must go with it. Pomodoro shares "Focus" with
+        // Block alarms: its row goes, the heading stays.
+        qputenv("TICKTIMER_WITHHOLD", "assistant,pomodoro");
+        {
+            FeaturesSettingsPage page;
+            QVERIFY2(!page.findChild<QCheckBox*>(QStringLiteral("feature_assistant")),
+                     "no switch for a feature this shell does not offer");
+            QVERIFY(!page.findChild<QCheckBox*>(QStringLiteral("feature_pomodoro")));
+            QVERIFY(page.findChild<QCheckBox*>(QStringLiteral("feature_blockAlarms")));
+            const QStringList h = headings(page);
+            QVERIFY2(!h.contains(QStringLiteral("Assistant")),
+                     "a group with no offered row has no heading");
+            QVERIFY(h.contains(QStringLiteral("Focus")));
+            QVERIFY(!page.isOn(features::Feature::Pomodoro));
+
+            AppCore core;
+            DesktopShell w(core.port());
+            QVERIFY2(!railShows(w, QStringLiteral("Pomodoro")),
+                     "withheld removes the tab although the user has it on");
+        }
+        // The stored choice survived being withheld.
+        QCOMPARE(QSettings().value(
+                     features::settingsKey(features::Feature::Pomodoro)).toBool(), true);
+    }
+
     void theFeaturesPageListsEverySwitchAndWritesOnlyOnOk()
     {
         clearFeaturePrefs();

@@ -161,6 +161,11 @@ FeaturesSettingsPage::FeaturesSettingsPage(QWidget* parent) : SettingsPage(paren
     features::Group current = features::Group::Planning;
     bool first = true;
     for (const features::Info& info : features::kTable) {
+        // Shells SH-5: a feature this shell does not offer gets NO row - a
+        // switch for something the device cannot show is a broken promise.
+        // Skipped BEFORE the heading, so a group left empty has no heading.
+        if (!shell::offeredHere(info.id))
+            continue;
         if (first || info.group != current) {
             current = info.group;
             first   = false;

@@ -126,6 +126,14 @@ set(DOMAIN_SOURCES
     src/TrackerService.cpp
     include/NavStack.h     # UX-3: the one Back stack (pure, Core-only)
     src/NavStack.cpp
+    include/ShellFeatures.h       # shells SH-5: what each shell offers (header-only)
+    # Slice S5 (closes B15): FeatureRegistry.h is a DOMAIN header and its
+    # assistantDefault() calls ai::configured(). The provider layer is pure
+    # (Core only: QUrl, QJson, QSettings), so it belongs beside its caller.
+    # It sat in UI_SOURCES, and a Release build hid the gap by dropping the
+    # unused inline - until enabled() gained a caller in test_domain.
+    include/LlmProvider.h
+    src/LlmProvider.cpp
 )
 
 # ---- the core: the app without its window (shells slice S3) ---------------
@@ -208,7 +216,6 @@ set(UI_SOURCES
     include/TaskDetailForm.h
     include/TaskDetailPanel.h
     include/QuickAddParser.h
-    include/LlmProvider.h
     include/LlmQuickAdd.h
     include/LlmQuickAddClient.h
     include/ChatSession.h
@@ -254,7 +261,6 @@ set(UI_SOURCES
     src/TaskDetailForm.cpp
     src/TaskDetailPanel.cpp
     src/QuickAddParser.cpp
-    src/LlmProvider.cpp
     src/LlmQuickAdd.cpp
     src/IntakeExtract.cpp
     src/LlmQuickAddClient.cpp

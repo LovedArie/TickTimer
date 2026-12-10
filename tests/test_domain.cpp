@@ -7511,6 +7511,62 @@ private slots:
     // ======================================================================
     // UX-1 (slice 3) — the Features registry is data, and the data is sound.
     // ======================================================================
+    // ---- Shells SH-5 (slice S5): what each shell offers ------------------
+    void theOffersTableHasARowPerFeatureAndRemovesNothingYet()
+    {
+        using features::Feature;
+        QCOMPARE(int(shell::kOffers.size()), int(Feature::Count));
+        // The first table is all "yes": S5 builds the switch and removes
+        // nothing. The day the owner flips a cell, THIS test is edited with
+        // it - that is the point: the removal is written down twice.
+        for (const features::Info& row : features::kTable) {
+            QVERIFY2(shell::offers(shell::Kind::Desktop, row.id), row.key);
+            QVERIFY2(shell::offers(shell::Kind::Ios, row.id), row.key);
+            QVERIFY2(shell::offers(shell::Kind::Android, row.id), row.key);
+        }
+    }
+
+    void aFeatureTheShellWithholdsReadsAsOffAndKeepsItsStoredChoice()
+    {
+        using features::Feature;
+        struct Restore {
+            ~Restore()
+            {
+                qunsetenv("TICKTIMER_WITHHOLD");
+                QSettings().remove(features::settingsKey(Feature::Pomodoro));
+                shell::chosenStorage().reset();
+            }
+        } restore;
+
+        features::setEnabled(Feature::Pomodoro, true);
+        QVERIFY(features::enabled(Feature::Pomodoro));
+
+        // No shell chosen (this suite builds no window): offered.
+        QVERIFY(!shell::chosen());
+        QVERIFY(shell::offeredHere(Feature::Pomodoro));
+
+        // Withheld: off through the SAME door the services already ask.
+        qputenv("TICKTIMER_WITHHOLD", "assistant, pomodoro");
+        QVERIFY(!shell::offeredHere(Feature::Pomodoro));
+        QVERIFY(!features::enabled(Feature::Pomodoro));
+        QVERIFY2(shell::offeredHere(Feature::Glance),
+                 "a feature the hook does not name is untouched");
+        // ...and the user's choice was not erased by being withheld.
+        QCOMPARE(QSettings().value(features::settingsKey(Feature::Pomodoro)).toBool(),
+                 true);
+
+        // Offered again: the old choice is back, with no write in between.
+        qunsetenv("TICKTIMER_WITHHOLD");
+        QVERIFY(features::enabled(Feature::Pomodoro));
+
+        // A chosen shell that offers it changes nothing; the user's "off"
+        // still wins over the shell's "yes".
+        shell::choose(shell::Kind::Android);
+        QVERIFY(features::enabled(Feature::Pomodoro));
+        features::setEnabled(Feature::Pomodoro, false);
+        QVERIFY(!features::enabled(Feature::Pomodoro));
+    }
+
     void featuresRegistryIsClosedAndSelfDescribing()
     {
         using features::Feature;
