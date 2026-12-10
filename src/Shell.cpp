@@ -81,26 +81,6 @@
 #include "SyncDialog.h"
 #include "SyncService.h"
 
-namespace
-{
-// The size the window opens at when it has no memory of a previous session.
-// Named because it is now used TWICE — first run, and the rescue path when a
-// remembered rectangle turns out to be unreachable. A magic number used once
-// is a value; used twice it is a decision, and decisions get names.
-constexpr int kDefaultWidth  = 1150;
-constexpr int kDefaultHeight = 780;
-
-// Would a window at this rectangle be reachable on the screens attached
-// RIGHT NOW? Two lines, because the interesting half — what "reachable"
-// means — lives in Widgets.h as a pure function over rectangles so the tests
-// can hand it monitor layouts nobody here owns. This is the impure adapter:
-// it knows about today, and nothing else.
-bool isReachable(const QRect& frame)
-{
-    return overlapsAnyScreen(frame, availableScreenRects());
-}
-} // namespace
-
 Shell::Shell(shell::Kind kind, const QString& username)
     // Per-account file when logged in; the global data.json when not. This
     // one line is what makes two accounts on one machine keep separate local
@@ -111,56 +91,6 @@ Shell::Shell(shell::Kind kind, const QString& username)
     , m_kind(kind)
 {
     setWindowTitle(tr("TickTimer"));
-
-    // THE SHELL DECISION, made once and never revisited. Everything that is
-    // "a phone is a different product" hangs off this line; everything that is
-    // "this container got narrower" still goes through applyLayoutMode().
-    //
-    // Slice S1: the decision is no longer made HERE. The leaf class that is
-    // being constructed already is the answer (shell::kindFor chose it in
-    // main()); this line only turns it into the bool the branches below read.
-    m_phoneShell = shell::isPhone(m_kind);
-
-    // NO STATUS BAR ON A PHONE (v30.7). QMainWindow creates one lazily on the
-    // first statusBar() call and it then reserves its strip forever, saying
-    // nothing most of the day — 14dp measured on the device, taken from a
-    // timeline that only had 47% of the screen to begin with. say() routes
-    // those messages to a toast instead, so nothing is lost; this line is
-    // what stops the empty band from ever being built.
-    //
-    // setStatusBar(nullptr) rather than hide(): a hidden one would be
-    // re-shown by the next statusBar() call, and there are seven of those.
-    if (m_phoneShell)
-        setStatusBar(nullptr);
-
-    // The FALLBACK size. restoreWindowState() runs at the end of this
-    // constructor and may replace it; setting it here first means every path
-    // out of that function — no memory, rejected blob, unreachable screen —
-    // lands on a sane window without needing to say so.
-    //
-    // ON A COMPACT DEVICE THIS MUST NOT BE THE DESKTOP DEFAULT, and the
-    // reason is a Qt-on-Android trap that cost a full measurement round:
-    // a top-level window is clamped UP to its minimumSizeHint and is never
-    // clamped back DOWN. Born 1150 wide, the window laid out in Expanded, so
-    // the glance panel was showing and the minimum was ~571. Android then
-    // sized the window to the screen (360) — Qt refused, clamping to 571 —
-    // and although the size class immediately became Compact and the minimum
-    // fell to 386, NOTHING asked the window to shrink again. It sat at 571 on
-    // a 360px screen with a third of every page off the edge.
-    //
-    // Being born the right size means the first layout is already Compact and
-    // the inflation never happens. isCompactScreen() is the correct question
-    // here: this runs before any layout exists, so no container has a width
-    // to ask about yet, and "how big is this machine's screen" is exactly
-    // what is being decided.
-    if (isCompactScreen()) {
-        if (const QScreen* s = QGuiApplication::primaryScreen())
-            resize(s->availableGeometry().size());
-        else
-            resize(kDefaultWidth, kDefaultHeight);
-    } else {
-        resize(kDefaultWidth, kDefaultHeight);
-    }
 
     // ---- THE autosave line (wired FIRST, before any data exists) ----------
     // Every changed() — one keystroke in a note, one committed segment,
@@ -181,15 +111,15 @@ Shell::Shell(shell::Kind kind, const QString& username)
     //    it into a real Segment and tell the user what was rescued.
     // 3. First run (no file): seed the starter categories instead.
     // 0a. The old app-rename bridge (TimeFocusTracker → TickTimer).
-    const bool migrated = JsonStore::migrateLegacyData();
+    m_migrated = JsonStore::migrateLegacyData();
     // 0b. The accounts adoption: if THIS user has no file yet but the global
     //     data.json exists, it becomes this account's data (your old planner
     //     transfers to your account, once). Runs before load so the very
     //     next line reads the adopted file.
-    const bool adopted =
+    m_adopted =
         JsonStore::adoptGlobalDataForUser(m_username);
 
-    QString recoveryMessage;
+    // m_recoveryMessage is shown by build(), once there is a window to say it.
     // FOUR outcomes, not two (design-addendum-format-floor.md §F.2). The old
     // `if (load) ... else seedDefaults()` answered "no file yet" and "could
     // not read it" with the same starter categories — which the next
@@ -197,7 +127,7 @@ Shell::Shell(shell::Kind kind, const QString& username)
     // understand. Each case now says what it means.
     switch (m_store.load(m_data)) {
     case JsonStore::LoadResult::Loaded:
-        recoveryMessage = m_data.recoverInterruptedTracking();
+        m_recoveryMessage = m_data.recoverInterruptedTracking();
         break;
     case JsonStore::LoadResult::Empty:
         m_data.seedDefaults(); // genuinely a first run: seeding is correct
@@ -211,6 +141,26 @@ Shell::Shell(shell::Kind kind, const QString& username)
         m_plannerRefused = true;
         break;
     }
+}
+
+// ---------------------------------------------------------------------------
+// build() - phase two (design-addendum-shells.md, slice S2).
+//
+// WHY THE WINDOW IS NOT BUILT IN THE CONSTRUCTOR. A constructor cannot call a
+// subclass's virtual function: while Shell's constructor runs the object is
+// still only a Shell, so buildChrome() would run the empty base version and
+// no shell would get its chrome. So the constructor above loads the data and
+// builds no widget, and each LEAF's constructor ends with build(). The leaves
+// are `final`: inside the constructor body of a final class the object is
+// already its full type, so every hook below reaches the right shell.
+// ---------------------------------------------------------------------------
+void Shell::build()
+{
+    if (m_built)
+        return;
+    m_built = true;
+
+    prepareWindow(); // the status bar and the size the window is born at
 
     // ---- chrome: header, left nav, page stack ------------------------------
     auto* central = new QWidget(this);
@@ -224,102 +174,22 @@ Shell::Shell(shell::Kind kind, const QString& username)
     auto* headerLayout = new QHBoxLayout(header);
     headerLayout->setContentsMargins(24, 14, 24, 14);
     m_headerLayout = headerLayout;
+    m_header     = header;
+    m_central    = central;
+    m_rootLayout = rootLayout;
 
-    // U+2261 "identical to" as the hamburger glyph — deliberately boring.
-    // The prettier U+2630 trigram is missing from many fonts and renders
-    // as an empty button (caught in testing): Unicode-as-icon is a font
-    // lottery, so either ship a real QIcon or pick a glyph every font has.
-    auto* navToggle = new QPushButton(QStringLiteral("\u2261"), header);
-    // Named, because "≡" is no longer unique: the phone's life-area
-    // switcher uses the same glyph, and a test that finds chrome by its
-    // TEXT found both of them.
-    navToggle->setObjectName(QStringLiteral("railToggle"));
-    navToggle->setFixedSize(touch::sizeFor(34, m_phoneShell),
-                            touch::sizeFor(34, m_phoneShell));
-    navToggle->setCursor(Qt::PointingHandCursor);
-    navToggle->setToolTip(tr("Show or hide the sidebar (Ctrl+B)"));
-    // A shortcut on the button itself: while the window is active,
-    // Ctrl+B presses this button — no extra wiring, and the tooltip
-    // advertises it (a shortcut nobody can discover doesn't exist).
-    navToggle->setShortcut(QKeySequence(QStringLiteral("Ctrl+B")));
-    headerLayout->addWidget(navToggle);
-    navToggle->setVisible(!m_phoneShell);
-
-    // The phone's top-left. Both buttons are built and exactly one is shown,
-    // so Ctrl+B keeps working on a desktop and the ≡ lookup in the test suite
-    // keeps finding its button.
-    //
-    // A LETTER, not a glyph: every font has A-Z, and this project has already
-    // shipped one icon (✦) that renders as an empty box on Android. The
-    // initial also answers "whose planner is this?", which is otherwise
-    // unanswerable on a phone once the welcome label is hidden.
-    m_profileBtn = new QPushButton(header);
-    m_profileBtn->setObjectName(QStringLiteral("profileBtn"));
-    // The phone's ONLY door to Settings, Sync, Share, Special days and
-    // Archive, and it was a 34dp circle (v30.7). Grown to Material's 48
-    // on a phone and left alone under a mouse, where 34 is a comfortable
-    // avatar and 48 is a dinner plate.
-    m_profileBtn->setFixedSize(touch::sizeFor(34, m_phoneShell),
-                               touch::sizeFor(34, m_phoneShell));
-    m_profileBtn->setCursor(Qt::PointingHandCursor);
-    m_profileBtn->setToolTip(tr("Account, settings and sync"));
-    m_profileBtn->setText(m_username.isEmpty()
-                              ? QStringLiteral("?")
-                              : m_username.left(1).toUpper());
-    // 17 is exactly half of 34 — QSS silently drops a larger radius.
-    m_profileBtn->setStyleSheet(
-        "#profileBtn { background:#2F7E6E; color:#FFFFFF; border:none; "
-        "border-radius:17px; font-weight:700; }"
-        // setMenu() gives a QPushButton a drop-down arrow, which turns a
-        // round avatar into a lopsided badge. The button IS the affordance.
-        "#profileBtn::menu-indicator { image: none; width: 0; }");
-    m_profileBtn->setVisible(m_phoneShell);
-    {
-        auto* menu = new QMenu(m_profileBtn);
-        // Rebuilt on every popup so it reads m_sync / m_shareClient AS THEY
-        // ARE NOW. That is why this is a menu and not a panel: enableSync()
-        // needs no third place to remember to append to.
-        connect(menu, &QMenu::aboutToShow, this,
-                [this, menu]() { buildProfileMenu(menu); });
-        m_profileBtn->setMenu(menu);
-    }
-    // THE WAY BACK (UX-3), in the avatar's slot. Apple puts Back at the
-    // top-leading edge and says to use the standard chevron, never a text
-    // label naming the destination - which is exactly what the header's old
-    // "Upcoming" link was. Shown only while a page is pushed; the avatar
-    // steps aside for it so the corner keeps one meaning at a time.
-    // ‹ (U+2039) is already drawn by the date navigation on every device.
-    m_backBtn = new QPushButton(QStringLiteral("\u2039"), header);
-    m_backBtn->setObjectName(QStringLiteral("backBtn"));
-    m_backBtn->setFixedSize(touch::sizeFor(34, m_phoneShell),
-                            touch::sizeFor(34, m_phoneShell));
-    m_backBtn->setCursor(Qt::PointingHandCursor);
-    m_backBtn->setToolTip(tr("Back"));
-    m_backBtn->setStyleSheet(
-        "#backBtn { background:#EEF2F0; color:#272C33; border:none; "
-        "border-radius:17px; font-size:22px; font-weight:700; }");
-    m_backBtn->hide();
-    connect(m_backBtn, &QPushButton::clicked, this,
-            []() { NavStack::app().back(); });
-    headerLayout->addWidget(m_backBtn);
-    headerLayout->addWidget(m_profileBtn);
+    // The header is ONE flat row and its order is the design, so each shell
+    // adds its own widgets at named places (ChromeSlot) rather than at the
+    // end. Here: the desktop's rail toggle; the phone's chevron and avatar.
+    buildChrome(ChromeSlot::HeaderLeading);
     headerLayout->addSpacing(14);
 
     auto* brand = new QLabel(tr("TickTimer"), header);
     brand->setObjectName("h1");
     brand->setStyleSheet("border: none;");
-    auto* tag = new QLabel(tr("plan vs. actual — see where your time goes"),
-                           header);
-    tag->setObjectName("sub");
-    tag->setStyleSheet("border: none; color:#616974;");
     headerLayout->addWidget(brand);
     headerLayout->addSpacing(10);
-    headerLayout->addWidget(tag);
-    // A QLabel's minimum width IS its text width — this tagline alone is
-    // wider than half a phone screen and would force the whole window past
-    // it. When room is tight the brand stays and the slogan yields; the
-    // decision now lives on the watcher's signal, below.
-    m_tagline = tag;
+    buildChrome(ChromeSlot::HeaderTitle); // the desktop's tagline
     headerLayout->addStretch(1);
 
     // ---- global quick-add (v21.1): one shortcut, from anywhere -------------
@@ -341,14 +211,6 @@ Shell::Shell(shell::Kind kind, const QString& username)
                                   catId);
                 m_capture->setDefaultCategoryId(catId);
             });
-    auto* captureBtn = new QPushButton(tr("+ Capture"), header);
-    captureBtn->setToolTip(tr("Quick-add a task from anywhere (Ctrl+N)"));
-    captureBtn->setCursor(Qt::PointingHandCursor);
-    captureBtn->setStyleSheet(
-        "background:#EEF2F0; border:none; border-radius:8px; padding:6px 12px; "
-        "color:#2F7E6E; font-weight:600;");
-    connect(captureBtn, &QPushButton::clicked, this,
-            [this]() { m_capture->popup(); });
     // The phone's per-page action, far right of the header. Built before the
     // capture button so it sits at the end of the row on the desktop too
     // (where it is never shown).
@@ -359,11 +221,7 @@ Shell::Shell(shell::Kind kind, const QString& username)
     headerLayout->addWidget(m_headerAction);
     headerLayout->addSpacing(10);
 
-    headerLayout->addWidget(captureBtn);
-    // On a phone this is the floating + at the bottom right instead: two
-    // capture entry points competing for a 360px header is exactly the
-    // clutter the phone shell exists to remove. Ctrl+N still works.
-    captureBtn->setVisible(!m_phoneShell);
+    buildChrome(ChromeSlot::HeaderTrailing); // the desktop's "+ Capture"
     headerLayout->addSpacing(10);
     // ApplicationShortcut: fires with focus on ANY page — that is the point.
     auto* captureShortcut =
@@ -372,39 +230,17 @@ Shell::Shell(shell::Kind kind, const QString& username)
     connect(captureShortcut, &QShortcut::activated, this,
             [this]() { m_capture->popup(); });
 
-    // WHOSE session this is, said out loud (owner request): two accounts on
-    // one machine means two planners, and a header that names the account
-    // kills the "am I about to plan in mom's calendar?" doubt before it
-    // forms. Empty username (tests, tools, the legacy no-login path) —
-    // no label at all: greeting a nameless session with "Welcome, " would
-    // just advertise the plumbing.
-    if (!m_username.isEmpty()) {
-        auto* welcome = new QLabel(tr("Welcome, %1").arg(m_username), header);
-        welcome->setObjectName("sub");
-        welcome->setStyleSheet("border: none; color:#616974;");
-        headerLayout->addWidget(welcome);
-        m_welcome = welcome;
-    }
+    buildChrome(ChromeSlot::HeaderEnd); // the desktop's "Welcome, x"
 
     auto* body = new QWidget(central);
     auto* bodyLayout = new QHBoxLayout(body);
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->setSpacing(0);
+    m_body       = body;
+    m_bodyLayout = bodyLayout;
 
-    auto* nav = new QWidget(body);
-    nav->setFixedWidth(190);
-    nav->setStyleSheet("border-right: 1px solid #E2E6E0;");
-    // Visibility is NOT decided here any more (v23). It used to be one line —
-    // "hidden on compact screens" — but the moment the rail became something
-    // the user's choice can outlive a launch, that one line became two rules
-    // that must agree (the remembered choice, and the screen's default when
-    // there is no choice yet). Two rules in two places drift; both now live
-    // in restoreWindowState(), and this is just the widget.
-    m_nav = nav;
-    auto* navLayout = new QVBoxLayout(nav);
-    navLayout->setContentsMargins(12, 18, 12, 18);
-    navLayout->setSpacing(4);
-    m_navLayout = navLayout; // enableSync() appends the Sync button later
+    // The desktop's rail goes here, left of the pages (DesktopShell).
+    buildChrome(ChromeSlot::BesideThePages);
 
     m_pages = new QStackedWidget(body);
     m_planner = new PlannerPage(&m_data, &m_tracker, m_pages);
@@ -574,7 +410,6 @@ Shell::Shell(shell::Kind kind, const QString& username)
             this, &Shell::reflectCurrentPage);
 
     m_responsive = new ResponsiveWatcher(m_pages);
-    central->installEventFilter(this); // see refitToScreen()
 
     // The header is a SIBLING of the page stack, not a descendant, so it
     // never receives the event — it listens to the signal instead. Signal for
@@ -589,131 +424,13 @@ Shell::Shell(shell::Kind kind, const QString& username)
             [this](responsive::Mode mode) { applyChromeMode(mode); });
     applyChromeMode(responsive::modeOf(m_pages)); // pull at birth
 
-    // "Life areas", not "Activities" (v31.1). The page holds BOTH the
-    // life-area rail and the activities inside it, so naming the tab after
-    // its contents made one word cover two levels -- the owner reported it as
-    // "activity can mean two things: the action, and the set". Every other
-    // string on the page already says "life area", and the PHONE nav has said
-    // "Life areas" since the mobile shell shipped; only this array drifted.
-    const char* navNames[] = {"Calendar", "Upcoming", "Life areas",
-                              "Special days", "Pomodoro"};
-    for (int i = 0; i < 5; ++i) {
-        auto* b = new QToolButton(nav);
-        b->setObjectName("nav");
-        b->setText(tr(navNames[i]));
-        b->setCheckable(true);
-        b->setChecked(i == 0);
-        b->setAutoExclusive(true); // radio behaviour among siblings
-        b->setCursor(Qt::PointingHandCursor);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        connect(b, &QToolButton::clicked, this,
-                [this, i]() { m_pages->setCurrentIndex(i); });
-        m_navButtons.append(b);
-        navLayout->addWidget(b);
-    }
-
-    // The assistant is a DESTINATION (checkable, autoExclusive, above the
-    // stretch) — same class of thing as Calendar or Pomodoro, not furniture
-    // like Settings. Built outside the loop because its page index (6) is
-    // deliberately not its position in the rail; see the addWidget above.
-    auto* assistantBtn = new QToolButton(nav);
-    assistantBtn->setObjectName("nav");
-    assistantBtn->setText(tr("✦  Assistant"));
-    assistantBtn->setCheckable(true);
-    assistantBtn->setAutoExclusive(true);
-    assistantBtn->setCursor(Qt::PointingHandCursor);
-    assistantBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    connect(assistantBtn, &QToolButton::clicked, this,
-            [this]() { m_pages->setCurrentIndex(6); });
-    navLayout->addWidget(assistantBtn);
-    // NOT appended to m_navButtons here — see below. The layout decides where
-    // the button SITS; m_navButtons decides which button a page index lights
-    // up, and those two orders are now deliberately different.
-
-    navLayout->addStretch(1);
-
-    // Archive sits BELOW the stretch, with Sync/Share: furniture, not a
-    // destination (items 3–5). It's checkable + autoExclusive like its
-    // siblings so the rail's radio behaviour keeps working when you're in it.
-    auto* archiveBtn = new QToolButton(nav);
-    archiveBtn->setObjectName("nav");
-    archiveBtn->setText(tr("🗄  Archive"));
-    archiveBtn->setCheckable(true);
-    archiveBtn->setAutoExclusive(true);
-    archiveBtn->setCursor(Qt::PointingHandCursor);
-    archiveBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    connect(archiveBtn, &QToolButton::clicked, this,
-            [this]() { m_pages->setCurrentIndex(5); });
-    // m_navButtons is indexed BY PAGE INDEX (showPage(i) checks
-    // m_navButtons[i]), so Archive (page 5) must be appended before the
-    // Assistant (page 6) even though the Assistant sits higher in the rail.
-    // Appending in visual order instead would make showPage(5) highlight the
-    // Assistant while showing the Archive — a silent off-by-one that no
-    // compiler can catch, because both are QToolButton*.
-    m_navButtons.append(archiveBtn);
-    m_navButtons.append(assistantBtn);
-    navLayout->addWidget(archiveBtn);
-
-    // Settings is furniture too — but NOT checkable: it opens a dialog and
-    // you come straight back, so it must never steal the rail's "where am
-    // I" highlight from the page you're actually on. (Archive above is a
-    // real destination; that's the whole difference in three property
-    // calls.) Unlike Sync/Share it is NOT gated on a session — hours and
-    // week start are this machine's taste, meaningful before any login.
-    auto* settingsBtn = new QToolButton(nav);
-    settingsBtn->setObjectName("nav");
-    settingsBtn->setText(tr("⚙  Settings"));
-    settingsBtn->setCursor(Qt::PointingHandCursor);
-    settingsBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    connect(settingsBtn, &QToolButton::clicked, this,
-            &Shell::openSettings);
-    navLayout->addWidget(settingsBtn);
-
-    bodyLayout->addWidget(nav);
     bodyLayout->addWidget(m_pages, 1);
 
-    // ---- the capture button, on a phone -----------------------------------
-    // Parented to `body` and NOT in bodyLayout: it floats over the page
-    // instead of reserving space, the same construction TaskDetailPanel uses
-    // below. Parenting it to `body` specifically is what makes "keep clear of
-    // the bottom bar" free — body's rect ENDS where the bar begins, because
-    // the bar is body's sibling in rootLayout. A hard-coded offset would drift
-    // the day the bar's height changes.
-    //
-    // Created BEFORE TaskDetailPanel on purpose: child order decides z-order
-    // among unlayouted siblings, and the detail drawer calls raise() when it
-    // opens. Reversed, the + would float over a drawer that is meant to be
-    // covering everything — a bug that is invisible in review and obvious in
-    // the hand.
-    if (m_phoneShell) {
-        m_captureFab = new QPushButton(QStringLiteral("+"), body);
-        m_captureFab->setObjectName(QStringLiteral("captureFab"));
-        m_captureFab->setFixedSize(56, 56); // 168 physical at dpr 3, against
-                                            // a 144 minimum thumb target
-        m_captureFab->setCursor(Qt::PointingHandCursor);
-        m_captureFab->setToolTip(tr("Capture a task (Ctrl+N)"));
-        // 28 is EXACTLY half of 56. QSS silently drops a border-radius larger
-        // than half the height, so 29 would quietly give a square.
-        m_captureFab->setStyleSheet(
-            "#captureFab { background:#2F7E6E; color:#FFFFFF; border:none; "
-            "border-radius:28px; font-size:28px; font-weight:600; }"
-            "#captureFab:pressed { background:#276B5D; }");
-        connect(m_captureFab, &QPushButton::clicked, this,
-                [this]() { m_capture->popup(); });
-        body->installEventFilter(this); // reposition on resize
-
-        // A + floating over a modal sheet is a button that looks tappable and
-        // is not what the user meant. The FAB and the sheet live in different
-        // parents, so z-order cannot separate them — the FAB simply leaves.
-        const auto hideFabWhileCovered = [this](bool open) {
-            m_fabCovered = open;
-            updateCaptureFabVisibility();
-        };
-        connect(m_planner, &PlannerPage::overlayOpenChanged, this,
-                hideFabWhileCovered);
-        connect(m_activities, &ActivitiesPage::overlayOpenChanged, this,
-                hideFabWhileCovered);
-    }
+    // Floating children of `body`, created BEFORE the Undo bar and the detail
+    // panel on purpose: child order decides z-order among unlayouted
+    // siblings, and the drawer must cover the phone's +. The desktop fills
+    // its rail here too, so its buttons are created where they always were.
+    buildChrome(ChromeSlot::OverThePages);
     // ---- the Undo bar (31.2.0, move-and-swap §M.12) -------------------------
     // The capture button's construction: a child of `body`, kept out of
     // bodyLayout, so it floats over the page's bottom-right corner and
@@ -722,8 +439,8 @@ Shell::Shell(shell::Kind kind, const QString& username)
     // button owns that corner, so the bar sits above it. Created before the
     // detail panel for the z-order reason given above.
     m_undoBar = new UndoBar(body);
-    if (m_captureFab)
-        m_undoBar->setBottomClearance(m_captureFab->height() + 24);
+    if (const int clearance = bottomRightClearance())
+        m_undoBar->setBottomClearance(clearance);
     connect(m_planner, &PlannerPage::undoBarRequested, this,
             [this](const QString& text, const UndoAction& onUndo) {
                 m_undoBar->offer(text, onUndo);
@@ -737,25 +454,6 @@ Shell::Shell(shell::Kind kind, const QString& username)
     // findChild from window(), so this line is still the panel's entire
     // integration.
     new TaskDetailPanel(&m_data, body);
-
-    // The whole show/hide feature is ONE call: hiding a widget releases
-    // its space and the QHBoxLayout hands it to the pages automatically.
-    // Layouts reflow; they don't reserve. (Remembering this state across
-    // restarts is a QSettings exercise for later.)
-    connect(navToggle, &QPushButton::clicked, this, [this]() {
-        m_railWanted = !m_nav->isVisible();
-        const bool showing = m_railWanted;
-        m_nav->setVisible(showing);
-        // Written HERE, not at close. The asymmetry with the geometry (saved
-        // once, in closeEvent) is deliberate and worth naming: write
-        // immediately when the USER makes a decision, batch when the WINDOW
-        // MANAGER does. Pressing Ctrl+B is an intent — it deserves to survive
-        // a crash, a force-quit, a pulled power cable. Dragging a window edge
-        // is not; saving on every resize event would mean hundreds of
-        // settings writes to record one decision, and losing the last of them
-        // costs the user nothing they'd notice.
-        prefs::setSidebarVisible(showing);
-    });
 
     rootLayout->addWidget(header);
     rootLayout->addWidget(body, 1);
@@ -773,26 +471,8 @@ Shell::Shell(shell::Kind kind, const QString& username)
             });
     rootLayout->addWidget(m_pill);
 
-    // ---- the phone's navigation -------------------------------------------
-    // A LAYOUT child, below the body, so it reserves its height and no page
-    // ever paints underneath it. (The capture FAB is the opposite: it floats,
-    // so it is positioned by geometry instead. That is the whole distinction.)
-    //
-    // The tab order is the PHONE's order — Calendar, Upcoming, Assistant,
-    // Activities, Pomodoro — which is stack indices 0, 1, 6, 2, 4. Each tab
-    // carries the page it opens, so the two orders never have to agree.
-    // Special days and Archive have no tab, by decision.
-    if (m_phoneShell) {
-        m_mobileNav = new MobileNavBar(central);
-        m_mobileNav->addTab(0, NavIcon::Calendar,   tr("Calendar"));
-        m_mobileNav->addTab(1, NavIcon::Upcoming,   tr("Upcoming"));
-        m_mobileNav->addTab(6, NavIcon::Assistant,  tr("Assistant"));
-        m_mobileNav->addTab(2, NavIcon::Activities, tr("Life areas"));
-        m_mobileNav->addTab(4, NavIcon::Pomodoro,   tr("Pomodoro"));
-        connect(m_mobileNav, &MobileNavBar::pageRequested,
-                this, &Shell::showPage);
-        rootLayout->addWidget(m_mobileNav);
-    }
+    // ---- the phone's navigation: PhoneShell adds its tab bar here ----------
+    buildChrome(ChromeSlot::BelowThePages);
 
     // The initial page never emits currentChanged — it was already current
     // when the connection was made — so the very first state has to be pushed
@@ -802,22 +482,20 @@ Shell::Shell(shell::Kind kind, const QString& username)
     reflectCurrentPage(m_pages->currentIndex());
     setCentralWidget(central);
 
-    // The path is a desktop diagnostic: it tells someone at a keyboard
-    // where to look. On a phone it names a directory nobody can open
-    // (/home/web_user/... on the web build), and as a toast it covered the
-    // header for eight seconds on every launch — the first thing the first
-    // iPhone user saw (31.2.1). The rarer notes below still show: those say
-    // something happened to the planner, which every platform must hear.
-    QString startupNote =
-        m_phoneShell ? QString() : tr("Data file: %1").arg(m_store.filePath());
-    if (adopted)
+    // The data-file path is a desktop diagnostic, so only DesktopShell
+    // answers this. The rarer notes below still show on every shell: those
+    // say something happened to the planner, which every platform must hear.
+    QString startupNote = startupDiagnostic();
+    if (m_adopted)
         startupNote = tr("Welcome — your existing planner was moved into "
                          "your account. ") + startupNote;
-    if (migrated)
+    if (m_migrated)
         startupNote = tr("Welcome to TickTimer — your existing data "
                          "moved in with the new name.");
-    if (!recoveryMessage.isEmpty())
-        startupNote = recoveryMessage; // rarer and more important: it wins
+    if (!m_recoveryMessage.isEmpty())
+        startupNote = m_recoveryMessage; // rarer and more important: it wins
+    if (!m_pendingSay.isEmpty())
+        startupNote = m_pendingSay; // said before there was a voice (say())
     if (!startupNote.isEmpty())
         say(startupNote, /*ms=*/8000);
 
@@ -958,44 +636,15 @@ Shell::Shell(shell::Kind kind, const QString& username)
     // have. Also before show(): restoring geometry to an already-visible
     // window is a visible jump.
     applyFeatures(); // UX-1: before the window is seen, so nothing flickers off
-    restoreWindowState();
-    // Only NOW may the debounce save. Set here rather than inside
-    // restoreWindowState(): that function has three early returns, and a
-    // flag that must be set on every path out of a function belongs after
-    // the call, not copy-pasted before each return.
-    m_windowStateRestored = true;
+    // The desktop restores its remembered rectangle HERE (see DesktopShell):
+    // after the chrome exists, before show().
+    buildChrome(ChromeSlot::Finished);
 }
 
 void Shell::applyChromeMode(responsive::Mode mode)
 {
     const bool compact = mode == responsive::Mode::Compact;
 
-    // The header was the LAST thing over the phone budget, and by a margin
-    // that surprised: 386px against a 360px screen, while every page had
-    // already been brought under 361. Nothing in it is individually large —
-    // it is four small things and 48px of margin in a row.
-    //
-    // Both labels that yield here are chrome ABOUT the session rather than
-    // content in it. The slogan is decoration. The account name answers "am I
-    // about to plan in someone else's calendar?", which is a real question on
-    // a shared desktop and a much quieter one on a phone that holds exactly
-    // one signed-in account — and the answer is still in Settings and on the
-    // Sync screen.
-    // THE TAGLINE YIELDS AT MEDIUM, NOT MERELY AT COMPACT, and the reason is
-    // structural rather than aesthetic — it is the one rule here that a
-    // reader must not "tidy" back to `!compact`.
-    //
-    // A mode ladder has to be DESCENDABLE: the layout at one mode must be
-    // able to shrink past the breakpoint that enters the next one, or that
-    // next mode is unreachable. The slogan is 236px of unwrappable QLabel, so
-    // with it showing, Medium's floor was 644px — comfortably above the 576px
-    // a window must get under to become Compact. The window settled at 644,
-    // stayed Medium, and Compact could never be entered by narrowing at all.
-    // Every page was under budget and the app was still broken.
-    if (m_tagline)
-        m_tagline->setVisible(mode == responsive::Mode::Expanded);
-    if (m_welcome)
-        m_welcome->setVisible(!compact);
     if (m_headerLayout)
         // v30.7 — 4px top and bottom on a phone instead of 14. Around a
         // 48dp avatar that is a 56dp bar, against Material's 64dp app bar
@@ -1013,239 +662,45 @@ void Shell::applyChromeMode(responsive::Mode mode)
     if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance()))
         app->setStyleSheet(theme::appStyleSheet(compact));
 
-    refitToScreen();
-}
-
-// The safety net for the clamp-up-never-down trap described at the top of the
-// constructor: Qt grows a window to its minimum and never shrinks it again
-// when that minimum later falls, and on Android nothing re-offers a size.
-//
-// WHY MODE CHANGES ALONE ARE NOT ENOUGH — the bug that taught it: open the
-// rail, switch page, close the rail. Opening the rail adds its 190px to the
-// window's minimum, so the window inflates. Closing it drops the minimum again
-// WITHOUT changing the size class, so a mode-change hook never runs and the
-// window stays wide with a third of the page off the edge. Any layout change
-// can lower the minimum, so any layout change is a chance to give width back.
-//
-// FENCED TO COMPACT DEVICES, and the fence is the difference between fixing a
-// platform bug and inventing a policy. On a desktop a window wider than the
-// screen is the window manager's business and the user's choice; taking it
-// upon ourselves to shrink it broke the documented 1150px default the moment
-// the test suite's virtual screen was narrower than that.
-void Shell::updateCaptureFabVisibility()
-{
-    if (m_captureFab)
-        m_captureFab->setVisible(m_fabPageAllows && !m_fabCovered);
-}
-
-void Shell::placeCaptureFab()
-{
-    if (!m_captureFab)
-        return;
-    QWidget* host = m_captureFab->parentWidget();
-    if (!host)
-        return;
-    // 24, not 16: the bar's rightmost tab sits directly below this circle, and
-    // the extra clearance is what stops the two becoming one fat-finger
-    // target. See "What could go wrong" in design-addendum-shells.md.
-    const int margin = 24;
-    m_captureFab->move(host->width() - m_captureFab->width() - margin,
-                       host->height() - m_captureFab->height() - margin);
-    m_captureFab->raise();
-}
-
-void Shell::refitToScreen()
-{
-    if (!isCompactScreen() || m_refitQueued)
-        return;
-    m_refitQueued = true;
-
-    // QUEUED, and this is the whole reason the first attempt did not work.
-    // LayoutRequest arrives while the layout is being INVALIDATED, so
-    // minimumSizeHint() still reports the old, larger value — the test is
-    // "has the minimum dropped below the screen?" and asking mid-invalidation
-    // always answers no. One hop through the event loop and the layout engine
-    // has recomputed. (Same lesson as ResponsiveWatcher's queued dispatch: do
-    // the reading when the event loop owns the stack, not the layout engine.)
-    QMetaObject::invokeMethod(
-        this,
-        [this] {
-            m_refitQueued = false;
-            const QScreen* screen = QGuiApplication::primaryScreen();
-            if (!screen)
-                return;
-            const QSize room = screen->availableGeometry().size();
-            if (width() > room.width()
-                && minimumSizeHint().width() <= room.width())
-                resize(room.width(), height());
-        },
-        Qt::QueuedConnection);
-}
-
-bool Shell::eventFilter(QObject* watched, QEvent* event)
-{
-    // LayoutRequest is Qt's own "a layout below me has been invalidated"
-    // notification — the general form of "the minimum may just have changed".
-    // Watching it rather than each individual cause (the rail toggle, a page
-    // switch, a widget hidden by a mode handler) means a future cause is
-    // covered without anyone remembering to add a hook.
-    if (event->type() == QEvent::LayoutRequest)
-        refitToScreen();
-
-    // The FAB is unlayouted, so nothing moves it for us.
-    if (event->type() == QEvent::Resize && m_captureFab
-        && watched == m_captureFab->parentWidget())
-        placeCaptureFab();
-
-    return QMainWindow::eventFilter(watched, event);
-}
-
-void Shell::restoreWindowState()
-{
-    // ---- the rail ---------------------------------------------------------
-    // The remembered choice, falling back to what this SCREEN wants when
-    // there is no memory yet: on a phone-sized display the 190px rail would
-    // eat half the width, so it starts folded there. Because QSettings is
-    // per-machine, a compact device gets the compact default on its first run
-    // and its OWN choice ever after — a laptop's preference can never leak
-    // onto a phone.
-    // The user's INTENT, remembered; whether it is on screen is a separate
-    // question the shell answers. Conflating the two persists `false` from a
-    // phone session and folds the rail on the next desktop launch.
-    m_railWanted = prefs::sidebarVisible(!isCompactScreen());
-    m_nav->setVisible(m_railWanted && !m_phoneShell);
-
-    // ---- the window -------------------------------------------------------
-    // Compact screens take whatever the window manager hands them (on Android
-    // the window is the screen). Restoring a 1150x780 desktop rectangle onto
-    // a 5-inch display isn't a preference, it's a bug — so we don't save or
-    // restore geometry there at all. Note this is a NON-SYMMETRIC skip that
-    // saveWindowState() must match; that's exactly why the two functions are
-    // declared side by side in the header.
-    if (isCompactScreen())
-        return;
-
-    const QByteArray blob = prefs::windowGeometry();
-    // Two failures, one response. Empty = first run on this machine. False =
-    // Qt looked at the bytes and refused them (wrong version, corrupt, hand-
-    // edited). Neither is recoverable and neither is worth telling the user
-    // about; both mean "no memory", and the default size set in the
-    // constructor already stands.
-    if (blob.isEmpty() || !restoreGeometry(blob))
-        return;
-
-    // The monitor check restoreGeometry() cannot do for us. See isReachable().
-    if (!isReachable(frameGeometry())) {
-        // Drop any maximized/full-screen flag the blob carried too: it was
-        // maximized ON A SCREEN THAT'S GONE, and re-applying it here would
-        // maximize onto whatever screen we land on — a second surprise while
-        // recovering from the first.
-        setWindowState(Qt::WindowNoState);
-        resize(kDefaultWidth, kDefaultHeight);
-        if (const QScreen* primary = QGuiApplication::primaryScreen())
-            move(primary->availableGeometry().center() - rect().center());
-    }
-}
-
-void Shell::saveWindowState()
-{
-    // The rail is already written on every toggle (see the ☰ handler); this
-    // is the belt-and-braces pass, and it also covers any future code path
-    // that hides the rail without going through the button.
-    // The INTENT, not the visibility — see restoreWindowState(). On a phone
-    // m_nav is never visible, and writing that would record a preference the
-    // user never expressed.
-    prefs::setSidebarVisible(m_railWanted);
-
-    // Mirror of the restore-side skip. saveGeometry() on a compact device
-    // would store a phone-shaped rectangle that a later desktop session on
-    // the same settings file would happily restore.
-    if (!isCompactScreen())
-        prefs::setWindowGeometry(saveGeometry());
-}
-
-// ---- v23.1: the debounced save ---------------------------------------------
-// v23.0 saved geometry in closeEvent only, and the tradeoff table said the
-// cost was acceptable: "a hard crash loses the window geometry." That shipped
-// at midnight and was wrong by morning, because "a hard crash" quietly
-// included "the developer pressing Qt Creator's Stop button" — which is how
-// the person testing the feature ends the app dozens of times a day. A save
-// hook that a NORMAL workflow skips isn't a tradeoff, it's a bug with a
-// justification attached.
-//
-// The fix keeps the original objection intact. The objection was never
-// "don't save outside close" — it was "a drag is a hundred resizeEvents
-// describing one decision, and one decision deserves one write." So: every
-// geometry-changing event restarts a 1-second single-shot timer, and only
-// silence fires it. Drag for ten seconds, get one write, one second after
-// you let go. The window's memory is now at most one second stale no matter
-// how the process dies; closeEvent's save remains as the final word for the
-// (common) case where the app outlives its last resize by hours.
-
-void Shell::scheduleWindowStateSave()
-{
-    // The gate (see the header): during construction and restore, these
-    // events describe the DEFAULT rectangle, and saving that would erase the
-    // real memory on every startup.
-    if (!m_windowStateRestored || !isVisible())
-        return;
-    // A minimized window's rectangle is nobody's decision — Windows parks it
-    // wherever it likes. Skip; the un-minimize fires changeEvent and catches
-    // the real geometry a second later.
-    if (isMinimized())
-        return;
-    if (!m_saveWindowTimer) {
-        m_saveWindowTimer = new QTimer(this);
-        m_saveWindowTimer->setSingleShot(true);
-        m_saveWindowTimer->setInterval(1000);
-        connect(m_saveWindowTimer, &QTimer::timeout, this,
-                [this]() { saveWindowState(); });
-    }
-    m_saveWindowTimer->start(); // start() on a running timer RESTARTS it —
-                                // that one Qt fact is the entire debounce
-}
-
-void Shell::moveEvent(QMoveEvent* event)
-{
-    QMainWindow::moveEvent(event);
-    scheduleWindowStateSave();
-}
-
-void Shell::resizeEvent(QResizeEvent* event)
-{
-    QMainWindow::resizeEvent(event);
-    scheduleWindowStateSave();
-}
-
-void Shell::changeEvent(QEvent* event)
-{
-    QMainWindow::changeEvent(event);
-    // Maximize/restore/full-screen arrive HERE, not as a move or resize —
-    // this is the event the maximized flag lives in, and the reason the trio
-    // has three members instead of the two everyone remembers.
-    if (event->type() == QEvent::WindowStateChange)
-        scheduleWindowStateSave();
+    // What else yields is the shell's own business: the desktop's slogan
+    // and welcome; on a phone, any width held beyond the screen.
+    chromeModeChanged(mode);
 }
 
 void Shell::say(const QString& text, int msecs)
 {
-    // On a desktop the status bar is exactly right for this: a quiet strip
-    // that is already part of the window's furniture, costing nothing
-    // because the window has room to spare.
+    // The BASE voice is a toast: transient by construction, already the
+    // app's voice for the block alarms, and it costs no strip of the screen.
+    // DesktopShell overrides this with its status bar, which a desktop has
+    // room for. A do-nothing base was rejected: a lost "Save failed" is a
+    // bug, not a default.
     //
-    // A phone has no room to spare, and QStatusBar reserves its strip even
-    // while empty — an unbroken grey band at the bottom of every screen for
-    // the sake of a sentence shown a few seconds a day. So there is no
-    // status bar there, and the same words arrive as a toast: transient by
-    // construction, and already the app's voice for the block alarms.
-    if (m_phoneShell) {
-        ToastSpec spec;
-        spec.title = text;
-        spec.msecs = msecs;
-        m_notifier->announce(spec);
+    // Before build() there is no notifier yet (the autosave can fail while
+    // the constructor seeds a first run). The line is kept and shown as the
+    // startup note instead of being dropped.
+    if (!m_notifier) {
+        m_pendingSay = text;
         return;
     }
-    statusBar()->showMessage(text, msecs);
+    ToastSpec spec;
+    spec.title = text;
+    spec.msecs = msecs;
+    m_notifier->announce(spec);
+}
+
+void Shell::placeAccountButton(QToolButton* button)
+{
+    // No rail here to hold it. Hidden rather than deleted: the button is
+    // also STATE (m_signInBtn being non-null is how the profile menu knows
+    // to offer "Sign in to sync"), so it must go on existing.
+    if (button)
+        button->hide();
+}
+
+void Shell::openCapture()
+{
+    if (m_capture)
+        m_capture->popup();
 }
 
 void Shell::setupNotifications()
@@ -1283,37 +738,8 @@ void Shell::setupNotifications()
     // are one decision, and they now travel together on a ToastSpec
     // instead of being assembled from two places at each connect.
 
-    // ---- the tray, guarded where it is actually used ------------------------
-    // Presence and click-to-raise ONLY — it carries no notification traffic
-    // any more (see the note at the top). Platforms without a tray (Android,
-    // the offscreen test platform, some desktops) simply skip it and keep
-    // every notifier below. The icon is painted, not shipped: a 64-px disc
-    // in the app's focus green with a white minute-hand tick — no resource
-    // file, identical on every platform.
-    if (QSystemTrayIcon::isSystemTrayAvailable()) {
-        QPixmap pix(64, 64);
-        pix.fill(Qt::transparent);
-        {
-            QPainter p(&pix);
-            p.setRenderHint(QPainter::Antialiasing);
-            p.setBrush(theme::focus());
-            p.setPen(Qt::NoPen);
-            p.drawEllipse(QRect(4, 4, 56, 56));
-            p.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::RoundCap));
-            p.drawLine(QPoint(32, 34), QPoint(32, 16)); // minute hand at 12
-            p.drawLine(QPoint(32, 34), QPoint(44, 40)); // hour hand at ~4
-        }
-        m_tray = new QSystemTrayIcon(QIcon(pix), this);
-        m_tray->setToolTip(tr("TickTimer"));
-        m_tray->show();
-        // Clicking the tray brings the window back — earns its keep the
-        // moment the mini timer is floating over a maximized browser.
-        connect(m_tray, &QSystemTrayIcon::activated, this, [this]() {
-            showNormal();
-            raise();
-            activateWindow();
-        });
-    }
+    // The tray is the desktop's (DesktopShell::buildTray): presence and
+    // click-to-raise only, and it carries no notification traffic.
 
     // ---- client 1: the Pomodoro's phase ends --------------------------------
     connect(m_pomodoro, &PomodoroEngine::phaseEnded, this,
@@ -1413,11 +839,8 @@ void Shell::closeEvent(QCloseEvent* event)
     // covers the nothing-was-running case where stop() is a no-op).
     m_tracker.stop();
     m_store.save(m_data);
-    // The window's own memory, captured while the window still HAS geometry
-    // to capture. Doing this after event->accept() would work today and
-    // break the day someone adds a hide() above it; the ordering rule is
-    // "read the widget before you let it go".
-    saveWindowState();
+    // The window's own memory is the DESKTOP's: DesktopShell::closeEvent
+    // saves it and then calls this.
     event->accept();
 }
 
@@ -1495,26 +918,12 @@ void Shell::reflectCurrentPage(int index)
         NavStack::app().remove(m_pageNavToken); // no-op if Back popped it
         m_pageNavToken = 0;
     }
-    if (m_phoneShell && m_backBtn && m_profileBtn) {
-        const bool pushed = m_pageNavToken != 0;
-        m_backBtn->setVisible(pushed);
-        m_profileBtn->setVisible(!pushed);
-    }
     if (m_pill)
         m_pill->setPageSuppressed(index == 0); // the Now card has the calendar
-    if (index >= 0 && index < m_navButtons.size())
-        m_navButtons[index]->setChecked(true); // autoExclusive clears the rest
-    if (m_mobileNav)
-        m_mobileNav->setCurrentPage(index); // clears every tab if none owns it
+    // The shell's own "where am I": the rail's highlight on a desktop; the
+    // tab, the chevron and the + on a phone.
+    pageChanged(index);
 
-    // The + belongs where the page has no bottom-right action of its own.
-    // It does not on the Assistant (whose Send button sits exactly there) or
-    // on Activities (whose Add does) — verified on the phone, where the
-    // circle landed squarely on top of both. Capture is still one tap away
-    // from the two pages people capture FROM, and Ctrl+N still works
-    // everywhere.
-    m_fabPageAllows = (index == 0 || index == 1); // Calendar, Upcoming
-    updateCaptureFabVisibility();
 
     // ---- the header's per-page action -------------------------------------
     // Re-aimed rather than rebuilt: one button, disconnected and re-wired, so
@@ -1539,7 +948,7 @@ void Shell::reflectCurrentPage(int index)
         m_headerActionConn = connect(m_headerAction, &QPushButton::clicked,
                                      this, [this]() { pushPage(3); });
         m_headerAction->show();
-    } else if (index == 3 && !m_phoneShell) {
+    } else if (index == 3 && headerNamesTheWayBack()) {
         // On the phone the header's ‹ is the way back now (UX-3): a chevron
         // at the leading edge, not a destination name at the trailing one.
         // The desktop keeps the pair, where the rail already shows the way.
@@ -1650,17 +1059,8 @@ void Shell::applyFeatures()
     const bool assistant = features::enabled(Feature::Assistant);
     const bool glance    = features::enabled(Feature::Glance);
 
-    // The rail: m_navButtons is indexed by PAGE (3 Special days, 4 Pomodoro,
-    // 6 Assistant - see the index comment in Shell.h).
-    if (m_navButtons.size() > 6) {
-        m_navButtons[3]->setVisible(special);
-        m_navButtons[4]->setVisible(pomodoro);
-        m_navButtons[6]->setVisible(assistant);
-    }
-    if (m_mobileNav) {
-        m_mobileNav->setTabVisible(4, pomodoro);
-        m_mobileNav->setTabVisible(6, assistant);
-    }
+    // Each shell hides its own doors: the rail's buttons, the bar's tabs.
+    featuresChanged();
     if (m_planner)
         m_planner->setGlanceEnabled(glance);
 
@@ -1788,7 +1188,7 @@ void Shell::addSignInButton()
     m_signInBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(m_signInBtn, &QToolButton::clicked, this,
             &Shell::promptSignIn);
-    m_navLayout->addWidget(m_signInBtn);
+    placeAccountButton(m_signInBtn);
 }
 
 void Shell::beginOffline(const QString& serverUrl,
@@ -1910,7 +1310,7 @@ void Shell::enableSync(const QString& serverUrl, const QString& token)
     b->setCursor(Qt::PointingHandCursor);
     b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(b, &QToolButton::clicked, this, &Shell::openSyncDialog);
-    m_navLayout->addWidget(b);
+    placeAccountButton(b);
 
     // v30.4.4 — work stranded by an offline session. Checked HERE rather than
     // only on the reconnect path, because an offline session often ends by
@@ -1976,7 +1376,7 @@ void Shell::enableSync(const QString& serverUrl, const QString& token)
     shareBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(shareBtn, &QToolButton::clicked, this,
             &Shell::openSharingDialog);
-    m_navLayout->addWidget(shareBtn);
+    placeAccountButton(shareBtn);
 
     // ---- update check (networked arc part 4) ------------------------------
     // Fire-and-forget on launch, riding the same "we know where the server

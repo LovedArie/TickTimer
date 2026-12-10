@@ -6,13 +6,13 @@
 // native iPhone app, and the browser is the runtime. A laptop browser that
 // opens the same URL gets DesktopShell instead (shell::kindFor decides).
 //
-// EMPTY in slice S1. The one thing only this shell needs - Back through the
+// Holds nothing of its own yet: the phone chrome is PhoneShell's (S2). The one thing only this shell needs - Back through the
 // browser's history (WebNav) - moves here in slice S7.
 // ---------------------------------------------------------------------------
 
 #include "PhoneShell.h"
 
-class IosShell : public PhoneShell
+class IosShell final : public PhoneShell
 {
     Q_OBJECT
 

@@ -13,10 +13,13 @@
 //          └── AndroidShell
 //
 // You cannot build a bare Shell - its constructor is protected. main() asks
-// shell::kindFor() which one this run is and builds that leaf. In S1 the
-// leaves are empty and every phone-or-desktop branch still lives here,
-// reading the Kind it was constructed with; slice S2 moves each branch to the
-// class that owns it, and slice S3 moves the core out to AppCore.
+// shell::kindFor() which one this run is and builds that leaf.
+//
+// Since slice S2 this class holds NO phone-or-desktop branch. What every
+// shell shares is here; what one shell alone has (the rail, the tab bar, the
+// tray, the big +) lives in that shell, and reaches this class through the
+// protected virtual HOOKS declared below. Slice S3 moves the core out to
+// AppCore.
 //
 // Ownership picture (worth drawing once and remembering forever):
 //
@@ -62,9 +65,9 @@ class DebugPanel;
 class PlannerPage;
 class PomodoroEngine;
 class PomodoroLink;
+class QHBoxLayout;
 class QStackedWidget;
 class ResponsiveWatcher;
-class QSystemTrayIcon;
 class QTimer;
 class QToolButton;
 class QuickCaptureOverlay;
@@ -192,47 +195,83 @@ public:
     void applyFeatures();
 
 protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
     // The window's close is our shutdown hook: commit any live interval,
-    // final save, then let the close proceed.
+    // final save, then let the close proceed. DesktopShell overrides it to
+    // save the window's own memory first, then calls this.
     void closeEvent(QCloseEvent* event) override;
 
-    // v23.1 — the debounce trio. Every way a window's rectangle can change
-    // arrives through one of these three events; each just pokes the same
-    // debounced save. See scheduleWindowStateSave() for why this exists
-    // (short version: closeEvent turned out to be a hook you can't rely on).
-    void moveEvent(QMoveEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
-    void changeEvent(QEvent* event) override;
+    // ---- two-phase construction (slice S2) --------------------------------
+    // The constructor loads the data; build() makes the window. Every LEAF
+    // constructor ends with build() - see the note above Shell::build() in
+    // the .cpp for why the constructor itself cannot do it.
+    void build();
+
+    // ---- where a shell may add its own chrome -----------------------------
+    // The header is one flat row and the body is a stack of layers, so ORDER
+    // is the design. build() calls buildChrome() once per slot, at the exact
+    // moment that place is being built.
+    enum class ChromeSlot {
+        HeaderLeading,  // before the brand: rail toggle / chevron + avatar
+        HeaderTitle,    // after the brand: the desktop's tagline
+        HeaderTrailing, // after the per-page action: the desktop's "+ Capture"
+        HeaderEnd,      // last in the row: the desktop's welcome
+        BesideThePages, // left of the page stack: the rail's frame
+        OverThePages,   // floating over the body: the phone's big +
+        BelowThePages,  // under the tracking pill: the phone's tab bar
+        Finished,       // everything exists: tray, the window's memory
+    };
+
+    // ---- THE HOOKS --------------------------------------------------------
+    // Each has a body here, so a shell overrides only what it has. That is
+    // the SHELL side of the design; the core contract (CorePort, slice S4)
+    // is the opposite on purpose - every function pure.
+    virtual void prepareWindow() {}
+    virtual void buildChrome(ChromeSlot) {}
+    virtual void pageChanged(int /*index*/) {}
+    virtual void featuresChanged() {}
+    virtual void chromeModeChanged(responsive::Mode) {}
+    // A Sync / Share / Sign-in button was made: where does it go? The base
+    // hides it - a phone reaches all three through the profile menu.
+    virtual void placeAccountButton(QToolButton* button);
+    // On Special days, does the header name the way back ("Upcoming")? The
+    // desktop: yes. A phone: no, its chevron is the way back (UX-3).
+    virtual bool headerNamesTheWayBack() const { return false; }
+    // Room the Undo bar must leave in the bottom-right corner.
+    virtual int bottomRightClearance() const { return 0; }
+    // A line for someone at a keyboard, shown once at startup.
+    virtual QString startupDiagnostic() const { return QString(); }
+
+    // ---- one door for transient status text (v30.7) ------------------------
+    // The callers say WHAT happened; the shell decides where a message of
+    // that kind belongs. Base: a toast. DesktopShell: its status bar.
+    virtual void say(const QString& text, int msecs = 5000);
+
+    // ---- what a leaf may reach --------------------------------------------
+    // Borrowed, never owned. Valid from the first buildChrome() call on.
+    QWidget*     headerWidget() const { return m_header; }
+    QHBoxLayout* headerLayout() const { return m_headerLayout; }
+    QWidget*     bodyWidget() const { return m_body; }
+    QHBoxLayout* bodyLayout() const { return m_bodyLayout; }
+    QVBoxLayout* rootLayout() const { return m_rootLayout; }
+    QWidget*     centralArea() const { return m_central; }
+    PlannerPage*    planner() const { return m_planner; }
+    ActivitiesPage* activities() const { return m_activities; }
+    const QString&  username() const { return m_username; }
+    QString dataFilePath() const { return m_store.filePath(); }
+    bool    pageIsPushed() const { return m_pageNavToken != 0; }
+    void    openCapture(); // the quick-add overlay (Ctrl+N)
+
+    // The actions the rail and the profile menu share - ONE function each.
+    void buildProfileMenu(class QMenu* menu);
+    void openSettings();
 
 private:
-    // ---- one door for transient status text (v30.7) ------------------------
-    // A QStatusBar reserves its strip whether or not it is saying anything,
-    // and on a phone that was 14dp of the day spent on an empty grey band —
-    // measured, while the agenda had 47% of the screen. So on a phone there
-    // is no status bar, and these lines have to go somewhere: they go to the
-    // same NotificationToast the alarms use, which is transient by nature and
-    // costs nothing when silent.
-    //
-    // A helper rather than an #ifdef at seven call sites: the callers say
-    // WHAT happened, and this decides where a message of that kind belongs
-    // on this shell.
-    void say(const QString& text, int msecs = 5000);
-
     void setupNotifications(); // three clients: the Pomodoro's phaseEnded,
                                // and the agenda's own voice (AlarmService::
                                // due, carrying both starts and ends). The
                                // tray is guarded separately and carries
                                // none of them.
 
-    // The window's own memory (v23). A matched pair, deliberately adjacent:
-    // any key one of them touches, the other must too, and putting them side
-    // by side is the cheapest guard against the classic "we started saving a
-    // new field and forgot to read it back" drift.
-    //
-    // Called at the END of the constructor and from closeEvent respectively —
-    // restore AFTER the layout exists (so nothing we set gets overwritten by
-    // the chrome being built), save BEFORE the window goes away.
     // ---- one truth for "which page am I on" -------------------------------
     // The highlight is DERIVED from the stack, never pushed by whoever
     // happened to fire. Two navigations (the desktop rail and the phone's
@@ -240,11 +279,6 @@ private:
     // is the same "Derive, don't store" rule the Sync glyph already follows.
     void reflectCurrentPage(int index);
 
-    // The four actions that live in the rail on a desktop and in the profile
-    // menu on a phone. Extracted from their click lambdas so both surfaces
-    // call ONE function each rather than duplicating a dialog invocation.
-    void buildProfileMenu(class QMenu* menu);
-    void openSettings();
     // UX-2: forget this device and quit; the next launch asks who you are.
     void signOut();
     void openSyncDialog();
@@ -253,29 +287,6 @@ private:
 
     void applyChromeMode(responsive::Mode mode);
 
-    // Hand back any width the window is holding beyond its screen. See the
-    // clamp-up-never-down note in the .cpp; called from anything that can
-    // LOWER the window's minimum.
-    void refitToScreen();
-    bool m_refitQueued = false; // at most one queued refit in flight
-    void restoreWindowState();
-    void saveWindowState();
-
-    // v23.1: geometry now also saves itself ~1s after the window stops
-    // moving/resizing, not only at close. Field lesson from v23.0, hours old:
-    // write-on-close protects nothing when the process is killed instead of
-    // closed — and a developer's Stop button kills. The debounce keeps the
-    // original objection intact (a drag is a hundred events describing one
-    // decision; we still write once per decision, just one second after it
-    // instead of at quit).
-    void scheduleWindowStateSave();
-    QTimer* m_saveWindowTimer   = nullptr;
-    // Gate: move/resize events also fire while the CONSTRUCTOR builds the
-    // chrome and while restoreWindowState() itself moves the window. A save
-    // scheduled then would overwrite the stored blob with the half-built
-    // default — the memory erasing itself on startup. False until restore
-    // has finished; nothing schedules before that.
-    bool m_windowStateRestored = false;
     // Declaration ORDER matters here, and it's a genuine C++ lesson:
     // members are constructed top-to-bottom and destroyed bottom-to-top.
     // TrackerService holds a pointer to AppData, so AppData is declared
@@ -296,27 +307,30 @@ private:
     // width. A desktop user who narrows a window is rearranging a desktop app;
     // they must not lose Archive, Ctrl+B or the rail because of it. See
     // docs/design-addendum-shells.md, SH-1.
-    //
-    // m_kind is the decision; m_phoneShell is the same fact as the bool the
-    // branches in Shell.cpp already read (shell::isPhone(m_kind)). It goes
-    // away in slice S2, when those branches move into PhoneShell.
     bool m_plannerRefused = false; // set in the constructor by a TooNew load
     const shell::Kind m_kind;
-    bool m_phoneShell = false;
 
-    ActivitiesPage* m_activities = nullptr; // typed: its life-area sheet
-                                            // tells the FAB to step aside
-    class MobileNavBar* m_mobileNav = nullptr; // phone only
-    class QPushButton*  m_profileBtn = nullptr; // phone only: the way to
-                                                // Settings / Sync / Share
-    class QPushButton*  m_captureFab = nullptr; // phone only: the big +
-    class QPushButton*  m_backBtn    = nullptr; // phone only: ‹ while a
-                                                // page is pushed (UX-3)
+    // Phase one's findings, said by build() once there is a window.
+    bool    m_built    = false;
+    bool    m_migrated = false;
+    bool    m_adopted  = false;
+    QString m_recoveryMessage;
+    QString m_pendingSay; // a say() from before the notifier existed
+
+    // The skeleton the leaves add their chrome to.
+    QWidget*     m_central    = nullptr;
+    QVBoxLayout* m_rootLayout = nullptr;
+    QWidget*     m_header     = nullptr;
+    QWidget*     m_body       = nullptr;
+    class QHBoxLayout* m_bodyLayout = nullptr;
+
+    ActivitiesPage* m_activities = nullptr; // typed: PhoneShell listens
+                                            // for its life-area sheet
     int m_pageNavToken = 0;  // our NavStack entry for the pushed page, or 0
     int m_pushedFrom   = -1; // the page Back returns to
     int m_pushedTo     = -1; // the page that was pushed
 
-    // The phone header's top-right slot. ONE button, re-labelled and re-aimed
+    // The header's top-right slot, on every shell. ONE button, re-labelled and re-aimed
     // per page — Glance on the calendar, the area switcher on Activities,
     // nothing elsewhere. A per-page control belongs at the top right of the
     // SCREEN, which is where a thumb reaches for it; putting it inside the
@@ -327,38 +341,21 @@ private:
     // object has — including ones Qt made internally — which is a sledgehammer
     // that shows up later as a crash somewhere else entirely.
     QMetaObject::Connection m_headerActionConn;
-    void placeCaptureFab();
     // The corner "... · Undo" bar after a drag on the calendar (31.2.0). It
     // places itself; the window only creates it and passes offers along.
     class UndoBar* m_undoBar = nullptr;
     // UX-4: the running tracker, below the pages, on every page but the
     // calendar (whose Now card says the same thing).
     class TrackingPill* m_pill = nullptr;
-    void updateCaptureFabVisibility();
-    // Two independent reasons the + can be absent, tracked separately so
-    // neither can clobber the other's decision.
     // Set the moment destruction begins. ~QWidget destroys children one by
     // one and the page stack emits currentChanged as it goes, so a handler
     // that is perfectly correct while the window lives will happily touch
     // widgets that no longer exist.
     bool m_tearingDown   = false;
-    bool m_fabPageAllows = true;   // this page has no bottom-right action
-    bool m_fabCovered    = false;  // a sheet is over the page
-
-    // The user's INTENT for the rail, which is not the same as whether the
-    // rail is on screen: the phone shell never shows it. Storing visibility
-    // instead would persist `false` from a phone session and fold the rail on
-    // the next desktop launch from the same settings file.
-    bool m_railWanted = true;
-
-    class QLabel* m_tagline = nullptr; // hidden when the content area is tight
-    class QLabel* m_welcome = nullptr; // ditto — chrome yields before content
     class QHBoxLayout* m_headerLayout = nullptr; // margins tighten when narrow
     PlannerPage*  m_planner = nullptr; // typed: Settings re-applies prefs here
     PomodoroEngine* m_pomodoro     = nullptr; // app-lifetime, like m_tracker
     PomodoroLink*   m_pomodoroLink = nullptr; // engine→tracker adapter
-    QSystemTrayIcon* m_tray        = nullptr; // presence + click-to-raise
-                                              // only; null where no tray
     AlarmService*   m_alarms  = nullptr;       // owns the whole schedule
     // HOW THE APP SPEAKS, chosen once at construction (v30.6). A
     // unique_ptr and not a QObject child: Notifier has no signals and no
@@ -370,10 +367,6 @@ private:
     ChatPage*       m_chat    = nullptr;       // typed: the check-in opens it
     DebugPanel*     m_debug   = nullptr;       // lazy; Ctrl+Shift+D (v28.10)
     QString       m_username; // scopes local storage + sync state
-    QVector<QToolButton*> m_navButtons;
-    QWidget*      m_nav        = nullptr; // the rail itself: its visibility is
-                                          // remembered across launches (v23)
-    QVBoxLayout*  m_navLayout  = nullptr; // kept so enableSync can add to it
     SyncClient*   m_syncClient  = nullptr;
     // v30.2 — the offline retry. Non-null only between beginOffline() and
     // the first successful resume, after which it stops and is never armed

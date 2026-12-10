@@ -109,13 +109,20 @@ The recurring shape across the networked and AI arcs is **wire / pure brain /
 policy / glass**. When adding a networked feature, follow the existing family
 rather than inventing a fifth pattern.
 
-**Three shells, one base** (`design-addendum-shells.md`, slice S1 shipped).
+**Three shells, one base** (`design-addendum-shells.md`, slices S1 and S2 shipped).
 The window is `Shell`; nobody builds one directly. `main()` asks the pure
 `shell::kindFor(Platform, compactScreen)` (`ShellKind.h`, no Qt) once, records
 the answer with `shell::choose()`, and `shell::make()` builds the leaf:
-`DesktopShell`, or `IosShell` / `AndroidShell` under `PhoneShell`. The leaves
-are empty until slice S2; the phone-or-desktop branches still sit in
-`Shell.cpp` and read the `Kind` the leaf passed up. `TICKTIMER_SHELL=desktop|
+`DesktopShell`, or `IosShell` / `AndroidShell` under `PhoneShell`. Since
+slice S2 `Shell.cpp` holds **no** phone-or-desktop branch: the rail, tray,
+status bar and window memory are `DesktopShell`'s; the tab bar, avatar,
+chevron and big + are `PhoneShell`'s. They reach `Shell` through protected
+virtual **hooks** (`buildChrome(ChromeSlot)`, `say`, `pageChanged`,
+`featuresChanged`, ...) that have do-nothing bodies. **Construction is two
+phases:** `Shell`'s constructor loads data and builds no widget; each leaf is
+`final` and its constructor ends with `build()`, because a base constructor
+cannot reach a subclass's virtual. New shell-only chrome goes in the leaf,
+never behind an `if` in `Shell.cpp`. `TICKTIMER_SHELL=desktop|
 ios|android` forces the shell; `TICKTIMER_COMPACT` is kept as an alias for
 `android`. A test builds the leaf it means (`DesktopShell w;`), never `Shell`.
 

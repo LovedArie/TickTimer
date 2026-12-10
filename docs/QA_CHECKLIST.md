@@ -322,6 +322,22 @@ that machine could not make.*
 - [ ] `TICKTIMER_SHELL=android` on the desktop app shows the phone shell;
       `TICKTIMER_SHELL=nonsense` is ignored and the desktop shell appears.
 
+### Slice S2 — the chrome lives in its shell
+
+*Built and tested on Linux with Qt 6.4. No pixel should have moved, except
+the last row.*
+
+- [ ] `tools\run-tests.bat` on Windows: all six suites green.
+- [ ] Desktop: Ctrl+B folds the rail and the choice survives a restart. The
+      window reopens at the size and place it was closed. The status bar
+      shows "Data file: ..." at start. The tray icon raises the window.
+- [ ] Desktop: Sync and Share appear at the bottom of the rail after login.
+- [ ] Android phone: tab bar, avatar menu (Settings, Sync, Share, Archive),
+      the big + on Calendar and Upcoming only, the chevron on Special days.
+- [ ] iPhone `/app/`: the same four checks.
+- [ ] Android **tablet**, 840dp or wider: the tagline and "Welcome, x" are
+      gone from the header. This is the one intended change.
+
 ## Known and expected — not bugs
 
 - **Memory does not sync.** It stays on this machine. That is the trade the

@@ -4943,21 +4943,33 @@ private slots:
         QVERIFY2(bar, "the phone shell must build a bottom bar");
         QVERIFY(bar->isVisible());
 
-        // The 190px rail is built but never shown on a phone.
-        QWidget* rail = nullptr;
+        // Slice S2: the rail is the DESKTOP shell's. A phone shell does not
+        // build one at all - before S2 it built one and kept it hidden.
+        const auto isRail = [](const QWidget* c) {
+            return c->maximumWidth() == 190 && c->minimumWidth() == 190;
+        };
         for (QWidget* c : w.findChildren<QWidget*>())
-            if (c->maximumWidth() == 190 && c->minimumWidth() == 190)
-                rail = c;
-        QVERIFY2(rail, "the rail should still exist");
-        QVERIFY2(rail->isHidden(), "the rail must not show on a phone");
+            QVERIFY2(!isRail(c), "a phone shell must not build a rail");
 
         // The profile button replaces the hamburger.
         QVERIFY(w.findChild<QPushButton*>(QStringLiteral("profileBtn")));
         QVERIFY(w.findChild<QPushButton*>(QStringLiteral("captureFab")));
-        auto* railToggle = w.findChild<QPushButton*>(QStringLiteral("railToggle"));
-        QVERIFY(railToggle);
-        QVERIFY2(railToggle->isHidden(),
-                 "the rail toggle has no job on a phone");
+        QVERIFY2(!w.findChild<QPushButton*>(QStringLiteral("railToggle")),
+                 "the rail toggle has no job on a phone, so it is not built");
+
+        // And the mirror, so the test cannot pass by nobody building a rail:
+        // the desktop shell has the rail and the toggle, and no phone chrome.
+        qunsetenv("TICKTIMER_COMPACT");
+        DesktopShell d(QStringLiteral("phanp"));
+        bool desktopHasRail = false;
+        for (QWidget* c : d.findChildren<QWidget*>())
+            desktopHasRail = desktopHasRail || isRail(c);
+        QVERIFY2(desktopHasRail, "the desktop shell builds the rail");
+        QVERIFY(d.findChild<QPushButton*>(QStringLiteral("railToggle")));
+        QVERIFY(!d.findChild<MobileNavBar*>());
+        QVERIFY(!d.findChild<QPushButton*>(QStringLiteral("profileBtn")));
+        QVERIFY(!d.findChild<QPushButton*>(QStringLiteral("captureFab")));
+        QVERIFY(!d.findChild<QPushButton*>(QStringLiteral("backBtn")));
     }
 
     // The bar's tab order is NOT the stack's order, so this pins the mapping

@@ -66,6 +66,7 @@ lines below.*
 
 *Found in use. One line: what you did, what you expected, what you saw.*
 
+- **B15** **`test_domain` does not link in an unoptimised build** (no `CMAKE_BUILD_TYPE`): `features::assistantDefault()` in `FeatureRegistry.h` is inline and calls `ai::configured()`, which that target does not link. Release hides it by dropping the unused inline. Found 2026-12-10 on Linux; not a shells regression (same on S1).
 - **B12** **The Pomodoro page's summary footnote is clipped to one line on the desktop** ("25 min focus, 5 min break, a 15"): the label wraps but its row never grows (`PomodoroPage.cpp` ~564). Seen in a fresh screenshot 2026-11-09.
 - **B14** **"Today" is right-click only** on the period label, and synthesised context-menu events never arrive on touch — a phone user who stepped away from today gets back by tapping ‹ › repeatedly. Part of UX-6.
 - **B11** **The iPhone web app feels slow.** The instrument now exists
@@ -123,7 +124,7 @@ write when you pick it up — never here.*
 
 - **F29** **UI specification, three shells** — `UI_SPEC.md` (shared: habit loop, forgiving weekly goal, two rituals, notification rules) plus `UI_SPEC_DESKTOP.md`, `UI_SPEC_IOS.md`, `UI_SPEC_ANDROID.md`. PROPOSED, nothing built; each file ends with its build order. First step is on the iPhone: record `?probe` numbers (B11).
 - **F30** **CI/CD for the core and the shells** — GitHub Actions with path filters: a core change tests and builds all; a change to one shell builds only that shell (APK, WebAssembly, desktop). Outputs: APK file, web deploy, desktop installer. Depends on shells S8. Needs its own design doc before any workflow file is written.
-- **F28** **Three shells, one core, one contract** — `MainWindow` → `Shell` + `DesktopShell` / `IosShell` / `AndroidShell`, `AppCore`, `CorePort` + `CoreAdapter`, a per-shell feature table. Slices S1–S8 in `design-addendum-shells.md`. **S1 shipped** (the classes exist, `main()` picks one, H2 row 9 fixed); next is S2, moving the chrome members down.
+- **F28** **Three shells, one core, one contract** — `MainWindow` → `Shell` + `DesktopShell` / `IosShell` / `AndroidShell`, `AppCore`, `CorePort` + `CoreAdapter`, a per-shell feature table. Slices S1–S8 in `design-addendum-shells.md`. **S1 and S2 shipped** (`main()` picks a leaf; the chrome lives in the shell that uses it, `Shell.cpp` has no phone-or-desktop branch); next is S3, `AppCore`.
 - **F24** **Small-surface pass** — capture gets Add/Done and removable chips; undo on every delete; one painted icon set, labelled phone tabs, 48 dp floors, a copy pass. Slice 5 (UX-9, UX-12, UX-13); closes B12, B13.
 - **F25** **Calendar legibility** — inline block creation + a block sheet (absorbs F10, settles F9 halfway, opens F20), Today + `T`, a direct view picker, a three-day phone week with tappable headers, a density setting before F19. Slice 6 (UX-5, UX-6, UX-14); closes B14.
 - **F26** **Cards as per-item triage, and manners for the assistant** — gate default off, Today/Later/Done/Skip with undo, nudge/check-in budget + snooze + inline off. Slice 7 (UX-7, UX-8).

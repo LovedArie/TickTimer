@@ -14,7 +14,7 @@
 // and this header has no Qt include at all - which is why test_nlp, the
 // Core-only suite, can pin every row. Same split as Responsive.h.
 //
-// WHAT IT REPLACED. `m_phoneShell = isCompactScreen()` in the window's
+// WHAT IT REPLACED. `m_phoneShell = isCompactScreen()` (gone since slice S2) in the window's
 // constructor: one bool, decided from the screen alone. Two things were
 // wrong with it. A bool has no room for a third shell. And "is the screen
 // small?" is not "which product is this?" - see the two rows of the table

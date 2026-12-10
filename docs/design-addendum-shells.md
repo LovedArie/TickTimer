@@ -1,6 +1,6 @@
 # Design addendum — Three shells, one core, one contract
 
-**Status: slice S1 shipped 2026-12-10; S2 to S8 are PROPOSED.** Written 2026-12-10 against
+**Status: slices S1 and S2 shipped 2026-12-10; S3 to S8 are PROPOSED.** Written 2026-12-10 against
 `3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
 this arc: *"We do not write code without documentation."* Continues the
 decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
@@ -376,7 +376,7 @@ is marked "corrected".*
 | **Hooks on `Shell`** | below |
 | **Contract / features / CMake** | none / none / none (the files exist since S1) |
 | **Tests** | the six suites. One assertion changes: a phone shell now has **no** rail and **no** rail toggle, where the old test asked for a hidden one |
-| **Done when** | `grep -c m_phoneShell src include` prints 0, and all suites are green |
+| **Done when** | `grep -c m_phoneShell src/Shell.cpp include/Shell.h` prints 0 for both, and all suites are green (corrected: three pages have a member of the same name, which is slice S6's) |
 
 **The hooks.** All are `protected virtual` on `Shell`.
 
@@ -428,6 +428,24 @@ avatar's initial still says whose planner it is.
 
 *Order inside the slice.* (1) the hooks and `build()`, with nothing moved;
 (2) the phone group; (3) the desktop group; (4) delete `m_phoneShell`.
+
+**Shipped 2026-12-10.** What was measured:
+
+| | Before S2 | After S2 |
+|---|---|---|
+| `Shell.cpp` | 2,061 lines | 1,461 lines |
+| `DesktopShell.cpp` | 6 | 533 |
+| `PhoneShell.cpp` | 6 | 337 |
+| `m_phoneShell` in `Shell.h` / `Shell.cpp` | 13 | 0 |
+| Suites on Linux, Qt 6.4 | 5 green, `ui` 171 of 173 | the same (the 2 are the wheel tests Qt 6.4 cannot run) |
+
+One test changed its assertion, `theMobileShellReplacesTheRail`: a phone shell
+has no rail and no toggle, and the same test now also checks the mirror (the
+desktop shell has both and no phone chrome). It was done as one commit, not
+the four listed above: the hooks have nothing to call until the code they
+call has moved. Three `isCompactScreen()` calls moved with their code, unchanged; S6
+retires them. Not verified here: Windows with Qt 6.11, the APK, the web
+build.
 
 ### S3 · The core leaves the window (SH-3)
 
