@@ -4973,6 +4973,25 @@ private slots:
 
     // Slice S7: WHICH notifier is the leaf's answer, asked once, and the
     // alarm schedule reaches it with no platform check on the way.
+    // Slice S8: each build compiles only its own leaves. THIS build is the
+    // one that must have all three - it constructs each by name.
+    void theTestBuildHasEveryShellAndTheFactoryBuildsEach()
+    {
+        clearWindowPrefs();
+        for (shell::Kind kind : {shell::Kind::Desktop, shell::Kind::Ios,
+                                 shell::Kind::Android}) {
+            QVERIFY2(shell::available(kind), shell::name(kind));
+            FakeCore fake;
+            std::unique_ptr<Shell> w = shell::make(kind, fake);
+            QVERIFY2(w, shell::name(kind));
+        }
+        // A forced shell that IS in the build is honoured as before.
+        struct Hook { ~Hook() { releaseShell("TICKTIMER_SHELL"); } } hook;
+        qputenv("TICKTIMER_SHELL", "ios");
+        QCOMPARE(shell::pick(), shell::Kind::Ios);
+        clearWindowPrefs();
+    }
+
     void aShellSpeaksThroughTheNotifierItsLeafMade()
     {
         clearWindowPrefs();

@@ -3,9 +3,18 @@
 #include "CorePort.h" // the ONLY way this file reaches the core (S4)
 
 
+// Slice S8: a build compiles only its own leaves. CMake says which exist
+// (ticktimer_use_shells); these are NOT platform checks - they say what this
+// binary contains, not what machine it runs on.
+#ifdef TICKTIMER_HAS_ANDROID_SHELL
 #include "AndroidShell.h"
+#endif
+#ifdef TICKTIMER_HAS_DESKTOP_SHELL
 #include "DesktopShell.h"
+#endif
+#ifdef TICKTIMER_HAS_IOS_SHELL
 #include "IosShell.h"
+#endif
 
 #include "NavStack.h" // UX-3 - the one Back stack
 #include "FeatureRegistry.h" // UX-1 - the Features registry
@@ -73,7 +82,6 @@
 #include "UpdateBanner.h"
 #include "UpdateClient.h"
 #include "Version.h"
-#include "MobileNavBar.h"
 #include <QMenu>
 #include "ResponsiveWatcher.h"
 #include "SyncDialog.h"
@@ -1319,30 +1327,96 @@ Platform currentPlatform()
 
 Kind pick()
 {
+    // What the platform itself would get. Always compiled in: the CMake
+    // defaults (ticktimer_use_shells) are this same table.
+    const Kind natural = kindFor(currentPlatform(), screenIsCompact());
+
+    // A shell FORCED from outside may not be in this build (slice S8: the
+    // desktop app has no phone shell). Never return one that make() cannot
+    // build - everything downstream (shell::onPhone(), the feature table)
+    // trusts the choice. Say so once, and open what the platform would.
+    const auto orNatural = [natural](Kind wanted) {
+        if (available(wanted))
+            return wanted;
+        QStringList have;
+        for (Kind k : {Kind::Desktop, Kind::Ios, Kind::Android})
+            if (available(k))
+                have << QString::fromLatin1(name(k));
+        qWarning().noquote()
+            << QStringLiteral("TickTimer: the '%1' shell is not in this build "
+                              "(it has: %2). Opening '%3'. Configure with "
+                              "-DTICKTIMER_SHELLS=all to get every shell.")
+                   .arg(QString::fromLatin1(name(wanted)), have.join(QStringLiteral(", ")),
+                        QString::fromLatin1(name(natural)));
+        return natural;
+    };
+
     if (qEnvironmentVariableIsSet("TICKTIMER_SHELL")) {
         const QByteArray word = qgetenv("TICKTIMER_SHELL");
         if (const auto kind = parseKind(
                 std::string_view(word.constData(), size_t(word.size()))))
-            return *kind;
+            return orNatural(*kind);
     }
     if (qEnvironmentVariableIsSet("TICKTIMER_COMPACT"))
-        return qEnvironmentVariable("TICKTIMER_COMPACT") != QLatin1String("0")
-                   ? Kind::Android
-                   : Kind::Desktop;
-    return kindFor(currentPlatform(), screenIsCompact());
+        return orNatural(qEnvironmentVariable("TICKTIMER_COMPACT") != QLatin1String("0")
+                             ? Kind::Android
+                             : Kind::Desktop);
+    return natural;
+}
+
+// Is this leaf compiled into this binary? (slice S8)
+bool available(Kind kind)
+{
+    switch (kind) {
+    case Kind::Desktop:
+#ifdef TICKTIMER_HAS_DESKTOP_SHELL
+        return true;
+#else
+        return false;
+#endif
+    case Kind::Ios:
+#ifdef TICKTIMER_HAS_IOS_SHELL
+        return true;
+#else
+        return false;
+#endif
+    case Kind::Android:
+#ifdef TICKTIMER_HAS_ANDROID_SHELL
+        return true;
+#else
+        return false;
+#endif
+    }
+    return false;
 }
 
 std::unique_ptr<Shell> make(Kind kind, CorePort& port)
 {
+    // Names only the leaves this build has. A kind that is missing returns
+    // null: pick() never chooses one, so reaching that is a caller's bug and
+    // a null is easier to see than a wrong window.
     switch (kind) {
     case Kind::Ios:
+#ifdef TICKTIMER_HAS_IOS_SHELL
         return std::make_unique<IosShell>(port);
-    case Kind::Android:
-        return std::make_unique<AndroidShell>(port);
-    case Kind::Desktop:
+#else
         break;
+#endif
+    case Kind::Android:
+#ifdef TICKTIMER_HAS_ANDROID_SHELL
+        return std::make_unique<AndroidShell>(port);
+#else
+        break;
+#endif
+    case Kind::Desktop:
+#ifdef TICKTIMER_HAS_DESKTOP_SHELL
+        return std::make_unique<DesktopShell>(port);
+#else
+        break;
+#endif
     }
-    return std::make_unique<DesktopShell>(port);
+    Q_UNUSED(port);
+    return nullptr;
 }
 
 } // namespace shell

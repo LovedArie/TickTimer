@@ -91,6 +91,11 @@ Platform currentPlatform();
 //   3. kindFor(currentPlatform(), screenIsCompact()).
 Kind pick();
 
+// Is this leaf compiled into this binary? (slice S8: the desktop app has no
+// phone shell, the APK no desktop shell; tests and the screenshot tool have
+// all three.) pick() never returns a kind for which this is false.
+bool available(Kind kind);
+
 // Build the leaf class for `kind`. The ONE place that maps a Kind to a
 // class, so main() and the screenshot tool cannot drift apart.
 // The shell BORROWS `core`: build the core first, destroy it last.

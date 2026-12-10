@@ -169,10 +169,6 @@ set(UI_SOURCES
     include/GlancePanel.h
     include/Shell.h
     include/ShellKind.h
-    include/DesktopShell.h
-    include/PhoneShell.h
-    include/IosShell.h
-    include/AndroidShell.h
     include/PickActivityDialog.h
     include/PlannerPage.h
     include/PomodoroPage.h
@@ -236,8 +232,6 @@ set(UI_SOURCES
     include/Responsive.h
     include/ResponsiveWatcher.h
     src/ResponsiveWatcher.cpp
-    include/MobileNavBar.h
-    src/MobileNavBar.cpp
     src/ActivitiesPage.cpp
     src/AgendaWidget.cpp
     src/DueDateDialog.cpp
@@ -248,10 +242,6 @@ set(UI_SOURCES
     include/SlidePanel.h
     src/SlidePanel.cpp
     src/Shell.cpp
-    src/DesktopShell.cpp
-    src/PhoneShell.cpp
-    src/IosShell.cpp
-    src/AndroidShell.cpp
     src/PickActivityDialog.cpp
     src/PlannerPage.cpp
     src/PomodoroPage.cpp
@@ -322,6 +312,69 @@ set(UI_SOURCES
     src/TrackingPill.cpp
 )
 
+# ---- the leaf shells: each build compiles only its own (shells slice S8) ---
+# UI_SOURCES above holds what every window needs (Shell itself, the pages).
+# The LEAVES are listed here, apart, so that an APK carries no desktop rail
+# and the desktop app carries no phone tab bar.
+set(SHELL_DESKTOP_SOURCES include/DesktopShell.h src/DesktopShell.cpp)
+set(SHELL_PHONE_SOURCES   include/PhoneShell.h   src/PhoneShell.cpp
+                          include/MobileNavBar.h src/MobileNavBar.cpp)
+set(SHELL_IOS_SOURCES     include/IosShell.h     src/IosShell.cpp)
+set(SHELL_ANDROID_SOURCES include/AndroidShell.h src/AndroidShell.cpp)
+
+# WHICH leaves the APP target gets. One setting, a list of shell names:
+#     desktop   ios   android        (or the single word: all)
+# The default follows the platform. The web gets two because a laptop
+# browser and an iPhone open the same URL.
+#     cmake -B build -DTICKTIMER_SHELLS=all     # the phone layout in the
+#                                               # desktop app, for a look
+if(ANDROID)
+    set(_ticktimer_default_shells "android")
+elseif(EMSCRIPTEN)
+    set(_ticktimer_default_shells "desktop;ios")
+else()
+    set(_ticktimer_default_shells "desktop")
+endif()
+set(TICKTIMER_SHELLS "${_ticktimer_default_shells}" CACHE STRING
+    "Leaf shells compiled into the app: a list of desktop, ios, android; or all")
+
+# ticktimer_use_shells(<target> <shell>...)
+# Adds the named leaves' sources to a target and tells its code which exist
+# (TICKTIMER_HAS_<NAME>_SHELL). Shell.cpp reads those in shell::make() and
+# shell::available(), and nowhere else. PhoneShell rides along with either
+# phone leaf. A word it does not know stops the configure: a typo here
+# would otherwise ship an app with a shell missing.
+function(ticktimer_use_shells target)
+    set(shells ${ARGN})
+    if("all" IN_LIST shells)
+        set(shells desktop ios android)
+    endif()
+    if(NOT shells)
+        message(FATAL_ERROR "TICKTIMER_SHELLS is empty: ${target} would have no window.")
+    endif()
+    set(phone FALSE)
+    foreach(s ${shells})
+        if(s STREQUAL "desktop")
+            target_sources(${target} PRIVATE ${SHELL_DESKTOP_SOURCES})
+            target_compile_definitions(${target} PRIVATE TICKTIMER_HAS_DESKTOP_SHELL)
+        elseif(s STREQUAL "ios")
+            target_sources(${target} PRIVATE ${SHELL_IOS_SOURCES})
+            target_compile_definitions(${target} PRIVATE TICKTIMER_HAS_IOS_SHELL)
+            set(phone TRUE)
+        elseif(s STREQUAL "android")
+            target_sources(${target} PRIVATE ${SHELL_ANDROID_SOURCES})
+            target_compile_definitions(${target} PRIVATE TICKTIMER_HAS_ANDROID_SHELL)
+            set(phone TRUE)
+        else()
+            message(FATAL_ERROR "TICKTIMER_SHELLS: unknown shell '${s}'. "
+                                "Use desktop, ios, android, or all.")
+        endif()
+    endforeach()
+    if(phone)
+        target_sources(${target} PRIVATE ${SHELL_PHONE_SOURCES})
+    endif()
+endfunction()
+
 qt_add_executable(ticktimer
     ${DOMAIN_SOURCES}
     ${CORE_SOURCES}
@@ -338,6 +391,7 @@ qt_add_executable(ticktimer
 # path for this target. PRIVATE = "for building this target only" (nobody
 # links against an app, so nothing needs to inherit the path).
 target_include_directories(ticktimer PRIVATE include)
+ticktimer_use_shells(ticktimer ${TICKTIMER_SHELLS}) # this build's leaves (S8)
 
 target_link_libraries(ticktimer PRIVATE Qt6::Widgets Qt6::Network)
 target_link_libraries(ticktimer PRIVATE ticktimer_sound)
@@ -738,6 +792,7 @@ qt_add_executable(test_ui
     tests/test_ui.cpp
 )
 target_include_directories(test_ui PRIVATE include)
+ticktimer_use_shells(test_ui all) # the suite builds every leaf by name (S8)
 target_link_libraries(test_ui PRIVATE Qt6::Widgets Qt6::Test Qt6::Network
                                       ticktimer_sound)
 # (No sound RESOURCES here on purpose: the tests never reach the chime
@@ -793,6 +848,7 @@ if(BUILD_TOOLS)
         tools/screenshot.cpp
     )
     target_include_directories(screenshot-tool PRIVATE include)
+    ticktimer_use_shells(screenshot-tool all) # it draws every shell (S8)
     target_link_libraries(screenshot-tool PRIVATE Qt6::Widgets Qt6::Network
                                                   ticktimer_sound)
 endif()

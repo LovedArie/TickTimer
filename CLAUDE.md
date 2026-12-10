@@ -119,7 +119,7 @@ The recurring shape across the networked and AI arcs is **wire / pure brain /
 policy / glass**. When adding a networked feature, follow the existing family
 rather than inventing a fifth pattern.
 
-**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S7 shipped).
+**Three shells, one base** (`design-addendum-shells.md`, slices S1 to S8 shipped).
 The window is `Shell`; nobody builds one directly. `main()` asks the pure
 `shell::kindFor(Platform, compactScreen)` (`ShellKind.h`, no Qt) once, records
 the answer with `shell::choose()`, and `shell::make()` builds the leaf:
@@ -143,7 +143,14 @@ forces a shell with `forceShell()` / `releaseShell()` (or the `CompactMode`
 nothing now. **Platform code goes in a leaf, through a hook** (slice S7):
 `AndroidShell::makeNotifier()` is the model. What must work at the login
 screen (Back, `WebNav`, the probe) stays in `main()`, because no shell
-exists yet there.
+exists yet there. **Each build compiles only its own leaves** (slice S8):
+the CMake setting `TICKTIMER_SHELLS` (`desktop`, `ios`, `android`, or `all`)
+defaults to `desktop` on a desktop, `android` on Android, `desktop;ios` on
+the web; `test_ui` and `screenshot-tool` always get all. So the desktop app
+has **no** phone shell: `TICKTIMER_SHELL=android` there prints one line and
+opens the desktop (`-DTICKTIMER_SHELLS=all` to look at a phone layout in
+the app). A new leaf file goes in its `SHELL_*_SOURCES` list, not in
+`UI_SOURCES`; `shell::available(kind)` says what this binary has.
 
 **The core is not the window** (slice S3). `AppCore` owns `AppData`,
 `JsonStore`, `TrackerService` and the services (Pomodoro, alarms, nudges,

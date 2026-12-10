@@ -1,6 +1,6 @@
 # Design addendum — Three shells, one core, one contract
 
-**Status: slices S1 to S7 shipped 2026-12-10; S8 is PROPOSED.** Written 2026-12-10 against
+**Status: slices S1 to S8 shipped 2026-12-10. S8's Android and web builds are still to be run by the owner.** Written 2026-12-10 against
 `3c4019d` (31.2.0 plus UX slices 1–4), before any code. The owner's rule for
 this arc: *"We do not write code without documentation."* Continues the
 decision log in `design-doc.md` §3; the overview is `docs/ARCHITECTURE.md`.
@@ -830,6 +830,27 @@ the app configured as `-DTICKTIMER_SHELLS=android` and as
 `-DTICKTIMER_SHELLS="desktop;ios"`. They prove the lists are complete. They
 do not prove the Android or web toolchains accept them: that is the owner's
 build of the APK and of `/app/`.
+
+**Shipped 2026-12-10** (branch `shells-s8`). Measured on Linux, Qt 6.4, by
+counting symbols in the app binary (`nm -C ticktimer | grep -c <name>`):
+
+| App configured as | `DesktopShell` | `PhoneShell` | `IosShell` | `AndroidShell` |
+|---|---|---|---|---|
+| default (`desktop`) | 64 | 0 | 0 | 0 |
+| `-DTICKTIMER_SHELLS=android` (stand-in for the APK) | 0 | 42 | 0 | 23 |
+| `-DTICKTIMER_SHELLS="desktop;ios"` (stand-in for the web) | 64 | 42 | 22 | 0 |
+
+| What | Result |
+|---|---|
+| `TICKTIMER_COMPACT=1` on the default desktop app | prints "the 'android' shell is not in this build (it has: desktop). Opening 'desktop'." and opens the desktop layout |
+| `-DTICKTIMER_SHELLS=andriod` (a typo) | the configure stops and lists the valid words |
+| New `ui` test | `theTestBuildHasEveryShellAndTheFactoryBuildsEach` |
+| Suites | all seven other ctest entries pass. `ui`: 180 pass, 2 fail (the two Qt 6.4 wheel tests) |
+
+**Still to prove, on the owner's machine.** The real Android build and the
+real web build (`QA_CHECKLIST.md`, slice S8). Each will re-configure by
+itself: `TICKTIMER_SHELLS` is a new cache entry and takes the platform's
+default the first time CMake runs.
 
 ### After S8
 

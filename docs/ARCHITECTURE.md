@@ -370,7 +370,8 @@ ctest `shell_includes` fails the build's tests if one goes around it; S5:
 `features::enabled()`; S6: "is this a phone?" is `shell::onPhone()`, the
 chosen shell, never the screen; S7: the notifier is a shell hook,
 `makeNotifier()`, and the ctest `platform_ifdefs` keeps platform `#ifdef`s
-in the leaves and in each platform's own file): §5.2 and §6.4 above name `Shell` and the shell choice, and
+in the leaves and in each platform's own file; S8: each build compiles
+only its own leaf shells, chosen by the CMake setting `TICKTIMER_SHELLS`): §5.2 and §6.4 above name `Shell` and the shell choice, and
 the chrome §6.5 describes now lives in `PhoneShell` (the phone's) and
 `DesktopShell` (the rail, tray, status bar and window memory).
 

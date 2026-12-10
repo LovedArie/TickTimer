@@ -412,6 +412,21 @@ there: the first row and the phone rows are the proof.*
 - [ ] Android phone, app open: the same alarm arrives once, not twice.
 - [ ] Desktop: a block alarm shows the toast and plays the chime.
 
+### Slice S8 — each build compiles only its own shells
+
+*Built and tested on Linux with Qt 6.4. The Android and web builds were NOT
+run there; two Linux stand-ins were. The APK and `/app/` rows are the proof.*
+
+- [ ] `tools\run-tests.bat` on Windows: all eight green.
+- [ ] Desktop app starts and looks as before.
+- [ ] `tools\install-android.bat`: the APK builds, installs and opens with
+      the tab bar at the bottom.
+- [ ] `tools\build-wasm.bat`: the web build succeeds. `/app/` in a laptop
+      browser shows the desktop layout; on the iPhone, the phone layout.
+- [ ] Known change: `TICKTIMER_COMPACT=1` on the desktop app now prints one
+      line and opens the desktop layout. `-DTICKTIMER_SHELLS=all` brings the
+      phone layout back.
+
 ## Known and expected — not bugs
 
 - **Memory does not sync.** It stays on this machine. That is the trade the
