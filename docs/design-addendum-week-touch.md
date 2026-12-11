@@ -89,6 +89,67 @@ gesture is tested without a touchscreen.
 header is not counted (those widgets do not take touches). A pinch needs
 both fingers on the grid.
 
+### PZ-4: a block shows what its PIXELS can hold (added 2026-12-11, PROPOSED)
+
+**The problem.** A block draws up to three things: its name, its time
+line, and the detail (the linked task's name, the task's description, the
+block's own comments). The two thresholds were written in SLOTS:
+
+    time line   when height >= 2 x slotHeight() - 6
+    detail      when height >= 3 x slotHeight() - 6
+
+`slotHeight()` now grows with the zoom, so both thresholds grow with it. A
+one-hour block at zoom 2.0 is 172 px tall and still shows no description:
+the block got taller and the bar it must clear got taller by the same
+amount. Zooming in revealed nothing.
+
+**Choice.** The thresholds are in pixels, and the unit is the UNZOOMED
+row (`baseSlotHeight()`: 44 px on a phone, 30 px on a desktop):
+
+    time line   when height >= 2 x base - 6     (82 px on a phone)
+    detail      when height >= 3 x base - 6     (126 px on a phone)
+
+The decision is one pure function in `CalendarZoom.h`:
+`calzoom::detailFor(blockHeight, baseRow)` returns `Detail::Name`,
+`Detail::NameAndTime` or `Detail::Full`. `AgendaWidget::paintEvent` asks it
+once per block and no longer compares against `slotHeight()`.
+
+**Why.** The text is drawn at fixed pixel offsets (name at 0, time at 18,
+detail from 36) in a font that does not zoom. So "is there room" is a
+question about pixels. At zoom 1.0 the base row IS the row, so nothing
+changes there, and a desktop (always zoom 1.0) is untouched.
+
+Once a block is `Full`, the description already takes every pixel down to
+the plan-vs-actual bar (`drawFlowedText` wraps and clips). So a taller
+block shows more lines with no further rule.
+
+**What each zoom shows on a phone** (block height = slots x row - 4):
+
+| Zoom | Row | 30 min block | 1 hour block | 2 hour block |
+|---|---|---|---|---|
+| 0.5 | 22 px | 18 px: name | 40 px: name | 84 px: name, time |
+| 1.0 | 44 px | 40 px: name | 84 px: name, time | 172 px: full |
+| 1.5 | 66 px | 62 px: name | 128 px: full | 260 px: full |
+| 2.0 | 88 px | 84 px: name, time | 172 px: full | 348 px: full |
+| 2.5 | 110 px | 106 px: name, time | 216 px: full | 436 px: full |
+
+"Full" = name, time, the task's name, its description, the block's
+comments, as much as fits. The "Task notes" switch still decides whether a
+description is shown at all; the zoom only decides how much room it gets.
+
+**Alternative rejected: scale the font with the zoom.** Bigger text in a
+bigger block shows the SAME amount of detail, which is the opposite of the
+request, and a week column is about 44 px wide however far the rows zoom.
+
+**Alternative rejected: a separate "detail level" setting.** One gesture
+already says "I want to see more here"; a second control for the same wish
+is a thing to keep in step.
+
+**Test.** `calzoom::detailFor` gets a table in `test_domain` (the five rows
+above). `test_ui` paints the same one-hour task block with and without a
+description: the two pictures are identical at zoom 1.0 and differ at zoom
+2.0, and the picture at zoom 2.0 differs over more rows than at 1.5.
+
 ## 2. Hold the date to come home (HT)
 
 **Choice.** A half-second hold on the planner's period label ("Today",
