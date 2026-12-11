@@ -333,6 +333,9 @@ that machine could not make.*
 - [ ] iPhone AND Android, Calendar in week view and in month view: drag
       sideways. Nothing moves; the first day column and the left edge of
       the stat cards are fully visible; no bar along the bottom.
+- [ ] Phone, month view: the two cards above the grid ("Focused this
+      month", "Distracted") are equal halves; their outer edges line up
+      with the grid's first and last column.
 - [ ] Phone, month view: the seven day columns run from the left margin
       to the right margin, with no empty strip on the right; cells are
       square. Turn the phone sideways: the grid stops growing and stays left.

@@ -4481,6 +4481,72 @@ private slots:
         }
     }
 
+    // PS-4 (design-addendum-phone-sideways.md). After PS-3 the grid ran
+    // margin to margin and the two cards above it still stopped at two
+    // thirds of the width. They share the row now: Focused starts where
+    // the grid starts, Distracted ends where the grid ends, in halves.
+    void theMonthCardsShareThePhonesWidth()
+    {
+        for (const char* word : {"ios", "android"}) {
+            for (int width : {360, 402}) {
+                forceShell("TICKTIMER_SHELL", word);
+                clearWindowPrefs();
+                {
+                    AppCore core(QStringLiteral("phanp"));
+                    const std::unique_ptr<Shell> w =
+                        shell::make(shell::pick(), core.port());
+                    w->resize(width, 800);
+                    w->show();
+                    QVERIFY(QTest::qWaitForWindowExposed(w.get()));
+                    auto* planner = w->findChild<PlannerPage*>();
+                    QVERIFY(planner);
+                    QVERIFY(QMetaObject::invokeMethod(planner, "setMode",
+                                                      Qt::DirectConnection,
+                                                      Q_ARG(int, 2)));
+                    for (int i = 0; i < 4; ++i) {
+                        w->resize(width, 800);
+                        QTest::qWait(10);
+                    }
+                    QCOMPARE(w->width(), width);
+
+                    auto* month = w->findChild<MonthReviewPage*>();
+                    QVERIFY(month && month->isVisible());
+                    // Neither class has Q_OBJECT, so they are found by type.
+                    MonthGrid* grid = nullptr;
+                    QVector<StatBox*> cards;
+                    for (QWidget* c : month->findChildren<QWidget*>(
+                             Qt::FindDirectChildrenOnly)) {
+                        if (auto* g = dynamic_cast<MonthGrid*>(c))
+                            grid = g;
+                        if (auto* b = dynamic_cast<StatBox*>(c))
+                            cards.append(b);
+                    }
+                    QVERIFY(grid);
+                    QCOMPARE(cards.size(), 2);
+                    std::sort(cards.begin(), cards.end(),
+                              [](StatBox* a, StatBox* b) { return a->x() < b->x(); });
+
+                    const QRect g = grid->geometry();
+                    QCOMPARE(g.width(), width - 2 * 12);
+                    QCOMPARE(cards[0]->geometry().left(), g.left());
+                    QCOMPARE(cards[1]->geometry().right(), g.right());
+                    QVERIFY2(qAbs(cards[0]->width() - cards[1]->width()) <= 1,
+                             qPrintable(QStringLiteral("%1 and %2")
+                                            .arg(cards[0]->width())
+                                            .arg(cards[1]->width())));
+                    qInfo().noquote()
+                        << QStringLiteral("%1 shell, %2px: cards %3 and %4px, "
+                                          "grid %5px")
+                               .arg(QLatin1String(word)).arg(width)
+                               .arg(cards[0]->width()).arg(cards[1]->width())
+                               .arg(g.width());
+                }
+                releaseShell("TICKTIMER_SHELL");
+                clearWindowPrefs();
+            }
+        }
+    }
+
     // The gate above walks a Shell built on whatever data.json the test
     // account happens to hold — which is EMPTY. So Archive and Special days
     // were measured as three "nothing here yet" labels, passed, and shipped a

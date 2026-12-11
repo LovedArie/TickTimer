@@ -229,7 +229,7 @@ by the test, not looked at); the desktop by eye (its numbers are pinned:
 
 ## 6. PS-4: the month's two stat cards share the full width
 
-**Status: PROPOSED 2026-12-11, written before the code.** Reported by the
+**Status: BUILT 2026-12-11 (results below); written before the code.** Reported by the
 owner after PS-3 went live: on a 402 px phone the grid now runs margin to
 margin, and the two cards above it ("Focused this month", "Distracted")
 still stop at about two thirds of the width.
@@ -272,3 +272,26 @@ and "equal" needs no number to maintain.
 | at 360 and 402 px, both phone shells: Focused starts at the grid's left edge, Distracted ends at the grid's right edge, the two widths differ by at most 1 px | new test |
 | nothing pans sideways | `noCalendarModePansSidewaysOnAPhone` |
 | the desktop row is unchanged | phone-only branch; all suites pass |
+
+### Built (2026-12-11)
+
+Measured by the new test, `theMonthCardsShareThePhonesWidth`, the same in
+the iPhone and the Android shell:
+
+| Phone width | Grid | Focused | Distracted | Gap between |
+|---|---|---|---|---|
+| 360 | 336 | 161 | 161 | 14 |
+| 402 | 378 | 182 | 182 | 14 |
+
+Focused starts on the grid's left edge and Distracted ends on its right
+edge, at both widths, in both shells.
+
+| Check | Result |
+|---|---|
+| the new test | pass |
+| `noCalendarModePansSidewaysOnAPhone`, `theMonthGridFillsAPhonesWidth` | still pass |
+| all 8 ctest entries; `test_ui` 193 | pass |
+| emulated phone at 402 and 360 px | the cards run margin to margin over the grid |
+
+Not verified: a real phone; the desktop by eye (its branch of the code is
+the old three lines, unchanged).
