@@ -342,6 +342,11 @@ that machine could not make.*
       Bring them together: more of the day shows. It stops at both ends.
       Then try the day view; it has the same zoom
       (`design-addendum-week-touch.md`).
+- [ ] Phone, day view, a one-hour block on a task that has a long
+      description, "Task notes" on: at the normal zoom the block shows its
+      name and time. Spread two fingers: the description appears, and more
+      of it the further you zoom. Pinch back: it goes again. Look at the
+      same block in the week view and judge whether it is readable there.
 - [ ] After a pinch: one finger still scrolls the calendar; a tap on a free
       slot still arms it; a two-finger TAP on a block still opens its menu;
       hold a block and it still lifts. Close and reopen the app: the zoom

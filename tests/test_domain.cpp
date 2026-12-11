@@ -1373,6 +1373,38 @@ private slots:
         QCOMPARE(calzoom::rowHeight(30, 1.0), 30);
     }
 
+    // PZ-4: what a block shows follows its pixels. The table is the one in
+    // design-addendum-week-touch.md: a phone's 44px row, height =
+    // slots x row - 4.
+    void aTallerBlockSaysMore()
+    {
+        using calzoom::Detail;
+        struct Row { double zoom; Detail half, hour, two; };
+        const Row rows[] = {
+            {0.5, Detail::Name,        Detail::Name,        Detail::NameAndTime},
+            {1.0, Detail::Name,        Detail::NameAndTime, Detail::Full},
+            {1.5, Detail::Name,        Detail::Full,        Detail::Full},
+            {2.0, Detail::NameAndTime, Detail::Full,        Detail::Full},
+            {2.5, Detail::NameAndTime, Detail::Full,        Detail::Full},
+        };
+        for (const Row& r : rows) {
+            const int row = calzoom::rowHeight(44, r.zoom);
+            QCOMPARE(calzoom::detailFor(1 * row - 4, 44), r.half);
+            QCOMPARE(calzoom::detailFor(2 * row - 4, 44), r.hour);
+            QCOMPARE(calzoom::detailFor(4 * row - 4, 44), r.two);
+        }
+        // The desktop's 30px row at zoom 1: exactly the old slot rule
+        // (time from 2 slots, detail from 3).
+        QCOMPARE(calzoom::detailFor(1 * 30 - 4, 30), Detail::Name);
+        QCOMPARE(calzoom::detailFor(2 * 30 - 4, 30), Detail::NameAndTime);
+        QCOMPARE(calzoom::detailFor(3 * 30 - 4, 30), Detail::Full);
+        // The edges themselves.
+        QCOMPARE(calzoom::detailFor(81, 44), Detail::Name);
+        QCOMPARE(calzoom::detailFor(82, 44), Detail::NameAndTime);
+        QCOMPARE(calzoom::detailFor(125, 44), Detail::NameAndTime);
+        QCOMPARE(calzoom::detailFor(126, 44), Detail::Full);
+    }
+
     void aPinchKeepsTheTimeUnderTheFingersInPlace()
     {
         // The fingers are at y=452 of the grid: 10 rows below the 12px top

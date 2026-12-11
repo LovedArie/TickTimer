@@ -89,7 +89,7 @@ gesture is tested without a touchscreen.
 header is not counted (those widgets do not take touches). A pinch needs
 both fingers on the grid.
 
-### PZ-4: a block shows what its PIXELS can hold (added 2026-12-11, PROPOSED)
+### PZ-4: a block shows what its PIXELS can hold (added 2026-12-11, BUILT, section 6)
 
 **The problem.** A block draws up to three things: its name, its time
 line, and the detail (the linked task's name, the task's description, the
@@ -238,3 +238,26 @@ Dec 7" with the week view kept, then a tap that still opens the month.
 `aPinchAlwaysGivesThePageItsFlickBack`,
 `theZoomIsRememberedOnAPhoneAndIgnoredOnADesktop`,
 `holdingTheDateGoesBackToTodayAndKeepsTheView`.
+
+## 6. Built: PZ-4 (2026-12-11)
+
+Built as designed: `calzoom::Detail` and `calzoom::detailFor` in
+`CalendarZoom.h`; two lines of `AgendaWidget::paintEvent` ask it instead
+of comparing against `slotHeight()`. Nothing else in the painter changed.
+
+**Measured** (`test_ui` `zoomingInShowsMoreOfATasksDescription`, both phone
+shells, a one-hour task block 360 px wide with a long description): the
+number of pixel rows the description draws on.
+
+| Zoom | 0.5 | 1.0 | 1.5 | 2.0 | 2.5 |
+|---|---|---|---|---|---|
+| Rows of description | 0 | 0 | 66 | 97 | 143 |
+
+With "Task notes" off it is 0 at every zoom. `test_domain`
+`aTallerBlockSaysMore` pins the table of PZ-4 and the four edge values
+(81, 82, 125, 126 px).
+
+**Not measured:** how readable a description is in a WEEK column, which is
+about 44 px wide on a phone. It wraps to a few characters a line there;
+the day view is where the extra detail is comfortable. That is for the
+real phone to judge (section 4).

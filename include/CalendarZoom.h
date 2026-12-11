@@ -60,4 +60,23 @@ inline int scrollForAnchor(int startScroll, int startY, int topPad,
     return startScroll + (newY - startY);
 }
 
+// PZ-4. What a block of this many PIXELS has room to say. The text is drawn
+// at fixed pixel offsets in a font that does not zoom, so the unit is the
+// UNZOOMED row: a threshold in zoomed rows would grow with the block and
+// zooming in would reveal nothing.
+enum class Detail {
+    Name,        // the name only
+    NameAndTime, // + the time line
+    Full         // + the task, its description, the block's comments
+};
+
+inline Detail detailFor(int blockHeight, int baseRow)
+{
+    if (blockHeight >= 3 * baseRow - 6)
+        return Detail::Full;
+    if (blockHeight >= 2 * baseRow - 6)
+        return Detail::NameAndTime;
+    return Detail::Name;
+}
+
 } // namespace calzoom

@@ -4838,6 +4838,88 @@ private slots:
     // HT: hold the date half a second and the calendar is on today again,
     // in the SAME view. The release that follows is not a tap; a real tap
     // still changes the view.
+    // PZ-4: zoom in and a block shows more of its task's description. The
+    // same one-hour block is painted with and without a description. Where
+    // the two pictures are the same, the description is not being drawn.
+    void zoomingInShowsMoreOfATasksDescription()
+    {
+        for (const char* word : {"ios", "android"}) {
+            forceShell("TICKTIMER_SHELL", word);
+            const ZoomReset reset;
+            {
+                AppData data;
+                const QString cat = data.addCategory("Work", QColor("#4C6FE0"));
+                const QDate day(2026, 7, 2);
+                const QString task = data.addTask("Lab 4", cat, day);
+                QVERIFY(!task.isEmpty());
+                const QString ev = data.addTaskEvent(day, 10 * 60, 11 * 60, task);
+                QVERIFY(!ev.isEmpty());
+                const QString notes = QStringLiteral(
+                    "Read chapter seven first. Then write the queue with two "
+                    "stacks, test it with ten thousand items, measure the "
+                    "time, draw the chart, and send the report to the "
+                    "teacher before Friday at noon. Bring the printed copy "
+                    "to the lab and ask about question three. ").repeated(5);
+                // (Long on purpose: it must not run out before the block
+                // does, or a taller block has nothing more to show.)
+                const auto describe = [&](const QString& text) {
+                    QVERIFY(data.updateTask(task, "Lab 4", text, day, QTime(),
+                                            Task::Repeat::None));
+                };
+
+                TrackerService tracker(&data);
+                tracker.nowProvider = [] {
+                    return QDateTime(QDate(2026, 7, 1), QTime(9, 30));
+                };
+                AgendaWidget agenda(&data, &tracker);
+                agenda.setDate(day);
+                QCOMPARE(AgendaWidget::baseSlotHeight(), 44);
+
+                // How many pixel rows of the picture the description changes.
+                const auto rowsTheDescriptionDraws = [&](double zoom) {
+                    AgendaWidget::setZoom(zoom);
+                    agenda.resize(360, agenda.minimumHeight());
+                    describe(QString());
+                    const QImage bare = agenda.grab().toImage();
+                    describe(notes);
+                    const QImage told = agenda.grab().toImage();
+                    int rows = 0;
+                    for (int y = 0; y < bare.height(); ++y) {
+                        for (int x = 0; x < bare.width(); ++x) {
+                            if (bare.pixel(x, y) != told.pixel(x, y)) {
+                                ++rows;
+                                break;
+                            }
+                        }
+                    }
+                    return rows;
+                };
+
+                const int at05 = rowsTheDescriptionDraws(0.5);
+                const int at10 = rowsTheDescriptionDraws(1.0);
+                const int at15 = rowsTheDescriptionDraws(1.5);
+                const int at20 = rowsTheDescriptionDraws(2.0);
+                const int at25 = rowsTheDescriptionDraws(2.5);
+                qInfo().noquote()
+                    << QStringLiteral("%1 shell, 1 hour block: description "
+                                      "rows at zoom 0.5/1/1.5/2/2.5 = "
+                                      "%2/%3/%4/%5/%6")
+                           .arg(QLatin1String(word))
+                           .arg(at05).arg(at10).arg(at15).arg(at20).arg(at25);
+                QCOMPARE(at05, 0); // name only
+                QCOMPARE(at10, 0); // name and time
+                QVERIFY(at15 > 0); // the description appears
+                QVERIFY(at20 > at15); // and a taller block shows more of it
+                QVERIFY(at25 > at20);
+
+                // The "Task notes" switch still has the last word.
+                agenda.setShowTaskDescriptions(false);
+                QCOMPARE(rowsTheDescriptionDraws(2.5), 0);
+            }
+            releaseShell("TICKTIMER_SHELL");
+        }
+    }
+
     void holdingTheDateGoesBackToTodayAndKeepsTheView()
     {
         for (const char* word : {"ios", "android"}) {

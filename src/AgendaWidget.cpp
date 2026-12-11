@@ -762,7 +762,12 @@ void AgendaWidget::paintEvent(QPaintEvent* event)
         // place on every block; the free-text detail reads below it.
         // Consequence, accepted: a 2-slot (1h) block only has room for the
         // time line, so the description shows on blocks of 3+ slots.
-        if (rect.height() >= 2 * slotHeight() - 6)
+        // PZ-4: how much this block says is a question about its PIXELS,
+        // asked in unzoomed rows. In zoomed rows the bar rose with the
+        // block, and a pinch that doubled a block revealed nothing.
+        const calzoom::Detail detail =
+            calzoom::detailFor(rect.height(), baseSlotHeight());
+        if (detail != calzoom::Detail::Name)
             p.drawText(inner.adjusted(0, 18, 0, 0), Qt::AlignLeft | Qt::AlignTop,
                        smallFm.elidedText(timeLine, Qt::ElideRight,
                                           inner.width()));
@@ -773,7 +778,7 @@ void AgendaWidget::paintEvent(QPaintEvent* event)
         // simply shows as much as the block is tall enough to hold: resize
         // the block, see more.
         int lineY = 36; // first slot under the time line
-        const bool tallEnough = rect.height() >= 3 * slotHeight() - 6;
+        const bool tallEnough = detail == calzoom::Detail::Full;
         const QString desc = (m_showTaskDescriptions && linkedTask)
                                  ? linkedTask->description
                                  : QString();
