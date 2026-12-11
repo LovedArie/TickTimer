@@ -261,3 +261,89 @@ With "Task notes" off it is 0 at every zoom. `test_domain`
 about 44 px wide on a phone. It wraps to a few characters a line there;
 the day view is where the extra detail is comfortable. That is for the
 real phone to judge (section 4).
+
+## 7. What the phone found (2026-12-11): PZ-5 and PZ-6
+
+**The report.** On the real phone, with every suite green: the pinch did
+nothing at all, and no more of a description was visible.
+
+### PZ-5: two fingers on the calendar are nobody's hold
+
+**Cause.** A hand does not spread the instant it lands. The fingers REST
+first. In the week view each finger is alone on its own column (PZ-3), so
+each column saw one ordinary finger and started its own timer: 500 ms to
+lift a block, 450 ms to plan a free slot. Fingers that rested half a second
+lifted a block, and PZ-3 says a carried block refuses the pinch. From then
+on that touch could not zoom. Section 3's tests all spread the fingers in
+the same instant they landed, so no timer ever fired in them. The emulated
+touch in the browser did the same.
+
+The same two one-finger streams were also being fed to the page's
+`QScroller`, which read them as ONE finger jumping between two places.
+
+**Choice.** The "watching" state of PZ-3 is no longer passive. From the
+moment the second finger lands:
+
+1. `CalendarPinch` tells every grid `setTwoFingersOnCalendar(true)`. A grid
+   drops its pending hold and tap, and while the flag is on a lone finger
+   on that grid starts nothing. The flag goes off when fewer than two
+   fingers remain.
+2. The page's flick is released at once (not at the 16 px threshold) and
+   handed back when fewer than two fingers remain.
+
+A two-finger TAP on one block still works: both of its fingers are on the
+same grid, which handles that case itself and never needed the flag.
+
+**Why a flag and not a one-time cancel.** The first attempt cancelled the
+pending holds when the second finger landed. It failed its own test: the
+event filter runs BEFORE the grid handles the same event, so the second
+finger's own column armed a fresh hold a moment after it was cancelled.
+
+**Two more exits closed.** With the flick released earlier, a finger whose
+lift is never reported would leave a page that cannot scroll. A watched
+grid being hidden (the view was switched mid-touch) or destroyed now ends
+the gesture and returns the flick.
+
+**A log, on purpose.** `CalendarPinch` prints four kinds of line in the
+category `ticktimer.pinch`, at turning points only: two fingers down, pinch
+begins, pinch ends, and why a pinch was refused. If the phone still does
+not zoom, `adb logcat -d | findstr ticktimer.pinch` says which step is
+missing. This follows TROUBLESHOOTING ("log what the device delivers
+before choosing a fix").
+
+**Honest limit.** This cause is proven by a test that failed before the fix
+and passes after it. It is NOT proven to be the only cause on the phone:
+nothing here is a real phone. The log exists for that case.
+
+**Test.** `aPinchStillWorksAfterTheFingersRest`: fingers land on two
+columns 120 ms apart, rest 700 ms, then spread 2 px per event. Run on two
+blocks and on two free slots, on both phone shells. Before the fix: "a
+resting finger lifted a block". Also `aPinchWorksTheWayARealHandDoesIt`
+(late second finger, small steps; week across columns, week in one column,
+day view).
+
+### PZ-6: zoomed in, a name and a time wrap
+
+**The problem.** A week column on a phone is about 44 px wide. The block's
+name is cut to one line ("S..."), the time to one line ("7:..."). Zooming
+in made the block taller and the cut text stayed cut, above an empty
+block. PZ-4 only helps a block that HAS a description; most blocks in a
+week do not, so the user saw nothing new.
+
+**Choice.** When the zoom is above 1.0 and the block is `Detail::Full`:
+
+- the name wraps onto up to 3 lines;
+- the time line wraps onto up to 3 lines;
+- everything below starts lower by the lines used.
+
+A line that fits is still one line, so a wide block (the day view) looks
+the same. At zoom 1.0 and below, and on a desktop, nothing changes: the
+rule only spends height that the zoom created. The live "Focusing 12:34"
+badge keeps the name on one line, because the badge shares that line.
+
+**Alternative rejected: wrap at every zoom.** It would change how every
+existing week looks at the normal zoom, which nobody asked for.
+
+**Test.** `test_ui` paints a one-hour block with a long name in a 60 px
+wide grid: at zoom 1.0 the name's ink stays inside the first line; at zoom
+2.0 it reaches further down the block.
