@@ -509,9 +509,21 @@ MonthReviewPage::MonthReviewPage(const AppData* data, QWidget* parent)
     // is fine and needs no audit; drift is the number worth watching.)
     m_distractedBox = new StatBox(tr("Distracted"), theme::danger(), this);
     auto* statRow = new QHBoxLayout;
-    statRow->addWidget(m_focusBox);
-    statRow->addWidget(m_distractedBox);
-    statRow->addStretch(2);
+    if (shell::onPhone()) {
+        // PS-4 (design-addendum-phone-sideways.md): equal halves of the
+        // row. With a trailing stretch each card stayed at its text's
+        // width and the row stopped at two thirds of the screen, over a
+        // grid that runs margin to margin. Same layout and margins as the
+        // grid, so the cards' outer edges ARE the grid's edges.
+        statRow->addWidget(m_focusBox, 1);
+        statRow->addWidget(m_distractedBox, 1);
+    } else {
+        // A desktop row is 1000px wide: two cards stretched across it
+        // would be two long empty boxes. Text width, then the spare room.
+        statRow->addWidget(m_focusBox);
+        statRow->addWidget(m_distractedBox);
+        statRow->addStretch(2);
+    }
 
     m_grid = new MonthGrid(this);
 

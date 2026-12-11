@@ -224,3 +224,74 @@ written at `MonthGrid::syncHeight`.
 Not verified: a real phone; a phone held sideways (the 64 px cap is pinned
 by the test, not looked at); the desktop by eye (its numbers are pinned:
 44 px cells, 350 px hint).
+
+---
+
+## 6. PS-4: the month's two stat cards share the full width
+
+**Status: BUILT 2026-12-11 (results below); written before the code.** Reported by the
+owner after PS-3 went live: on a 402 px phone the grid now runs margin to
+margin, and the two cards above it ("Focused this month", "Distracted")
+still stop at about two thirds of the width.
+
+### Cause
+
+The row is `[Focused] [Distracted] [stretch 2]`. The stretch takes all the
+spare width, so each card stays at its text's width. That is right on a
+desktop, where the row is 1000 px wide and two cards stretched over it
+would be two long empty boxes.
+
+### Choice
+
+On a phone the row has no trailing stretch and the two cards get equal
+stretch: each takes half the row, less half the spacing. The row is in the
+same layout, with the same margins, as the grid, so the cards' outer edges
+are the grid's edges by construction.
+
+| | Desktop | Phone |
+|---|---|---|
+| row | card, card, stretch | card, card (equal halves) |
+| left edge of "Focused" | page margin | the grid's left edge |
+| right edge of "Distracted" | its text's width | the grid's right edge |
+
+The week page needs nothing: its "Focused this week" card already spans
+the row on a phone, and the two under it are a grid's equal columns (PS-1d).
+
+**Alternative rejected: stack the two cards, one per row.** Full width
+too, but it pushes the grid 60 px down for two numbers that fit side by
+side.
+
+**Alternative rejected: weight the halves by text (Focused wider).** The
+equal split lines the gap up with a column gap of the grid closely enough,
+and "equal" needs no number to maintain.
+
+### Acceptance
+
+| Check | How |
+|---|---|
+| at 360 and 402 px, both phone shells: Focused starts at the grid's left edge, Distracted ends at the grid's right edge, the two widths differ by at most 1 px | new test |
+| nothing pans sideways | `noCalendarModePansSidewaysOnAPhone` |
+| the desktop row is unchanged | phone-only branch; all suites pass |
+
+### Built (2026-12-11)
+
+Measured by the new test, `theMonthCardsShareThePhonesWidth`, the same in
+the iPhone and the Android shell:
+
+| Phone width | Grid | Focused | Distracted | Gap between |
+|---|---|---|---|---|
+| 360 | 336 | 161 | 161 | 14 |
+| 402 | 378 | 182 | 182 | 14 |
+
+Focused starts on the grid's left edge and Distracted ends on its right
+edge, at both widths, in both shells.
+
+| Check | Result |
+|---|---|
+| the new test | pass |
+| `noCalendarModePansSidewaysOnAPhone`, `theMonthGridFillsAPhonesWidth` | still pass |
+| all 8 ctest entries; `test_ui` 193 | pass |
+| emulated phone at 402 and 360 px | the cards run margin to margin over the grid |
+
+Not verified: a real phone; the desktop by eye (its branch of the code is
+the old three lines, unchanged).
