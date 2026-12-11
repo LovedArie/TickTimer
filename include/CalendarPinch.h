@@ -16,6 +16,14 @@
 //     2 fingers, < kStartPx    watching; still a possible two-finger tap
 //     2 fingers, >= kStartPx   PINCHING
 //
+// WATCHING IS NOT PASSIVE (PZ-5, found on the phone). From the moment the
+// second finger lands, every grid drops its pending HOLD and the page's
+// flick is released. A hand rests before it spreads; in the week view each
+// finger is alone on its own column, so each column was timing its own
+// half-second hold, lifted a block, and a lifted block refuses the pinch.
+// And the page's QScroller was being fed two one-finger streams as if they
+// were one finger jumping between two places.
+//
 // While pinching it asks calzoom (CalendarZoom.h) for the zoom and for the
 // scroll position that keeps the time under the fingers in place, and
 // applies both. It never swallows an event: the grids still see their
@@ -77,9 +85,12 @@ protected:
 private:
     double distance() const;
     QPoint middle() const;
+    void twoFingersDown();
+    void fewerThanTwoFingers();
     void begin();
     void step();
     void end();
+    QScrollArea* areaOf(QWidget* grid) const;
     void releaseFlick(bool release);
 
     QList<QPointer<AgendaWidget>> m_grids;
@@ -98,4 +109,5 @@ private:
 
     QPointer<QWidget> m_flickTarget; // the viewport whose flick we hold
     bool m_flickReleased = false;
+    bool m_refusalLogged = false; // one log line per touch, not per move
 };

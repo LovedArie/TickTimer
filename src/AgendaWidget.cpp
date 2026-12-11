@@ -337,6 +337,18 @@ int AgendaWidget::slotTop(int slotIndex) const
     return kTopPad + (slotIndex - firstShownSlot()) * slotHeight();
 }
 
+void AgendaWidget::setTwoFingersOnCalendar(bool on)
+{
+    m_twoFingersOnCalendar = on;
+    if (!on || m_touchLifted)
+        return; // a block already carried keeps its drag
+    cancelPendingTouch();
+    disarm();
+    if (m_singleTap)
+        m_singleTap->stop();
+    m_tapWaitingId.clear();
+}
+
 void AgendaWidget::abandonTouch()
 {
     if (m_touchLifted)
@@ -715,9 +727,34 @@ void AgendaWidget::paintEvent(QPaintEvent* event)
                                       // fights an elided name for pixels
         }
 
-        p.drawText(inner, Qt::AlignLeft | Qt::AlignTop,
-                   QFontMetrics(bold).elidedText(label, Qt::ElideRight,
-                                                 line1Right));
+        // PZ-4: how much this block says is a question about its PIXELS,
+        // asked in unzoomed rows. In zoomed rows the bar rose with the
+        // block, and a pinch that doubled a block revealed nothing.
+        const calzoom::Detail detail =
+            calzoom::detailFor(rect.height(), baseSlotHeight());
+        // PZ-6: zoomed in, a name or a time that does not fit WRAPS (up to
+        // three lines each) instead of being cut. It spends only height the
+        // zoom created: at zoom 1.0 and on a desktop nothing changes. A
+        // week column on a phone is about 44px wide, and without this a
+        // block zoomed to 170px still said "S..." above an empty box.
+        const bool mayWrap =
+            zoom() > 1.0 && detail == calzoom::Detail::Full;
+        int wrapShift = 0; // how much lower everything under the name starts
+        const QFontMetrics boldFm(bold);
+        // The live badge shares the name's line, so that name stays on it.
+        const bool nameAlone = line1Right == inner.width();
+        int nameUsed = 0;
+        if (mayWrap && nameAlone
+            && boldFm.horizontalAdvance(label) > line1Right) {
+            nameUsed = drawFlowedText(
+                p, QRect(inner.left(), inner.top(), inner.width(),
+                         3 * boldFm.lineSpacing()),
+                label, -1, 1);
+            wrapShift += qMax(0, nameUsed - boldFm.lineSpacing());
+        }
+        if (nameUsed == 0)
+            p.drawText(inner, Qt::AlignLeft | Qt::AlignTop,
+                       boldFm.elidedText(label, Qt::ElideRight, line1Right));
 
         // Line 2 (needs a 2-slot block) — what you're DOING in the block:
         // the custom label wins (the user typed it to be shown), else the
@@ -762,22 +799,29 @@ void AgendaWidget::paintEvent(QPaintEvent* event)
         // place on every block; the free-text detail reads below it.
         // Consequence, accepted: a 2-slot (1h) block only has room for the
         // time line, so the description shows on blocks of 3+ slots.
-        // PZ-4: how much this block says is a question about its PIXELS,
-        // asked in unzoomed rows. In zoomed rows the bar rose with the
-        // block, and a pinch that doubled a block revealed nothing.
-        const calzoom::Detail detail =
-            calzoom::detailFor(rect.height(), baseSlotHeight());
-        if (detail != calzoom::Detail::Name)
-            p.drawText(inner.adjusted(0, 18, 0, 0), Qt::AlignLeft | Qt::AlignTop,
-                       smallFm.elidedText(timeLine, Qt::ElideRight,
-                                          inner.width()));
+        if (detail != calzoom::Detail::Name) {
+            int timeUsed = 0;
+            if (mayWrap
+                && smallFm.horizontalAdvance(timeLine) > inner.width()) {
+                timeUsed = drawFlowedText(
+                    p, QRect(inner.left(), inner.top() + 18 + wrapShift,
+                             inner.width(), 3 * smallFm.lineSpacing()),
+                    timeLine, -1, 1);
+                wrapShift += qMax(0, timeUsed - smallFm.lineSpacing());
+            }
+            if (timeUsed == 0)
+                p.drawText(inner.adjusted(0, 18 + wrapShift, 0, 0),
+                           Qt::AlignLeft | Qt::AlignTop,
+                           smallFm.elidedText(timeLine, Qt::ElideRight,
+                                              inner.width()));
+        }
         // Lines stack below the time at a running y-offset: the task line
         // (one line, elided — task titles are single-line by nature), then
         // the comments word-wrapped into whatever height remains above the
         // plan-vs-actual bar. drawText clips to its rect, so a long note
         // simply shows as much as the block is tall enough to hold: resize
         // the block, see more.
-        int lineY = 36; // first slot under the time line
+        int lineY = 36 + wrapShift; // first slot under the time line
         const bool tallEnough = detail == calzoom::Detail::Full;
         const QString desc = (m_showTaskDescriptions && linkedTask)
                                  ? linkedTask->description
@@ -1672,6 +1716,14 @@ bool AgendaWidget::event(QEvent* e)
                 }
                 return true;
             }
+
+            // PZ-5: this grid has one finger, and another grid has the
+            // other. It is half of a two-finger touch, so it starts no
+            // hold and no tap of its own. (CalendarPinch's event filter
+            // runs before this function, so the flag is already set for
+            // the very TouchBegin that brought the second finger.)
+            if (m_twoFingersOnCalendar && !m_touchLifted)
+                return true;
 
             const QEventPoint& p = points.first();
             const QPoint pos    = p.position().toPoint();

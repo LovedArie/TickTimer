@@ -347,3 +347,24 @@ existing week looks at the normal zoom, which nobody asked for.
 **Test.** `test_ui` paints a one-hour block with a long name in a 60 px
 wide grid: at zoom 1.0 the name's ink stays inside the first line; at zoom
 2.0 it reaches further down the block.
+
+### Built (2026-12-11)
+
+PZ-5: `AgendaWidget::setTwoFingersOnCalendar(bool)`; `CalendarPinch`
+gained `twoFingersDown()` and `fewerThanTwoFingers()`, ends on a watched
+grid's `Hide` or `destroyed`, and logs to `ticktimer.pinch`. PZ-6: two
+`drawFlowedText` calls in `AgendaWidget::paintEvent`, behind
+`zoom() > 1.0 && detail == Full`.
+
+Measured in `test_ui`, both phone shells: after a 700 ms rest the pinch
+goes from zoom 1.0 to 1.65 (row 44 to 72 px) and lifts nothing; a long
+name's ink spans 13 pixel rows at zoom 1.0 and 57 at zoom 2.0. In the
+WebAssembly build (Chromium, emulated touch): two fingers rested 0.8 s on
+two blocks in two columns, then spread; the week zoomed and "Coding",
+"Gym" and "Walk" were readable where zoom 1.0 shows "C...", "G...".
+
+Seen there and left: in a 44 px column the wrapped time line shows the
+start time on three short lines ("11:", "00", "AM") and the end time is
+cut. More than "1..." and less than good.
+
+Still not done on a real phone: all of it.

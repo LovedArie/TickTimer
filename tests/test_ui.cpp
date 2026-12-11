@@ -4707,6 +4707,220 @@ private slots:
         }
     }
 
+    // The pinch as a REAL finger does it. The first test moves both fingers
+    // 10px a step from the same instant; a hand does neither. One finger
+    // lands and rests, the second lands later, and each event moves a
+    // finger by a pixel or two with milliseconds between them.
+    void aPinchWorksTheWayARealHandDoesIt_data()
+    {
+        QTest::addColumn<QByteArray>("shellWord");
+        QTest::addColumn<int>("mode");      // 0 day, 1 week
+        QTest::addColumn<int>("firstCol");
+        QTest::addColumn<int>("secondCol");
+        for (const char* word : {"ios", "android"}) {
+            QTest::addRow("%s week, two columns", word) << QByteArray(word) << 1 << 2 << 4;
+            QTest::addRow("%s week, one column", word) << QByteArray(word) << 1 << 3 << 3;
+            QTest::addRow("%s day", word) << QByteArray(word) << 0 << -1 << -1;
+        }
+    }
+    void aPinchWorksTheWayARealHandDoesIt()
+    {
+        QFETCH(QByteArray, shellWord);
+        QFETCH(int, mode);
+        QFETCH(int, firstCol);
+        QFETCH(int, secondCol);
+        forceShell("TICKTIMER_SHELL", shellWord);
+        clearWindowPrefs();
+        const ZoomReset reset;
+        {
+            AppCore core(QStringLiteral("phanp"));
+            const std::unique_ptr<Shell> w =
+                shell::make(shell::pick(), core.port());
+            w->resize(390, 800);
+            w->show();
+            QVERIFY(QTest::qWaitForWindowExposed(w.get()));
+            auto* planner = w->findChild<PlannerPage*>();
+            QVERIFY(planner);
+            QVERIFY(QMetaObject::invokeMethod(planner, "setMode",
+                                              Qt::DirectConnection,
+                                              Q_ARG(int, mode)));
+            QTest::qWait(50);
+            AgendaWidget* first = nullptr;
+            AgendaWidget* second = nullptr;
+            if (mode == 1) {
+                auto* week = w->findChild<WeekAgendaView*>();
+                QVERIFY(week && week->isVisible());
+                first = week->columns().at(firstCol);
+                second = week->columns().at(secondCol);
+            } else {
+                for (AgendaWidget* g : w->findChildren<AgendaWidget*>())
+                    if (g->isVisible())
+                        first = second = g;
+            }
+            QVERIFY(first && second && first->isVisible());
+            QScrollArea* area = nullptr;
+            for (QWidget* p = first->parentWidget(); p && !area;
+                 p = p->parentWidget())
+                area = qobject_cast<QScrollArea*>(p);
+            QVERIFY(area);
+            const int top = area->viewport()->mapToGlobal(QPoint(0, 0)).y();
+            const auto local = [&](AgendaWidget* col, int dx, int screenY) {
+                return QPoint(col->width() / 2 + dx,
+                              col->mapFromGlobal(QPoint(0, screenY)).y());
+            };
+            int upper = top + 250;
+            int lower = top + 350;
+            QPointingDevice* device = QTest::createTouchDevice();
+            // Finger one lands, and trembles by a pixel as a finger does.
+            QTest::touchEvent(w.get(), device).press(0, local(first, -8, upper), first);
+            QTest::qWait(40);
+            QTest::touchEvent(w.get(), device).move(0, local(first, -8, upper + 1), first);
+            QTest::qWait(40);
+            // Finger two lands; finger one is reported as not moving.
+            QTest::touchEvent(w.get(), device)
+                .stationary(0)
+                .press(1, local(second, 8, lower), second);
+            QTest::qWait(30);
+            // Apart, 2px a finger per event, 8ms apart: 80px each in all.
+            for (int i = 0; i < 40; ++i) {
+                upper -= 2;
+                lower += 2;
+                QTest::touchEvent(w.get(), device)
+                    .move(0, local(first, -8, upper), first)
+                    .move(1, local(second, 8, lower), second);
+                QTest::qWait(8);
+            }
+            const double zoomed = AgendaWidget::zoom();
+            QTest::touchEvent(w.get(), device)
+                .release(0, local(first, -8, upper), first)
+                .stationary(1);
+            QTest::qWait(10);
+            QTest::touchEvent(w.get(), device)
+                .release(1, local(second, 8, lower), second);
+            QTest::qWait(30);
+            QVERIFY2(zoomed > 1.5, qPrintable(QString::number(zoomed)));
+            auto* pinch = planner->findChild<CalendarPinch*>();
+            QVERIFY(pinch && !pinch->isPinching() && !pinch->holdsFlick());
+        }
+        releaseShell("TICKTIMER_SHELL");
+        clearWindowPrefs();
+    }
+
+    // THE ONE THE PHONE FOUND (2026-12-11). A hand does not start spreading
+    // the instant it lands: the fingers REST first. In the week view each
+    // finger is alone on its own column, so each column started its own
+    // half-second hold. The hold fired, a block was lifted (or a free slot
+    // opened "plan a block"), and a lifted block refuses a pinch. Every
+    // earlier test spread the fingers at once and passed.
+    void aPinchStillWorksAfterTheFingersRest_data()
+    {
+        QTest::addColumn<QByteArray>("shellWord");
+        QTest::addColumn<bool>("onBlocks");
+        for (const char* word : {"ios", "android"}) {
+            QTest::addRow("%s, fingers on two blocks", word) << QByteArray(word) << true;
+            QTest::addRow("%s, fingers on free slots", word) << QByteArray(word) << false;
+        }
+    }
+    void aPinchStillWorksAfterTheFingersRest()
+    {
+        QFETCH(QByteArray, shellWord);
+        QFETCH(bool, onBlocks);
+        forceShell("TICKTIMER_SHELL", shellWord);
+        clearWindowPrefs();
+        const ZoomReset reset;
+        {
+            AppCore core(QStringLiteral("pinchrest")); // its own planner
+            const std::unique_ptr<Shell> w =
+                shell::make(shell::pick(), core.port());
+            w->resize(390, 800);
+            w->show();
+            QVERIFY(QTest::qWaitForWindowExposed(w.get()));
+            auto* planner = w->findChild<PlannerPage*>();
+            QVERIFY(planner);
+            QVERIFY(QMetaObject::invokeMethod(planner, "setMode",
+                                              Qt::DirectConnection,
+                                              Q_ARG(int, 1)));
+            auto* week = w->findChild<WeekAgendaView*>();
+            QVERIFY(week && week->isVisible());
+            AgendaWidget* first  = week->columns().at(2);
+            AgendaWidget* second = week->columns().at(4);
+
+            AppData& data = core.data();
+            QStringList made;
+            // Start from two empty days, whatever an earlier run left.
+            for (AgendaWidget* col : {first, second}) {
+                QStringList old;
+                for (const Event* e : data.eventsOn(col->date()))
+                    old.append(e->id);
+                for (const QString& id : old)
+                    data.removeEvent(id);
+            }
+            if (onBlocks) {
+                const QString cat = data.categories().isEmpty()
+                    ? data.addCategory("Work", QColor("#4C6FE0"))
+                    : data.categories().first().id;
+                const QString act =
+                    data.addActivity(QStringLiteral("Pinch test"), cat);
+                for (AgendaWidget* col : {first, second}) {
+                    const QString id =
+                        data.addEvent(col->date(), 9 * 60, 13 * 60, act);
+                    QVERIFY(!id.isEmpty());
+                    made.append(id);
+                }
+            }
+            QTest::qWait(50);
+            QScrollArea* area = nullptr;
+            for (QWidget* p = first->parentWidget(); p && !area;
+                 p = p->parentWidget())
+                area = qobject_cast<QScrollArea*>(p);
+            QVERIFY(area);
+            area->verticalScrollBar()->setValue(0);
+
+            // Both fingers inside the 9:00 to 13:00 block of their column.
+            const int row = AgendaWidget::slotHeight();
+            int upperY = AgendaWidget::kTopPad + 8 * row;  // 10:00 on a 6:00 grid
+            int lowerY = AgendaWidget::kTopPad + 11 * row; // 11:30
+            QSignalSpy planned(week, &WeekAgendaView::emptySlotClicked);
+            QPointingDevice* device = QTest::createTouchDevice();
+            const auto at = [](AgendaWidget* col, int y) {
+                return QPoint(col->width() / 2, y);
+            };
+            QTest::touchEvent(w.get(), device).press(0, at(first, upperY), first);
+            QTest::qWait(120);
+            QTest::touchEvent(w.get(), device)
+                .stationary(0)
+                .press(1, at(second, lowerY), second);
+            QTest::qWait(700); // the rest: longer than either hold
+            for (int i = 0; i < 40; ++i) {
+                upperY -= 2;
+                lowerY += 2;
+                QTest::touchEvent(w.get(), device)
+                    .move(0, at(first, upperY), first)
+                    .move(1, at(second, lowerY), second);
+                QTest::qWait(8);
+            }
+            const double zoomed = AgendaWidget::zoom();
+            bool carrying = false;
+            for (AgendaWidget* col : week->columns())
+                carrying = carrying || col->isCarryingBlock();
+            QTest::touchEvent(w.get(), device)
+                .release(0, at(first, upperY), first)
+                .release(1, at(second, lowerY), second);
+            QTest::qWait(400); // past the single-tap wait
+            for (const QString& id : made)
+                QVERIFY(data.removeEvent(id));
+
+            QVERIFY2(!carrying, "a resting finger lifted a block");
+            QCOMPARE(planned.count(), 0); // and planned nothing
+            QVERIFY2(zoomed > 1.3, qPrintable(QString::number(zoomed)));
+            auto* pinch = planner->findChild<CalendarPinch*>();
+            QVERIFY(pinch && !pinch->isPinching() && !pinch->holdsFlick());
+            QVERIFY(aFingerScrolls(first, area));
+        }
+        releaseShell("TICKTIMER_SHELL");
+        clearWindowPrefs();
+    }
+
     // Two fingers that hardly move are still the two-finger TAP that opens a
     // block's menu (v31.3). Under 16px of change nothing zooms.
     void twoStillFingersAreStillATapAndZoomNothing()
@@ -4732,7 +4946,10 @@ private slots:
         pinch.fingerDown(1, at + QPoint(0, 120));
         pinch.fingerMoved(1, at + QPoint(0, 120 + CalendarPinch::kStartPx - 1));
         QVERIFY(!pinch.isPinching());
+        // Watching already holds the flick (PZ-5), and gives it back.
+        QVERIFY(pinch.holdsFlick());
         pinch.fingerUp(0);
+        QVERIFY(!pinch.holdsFlick());
         pinch.fingerUp(1);
         QCOMPARE(AgendaWidget::zoom(), 1.0);
         QCOMPARE(committed.count(), 0);
@@ -4833,6 +5050,67 @@ private slots:
             QVERIFY(!w.findChild<HoldGesture*>());
         }
         clearWindowPrefs();
+    }
+
+    // PZ-6: zoomed in, a name too long for its block WRAPS instead of being
+    // cut. The same one-hour block is painted with a one-letter name and
+    // with a long one; the rows where the two pictures differ are where the
+    // name's ink is.
+    void zoomedInALongNameWrapsInsteadOfBeingCut()
+    {
+        for (const char* word : {"ios", "android"}) {
+            forceShell("TICKTIMER_SHELL", word);
+            const ZoomReset reset;
+            {
+                const QDate day(2026, 7, 2);
+                const auto picture = [&](const QString& name) {
+                    AppData data;
+                    const QString cat =
+                        data.addCategory("Work", QColor("#4C6FE0"));
+                    const QString act = data.addActivity(name, cat);
+                    data.addEvent(day, 10 * 60, 11 * 60, act);
+                    TrackerService tracker(&data);
+                    tracker.nowProvider = [] {
+                        return QDateTime(QDate(2026, 7, 1), QTime(9, 30));
+                    };
+                    AgendaWidget agenda(&data, &tracker);
+                    agenda.setDate(day);
+                    agenda.resize(360, agenda.minimumHeight());
+                    return agenda.grab().toImage();
+                };
+                const QString longName = QStringLiteral(
+                    "Advanced distributed systems laboratory preparation "
+                    "and review session with the whole project team");
+                // First and last pixel row the long name changes.
+                const auto inkSpan = [&](double zoom) {
+                    AgendaWidget::setZoom(zoom);
+                    const QImage shortOne = picture(QStringLiteral("A"));
+                    const QImage longOne  = picture(longName);
+                    int first = -1, last = -1;
+                    for (int y = 0; y < shortOne.height(); ++y) {
+                        for (int x = 0; x < shortOne.width(); ++x) {
+                            if (shortOne.pixel(x, y) != longOne.pixel(x, y)) {
+                                if (first < 0)
+                                    first = y;
+                                last = y;
+                                break;
+                            }
+                        }
+                    }
+                    return first < 0 ? 0 : last - first + 1;
+                };
+                const int at10 = inkSpan(1.0);
+                const int at20 = inkSpan(2.0);
+                qInfo().noquote()
+                    << QStringLiteral("%1 shell: a long name spans %2 rows at "
+                                      "zoom 1, %3 rows at zoom 2")
+                           .arg(QLatin1String(word)).arg(at10).arg(at20);
+                QVERIFY(at10 > 0);
+                QVERIFY2(at10 <= 22, qPrintable(QString::number(at10))); // one line
+                QVERIFY2(at20 >= 30, qPrintable(QString::number(at20))); // wrapped
+            }
+            releaseShell("TICKTIMER_SHELL");
+        }
     }
 
     // HT: hold the date half a second and the calendar is on today again,

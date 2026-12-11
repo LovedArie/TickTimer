@@ -347,6 +347,12 @@ that machine could not make.*
       name and time. Spread two fingers: the description appears, and more
       of it the further you zoom. Pinch back: it goes again. Look at the
       same block in the week view and judge whether it is readable there.
+- [ ] Phone, week view: put two fingers on two BLOCKS in two different
+      day columns, keep them still for a full second, then spread them.
+      It zooms; no block lifts; no "plan a block" window opens. Same again
+      with the fingers on two free slots (PZ-5).
+- [ ] Phone, week view, zoomed in as far as it goes: block names that were
+      cut ("S...") now run over two or three lines (PZ-6).
 - [ ] After a pinch: one finger still scrolls the calendar; a tap on a free
       slot still arms it; a two-finger TAP on a block still opens its menu;
       hold a block and it still lifts. Close and reopen the app: the zoom

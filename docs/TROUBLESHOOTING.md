@@ -3402,3 +3402,34 @@ names the platforms use - `features.h`, `limits.h`, `memory.h`, `time.h`,
 the one you build on. (The sibling rule for namespaces - `sync`, `link`,
 `index`, `time` - is already in `CLAUDE.md`; this is the same collision one
 level up, at the preprocessor.)
+
+---
+
+### Pinch to zoom does nothing on the phone, and every test passes
+
+**SYMPTOM**
+Two fingers on the week view, spread apart: nothing zooms. Sometimes a
+block lifts under one finger instead. All suites green; an emulated pinch
+in a desktop browser works.
+
+**CAUSE**
+The fingers rest before they spread. In the week view each finger lands on
+its own column, and Qt gives each column only its own finger, so each
+column timed an ordinary one-finger hold (500 ms lifts a block, 450 ms
+plans a free slot). The hold fired, and `CalendarPinch` refuses to zoom
+while a block is carried. The tests, and the emulated touch, spread the
+fingers in the same instant they landed, so no hold ever had time to fire.
+
+**FIX**
+`design-addendum-week-touch.md` PZ-5: from the moment the second finger
+lands, `CalendarPinch` sets `setTwoFingersOnCalendar(true)` on every grid
+(no hold, no tap from a lone finger) and releases the page's flick; both
+are undone when fewer than two fingers remain.
+
+**PREVENT**
+A gesture test must include the hand's PAUSES, not only its path: land,
+rest longer than every timer the widgets run, then move in small steps
+(`aPinchStillWorksAfterTheFingersRest`). And when a gesture fails only on
+the device, read its log first: `adb logcat -d | findstr ticktimer.pinch`
+prints "two fingers down", "pinch begins", "pinch ends" or the reason for
+a refusal.

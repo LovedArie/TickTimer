@@ -81,6 +81,15 @@ public:
     // finger was starting (a tap, a hold) is dropped, and a two-finger
     // touch in progress will not end as a two-finger tap.
     void abandonTouch();
+    // For CalendarPinch, EARLIER than abandonTouch(): two fingers are on
+    // the calendar. This grid may hold only ONE of them (each week column
+    // gets its own finger), so it cannot know by itself. While the flag is
+    // on, a lone finger on this grid starts nothing: no hold that lifts a
+    // block, no hold that plans a slot, no tap. Turning it on also drops
+    // whatever was pending. A two-finger tap on THIS grid is left alone.
+    // Without it, fingers that rest before they spread lift a block, and a
+    // lifted block refuses the pinch (found on the phone, PZ-5).
+    void setTwoFingersOnCalendar(bool on);
     bool isCarryingBlock() const { return m_touchLifted; }
     static constexpr int kTopPad       = 12; // headroom above the first line
     static constexpr int kDefaultGutter = 64; // hour-label column width
@@ -267,6 +276,7 @@ private:
     bool    m_scrollSuspended = false;   // the page's scroller is released
     QPoint  m_touchGrabOffset;           // finger minus the block's top-left
     QPoint  m_twoFingerAt;               // where a two-finger tap landed
+    bool    m_twoFingersOnCalendar = false; // CalendarPinch says so (PZ-5)
     bool    m_twoFingerMoved  = false;   // ...and whether it wandered off
     // The lifted block, as a picture following the finger. A child of the
     // WINDOW rather than of this widget, so it can travel over the week
