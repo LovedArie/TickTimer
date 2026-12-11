@@ -1,5 +1,8 @@
 #include "PlannerPage.h"
 
+#include "CalendarPinch.h" // PZ: two fingers on the grid
+#include "HoldGesture.h"   // HT: hold the date for today
+
 #include "NowCard.h" // UX-4: the block that is live, one button
 
 #include "FeatureRegistry.h" // UX-1: the Day summary and the needs-a-block strip are switches
@@ -464,6 +467,33 @@ PlannerPage::PlannerPage(AppData* data, TrackerService* tracker,
     // Both views exist now — hand them the loaded preference. The widgets
     // are TOLD; only this page ever touches QSettings for it.
     applyTaskNotes(taskNotes->isChecked());
+
+    // ---- the two phone gestures (design-addendum-week-touch.md) -----------
+    // Phone shells only: a desktop builds neither object, never reads the
+    // zoom preference, and keeps its 30px rows.
+    if (shell::onPhone()) {
+        // HT: hold the period label half a second to come back to today.
+        // The label's context-menu signal is the desktop's right-click; a
+        // phone's long press never arrives there (B14).
+        auto* hold = new HoldGesture(m_viewSwitcher);
+        connect(hold, &HoldGesture::held, this, &PlannerPage::goToToday);
+
+        // PZ: pinch the grid. The zoom is a PREFERENCE, so it follows the
+        // task-notes rule above: QSettings, and only this page touches it.
+        {
+            QSettings settings;
+            AgendaWidget::setZoom(
+                settings.value(QStringLiteral("calendar/zoom"), 1.0).toDouble());
+        }
+        auto* pinch = new CalendarPinch(this);
+        pinch->watch(m_agenda);
+        for (AgendaWidget* column : m_weekAgenda->columns())
+            pinch->watch(column);
+        connect(pinch, &CalendarPinch::zoomCommitted, this, [](double zoom) {
+            QSettings settings;
+            settings.setValue(QStringLiteral("calendar/zoom"), zoom);
+        });
+    }
 
     // Month gets the SAME scroll wrapper the week tab already has — a
     // QScrollArea's minimum ignores its content, so the chart page stops

@@ -35,6 +35,7 @@
 #include "MissedBlocks.h"
 #include "Affordability.h"
 #include "DayLayout.h" // v31.3 -- concurrency and column packing
+#include "CalendarZoom.h" // pinch to zoom: the arithmetic (PZ-2)
 #include "BlockMove.h" // 31.2.0 -- moving and swapping planned blocks
 #include "NudgePhrasing.h"
 #include "CheckIn.h"
@@ -1344,6 +1345,52 @@ private slots:
         // ...and a block spanning the whole chain is still allowed, because
         // at its busiest instant only two of the three are live.
         QVERIFY(data.hasRoomFor(day, 9 * 60, 11 * 60));
+    }
+
+    // PINCH TO ZOOM, the arithmetic (design-addendum-week-touch.md, PZ-2).
+    // No widget and no finger: distances in, a zoom and a scroll out.
+    void aPinchScalesTheRowAndStopsAtItsLimits()
+    {
+        // Fingers twice as far apart: rows twice as tall.
+        QCOMPARE(calzoom::zoomForPinch(1.0, 100.0, 200.0), 2.0);
+        QCOMPARE(calzoom::zoomForPinch(1.0, 200.0, 150.0), 0.75);
+        // It follows from where the pinch STARTED.
+        QCOMPARE(calzoom::zoomForPinch(1.5, 100.0, 120.0), 1.8);
+        // The two ends.
+        QCOMPARE(calzoom::zoomForPinch(1.0, 100.0, 900.0), calzoom::kMaxZoom);
+        QCOMPARE(calzoom::zoomForPinch(1.0, 100.0, 10.0), calzoom::kMinZoom);
+        // Two fingers on one point give no ratio: nothing changes.
+        QCOMPARE(calzoom::zoomForPinch(1.3, 0.0, 50.0), 1.3);
+        // A stored preference that is nonsense reads as a safe value.
+        QCOMPARE(calzoom::clampZoom(-4.0), calzoom::kMinZoom);
+        QCOMPARE(calzoom::clampZoom(99.0), calzoom::kMaxZoom);
+        QCOMPARE(calzoom::clampZoom(std::nan("")), 1.0);
+
+        // The phone's 44px row, and the desktop's 30px one at zoom 1.
+        QCOMPARE(calzoom::rowHeight(44, 1.0), 44);
+        QCOMPARE(calzoom::rowHeight(44, 0.5), 22);
+        QCOMPARE(calzoom::rowHeight(44, 2.5), 110);
+        QCOMPARE(calzoom::rowHeight(30, 1.0), 30);
+    }
+
+    void aPinchKeepsTheTimeUnderTheFingersInPlace()
+    {
+        // The fingers are at y=452 of the grid: 10 rows below the 12px top
+        // band at 44px a row. The page is scrolled by 300, so they are 152px
+        // down the screen.
+        const int topPad = 12, startY = 452, startScroll = 300;
+        // Rows become 88px: that time is now at 12 + 10*88 = 892. To keep it
+        // 152px down the screen the page must be scrolled to 740.
+        QCOMPARE(calzoom::scrollForAnchor(startScroll, startY, topPad, 44, 88),
+                 740);
+        // Rows become 22px: 12 + 10*22 = 232, so the scroll is 80.
+        QCOMPARE(calzoom::scrollForAnchor(startScroll, startY, topPad, 44, 22),
+                 80);
+        // No change in the row is no change in the scroll.
+        QCOMPARE(calzoom::scrollForAnchor(startScroll, startY, topPad, 44, 44),
+                 startScroll);
+        // A finger in the top band (above the first row) stays put too.
+        QCOMPARE(calzoom::scrollForAnchor(0, 12, topPad, 44, 88), 0);
     }
 
     // WHERE EACH BLOCK DRAWS. Pure geometry, no widget in sight.

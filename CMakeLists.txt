@@ -95,6 +95,7 @@ set(DOMAIN_SOURCES
     include/Merge.h
     # v31.3 - concurrency and column packing, pure and domain-only
     include/DayLayout.h
+    include/CalendarZoom.h
     # 31.2.0 - moving and swapping planned blocks, pure and domain-only
     include/BlockMove.h
     include/Segment.h
@@ -227,6 +228,8 @@ set(UI_SOURCES
     include/TaskFilterProxy.h
     include/TaskCardDelegate.h
     include/UpcomingPage.h
+    include/CalendarPinch.h
+    include/HoldGesture.h
     include/WeekAgendaView.h
     include/Theme.h
     include/Widgets.h
@@ -269,6 +272,8 @@ set(UI_SOURCES
     src/TaskFilterProxy.cpp
     src/TaskCardDelegate.cpp
     src/UpcomingPage.cpp
+    src/CalendarPinch.cpp
+    src/HoldGesture.cpp
     src/WeekAgendaView.cpp
     include/SessionStore.h
     src/SessionStore.cpp

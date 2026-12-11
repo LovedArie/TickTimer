@@ -33,6 +33,8 @@
 #include "ActivityListModel.h"     // v31 — the activities became model/view
 #include "ReorderListView.h"      // v31 — the reorder-mode rows
 #include "AgendaWidget.h"
+#include "CalendarPinch.h"
+#include "HoldGesture.h"
 #include "DayLayout.h" // v31.3 -- the column packing the agenda honours
 #include "Theme.h"     // 31.2.0 -- the now-line's colour, pinned by pixel
 #include "UndoBar.h"    // 31.2.0 -- the corner Undo after a drag
@@ -155,6 +157,45 @@ static void forceShell(const char* variable, const QByteArray& word)
     qputenv(variable, word);
     shell::choose(shell::pick());
 }
+// The calendar's zoom is one static number and one stored preference
+// (design-addendum-week-touch.md, PZ-1). A test that changes either puts
+// both back, or every later test measures a zoomed grid.
+struct ZoomReset {
+    ZoomReset() { reset(); }
+    ~ZoomReset() { reset(); }
+    static void reset()
+    {
+        AgendaWidget::setZoom(1.0);
+        QSettings settings;
+        settings.remove(QStringLiteral("calendar/zoom"));
+    }
+};
+
+// "Does a finger still scroll this page?" Qt cannot be asked (hasScroller
+// and grabbedGesture both keep their answer after an ungrab), so drag one
+// finger and look at the scroll bar.
+static bool aFingerScrolls(QWidget* onto, QScrollArea* area)
+{
+    QScrollBar* bar = area->verticalScrollBar();
+    bar->setValue(bar->maximum() / 2);
+    QScroller::scroller(area->viewport())->stop();
+    const int before = bar->value();
+    QPointingDevice* device = QTest::createTouchDevice();
+    const QPoint from = onto->mapFromGlobal(
+        area->viewport()->mapToGlobal(QPoint(40, 300)));
+    QTest::touchEvent(onto, device).press(0, from);
+    for (int i = 1; i <= 8; ++i) {
+        QTest::qWait(10);
+        QTest::touchEvent(onto, device).move(0, from - QPoint(0, 15 * i));
+    }
+    QTest::qWait(10);
+    QTest::touchEvent(onto, device).release(0, from - QPoint(0, 120));
+    QTest::qWait(30);
+    const bool moved = bar->value() != before;
+    QScroller::scroller(area->viewport())->stop();
+    return moved;
+}
+
 static void releaseShell(const char* variable)
 {
     qunsetenv(variable);
@@ -4544,6 +4585,323 @@ private slots:
                 releaseShell("TICKTIMER_SHELL");
                 clearWindowPrefs();
             }
+        }
+    }
+
+    // ---- pinch to zoom and hold for today (design-addendum-week-touch.md) --
+    //
+    // PZ-3, end to end, on both phone shells. The two fingers land on two
+    // DIFFERENT week columns, which is the case the design exists for: Qt
+    // gives each column one finger, and only CalendarPinch sees two.
+    void aPinchAcrossTwoWeekColumnsZoomsEveryGrid()
+    {
+        for (const char* word : {"ios", "android"}) {
+            forceShell("TICKTIMER_SHELL", word);
+            clearWindowPrefs();
+            const ZoomReset reset;
+            {
+                AppCore core(QStringLiteral("phanp"));
+                const std::unique_ptr<Shell> w =
+                    shell::make(shell::pick(), core.port());
+                w->resize(390, 800);
+                w->show();
+                QVERIFY(QTest::qWaitForWindowExposed(w.get()));
+                auto* planner = w->findChild<PlannerPage*>();
+                QVERIFY(planner);
+                QVERIFY(QMetaObject::invokeMethod(planner, "setMode",
+                                                  Qt::DirectConnection,
+                                                  Q_ARG(int, 1)));
+                QTest::qWait(50);
+                auto* week = w->findChild<WeekAgendaView*>();
+                QVERIFY(week && week->isVisible());
+                QCOMPARE(week->columns().size(), 7);
+                AgendaWidget* left  = week->columns().at(2);
+                AgendaWidget* right = week->columns().at(4);
+                QScrollArea* area = nullptr;
+                for (QWidget* p = left->parentWidget(); p && !area;
+                     p = p->parentWidget())
+                    area = qobject_cast<QScrollArea*>(p);
+                QVERIFY(area);
+                QScrollBar* bar = area->verticalScrollBar();
+                bar->setValue(200);
+                QVERIFY(bar->value() > 0);
+
+                QCOMPARE(AgendaWidget::zoom(), 1.0);
+                const int rowBefore = AgendaWidget::slotHeight();
+                QCOMPARE(rowBefore, 44);
+                const int heightBefore = left->height();
+
+                // Two fingers, 200px apart down the screen, one per column.
+                const int topOnScreen =
+                    area->viewport()->mapToGlobal(QPoint(0, 0)).y();
+                const auto local = [&](AgendaWidget* col, int screenY) {
+                    return QPoint(col->width() / 2,
+                                  col->mapFromGlobal(QPoint(0, screenY)).y());
+                };
+                int upper = topOnScreen + 200;
+                int lower = topOnScreen + 400;
+                const int middle = (upper + lower) / 2;
+                // The time under the middle of the fingers, in rows.
+                const double rowsDown =
+                    double(left->mapFromGlobal(QPoint(0, middle)).y()
+                           - AgendaWidget::kTopPad) / rowBefore;
+
+                QPointingDevice* device = QTest::createTouchDevice();
+                QTest::touchEvent(w.get(), device)
+                    .press(0, local(left, upper), left)
+                    .press(1, local(right, lower), right);
+                auto* pinch = planner->findChild<CalendarPinch*>();
+                QVERIFY(pinch);
+                QVERIFY(!pinch->isPinching());
+                QSignalSpy committed(pinch, &CalendarPinch::zoomCommitted);
+                for (int i = 0; i < 8; ++i) { // apart, 10px each per step
+                    upper -= 10;
+                    lower += 10;
+                    QTest::touchEvent(w.get(), device)
+                        .move(0, local(left, upper), left)
+                        .move(1, local(right, lower), right);
+                }
+                QVERIFY(pinch->isPinching());
+                // While it lasts, the page's flick is released.
+                QVERIFY(pinch->holdsFlick());
+
+                QVERIFY2(AgendaWidget::zoom() > 1.2,
+                         qPrintable(QString::number(AgendaWidget::zoom())));
+                const int rowAfter = AgendaWidget::slotHeight();
+                QVERIFY(rowAfter > rowBefore);
+                QTest::qWait(20);
+                // Every grid grew, and they all agree (the day view too).
+                for (AgendaWidget* col : week->columns())
+                    QCOMPARE(col->height(), left->height());
+                QVERIFY(left->height() > heightBefore);
+                for (AgendaWidget* grid : w->findChildren<AgendaWidget*>())
+                    QCOMPARE(grid->minimumHeight(), left->minimumHeight());
+
+                // The anchor: that time is still under the middle.
+                const int nowY = AgendaWidget::kTopPad
+                                 + int(std::lround(rowsDown * rowAfter));
+                const int nowOnScreen =
+                    left->mapToGlobal(QPoint(0, nowY)).y();
+                QVERIFY2(qAbs(nowOnScreen - middle) <= 2,
+                         qPrintable(QStringLiteral("%1 vs %2")
+                                        .arg(nowOnScreen).arg(middle)));
+
+                QTest::touchEvent(w.get(), device)
+                    .release(0, local(left, upper), left)
+                    .release(1, local(right, lower), right);
+                QVERIFY(!pinch->isPinching());
+                QCOMPARE(committed.count(), 1);
+                // The flick is back, and the zoom is a stored preference.
+                QVERIFY(!pinch->holdsFlick());
+                QVERIFY(aFingerScrolls(left, area));
+                QSettings settings;
+                QCOMPARE(settings.value(QStringLiteral("calendar/zoom")).toDouble(),
+                         AgendaWidget::zoom());
+                qInfo().noquote()
+                    << QStringLiteral("%1 shell: zoom %2, row %3 -> %4px")
+                           .arg(QLatin1String(word))
+                           .arg(AgendaWidget::zoom()).arg(rowBefore).arg(rowAfter);
+            }
+            releaseShell("TICKTIMER_SHELL");
+            clearWindowPrefs();
+        }
+    }
+
+    // Two fingers that hardly move are still the two-finger TAP that opens a
+    // block's menu (v31.3). Under 16px of change nothing zooms.
+    void twoStillFingersAreStillATapAndZoomNothing()
+    {
+        const ZoomReset reset;
+        AppData data;
+        TrackerService tracker(&data);
+        QScrollArea area;
+        auto* agenda = new AgendaWidget(&data, &tracker);
+        agenda->setDate(QDate(2026, 7, 2));
+        area.setWidget(agenda);
+        area.setWidgetResizable(true);
+        makeTouchScrollable(&area);
+        area.resize(360, 500);
+        area.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&area));
+
+        CalendarPinch pinch;
+        pinch.watch(agenda);
+        QSignalSpy committed(&pinch, &CalendarPinch::zoomCommitted);
+        const QPoint at = agenda->mapToGlobal(QPoint(100, 100));
+        pinch.fingerDown(0, at);
+        pinch.fingerDown(1, at + QPoint(0, 120));
+        pinch.fingerMoved(1, at + QPoint(0, 120 + CalendarPinch::kStartPx - 1));
+        QVERIFY(!pinch.isPinching());
+        pinch.fingerUp(0);
+        pinch.fingerUp(1);
+        QCOMPARE(AgendaWidget::zoom(), 1.0);
+        QCOMPARE(committed.count(), 0);
+        QVERIFY(!pinch.holdsFlick());
+
+        // One finger is never a pinch, however far it goes.
+        pinch.fingerDown(0, at);
+        pinch.fingerMoved(0, at + QPoint(0, 300));
+        QVERIFY(!pinch.isPinching());
+        pinch.fingerUp(0);
+        QCOMPARE(AgendaWidget::zoom(), 1.0);
+    }
+
+    // The trap CLAUDE.md names: an ungrab that is never undone leaves a page
+    // that cannot scroll again. A pinch that ends, a pinch that is cancelled
+    // and a pinch whose object DIES with two fingers down all give it back.
+    void aPinchAlwaysGivesThePageItsFlickBack()
+    {
+        const ZoomReset reset;
+        AppData data;
+        TrackerService tracker(&data);
+        QScrollArea area;
+        auto* agenda = new AgendaWidget(&data, &tracker);
+        agenda->setDate(QDate(2026, 7, 2));
+        area.setWidget(agenda);
+        area.setWidgetResizable(true);
+        makeTouchScrollable(&area);
+        area.resize(360, 500);
+        area.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&area));
+        // The control: the probe below can tell a page that scrolls from
+        // one that does not.
+        QVERIFY(aFingerScrolls(agenda, &area));
+        QScroller::ungrabGesture(area.viewport());
+        QVERIFY(!aFingerScrolls(agenda, &area));
+        QScroller::grabGesture(area.viewport(), QScroller::TouchGesture);
+        QVERIFY(aFingerScrolls(agenda, &area));
+
+        const QPoint at = agenda->mapToGlobal(QPoint(100, 100));
+        const auto startPinch = [&](CalendarPinch& pinch) {
+            pinch.fingerDown(0, at);
+            pinch.fingerDown(1, at + QPoint(0, 100));
+            pinch.fingerMoved(1, at + QPoint(0, 140));
+            pinch.fingerMoved(1, at + QPoint(0, 200));
+        };
+        {
+            CalendarPinch pinch;
+            pinch.watch(agenda);
+            startPinch(pinch);
+            QVERIFY(pinch.isPinching());
+            QVERIFY(pinch.holdsFlick());
+            QVERIFY(AgendaWidget::zoom() > 1.0);
+            pinch.fingerUp(1);
+            QVERIFY(!pinch.isPinching());
+            QVERIFY(!pinch.holdsFlick());
+
+            startPinch(pinch);
+            QVERIFY(pinch.holdsFlick());
+            pinch.cancel();
+            QVERIFY(!pinch.holdsFlick());
+
+            startPinch(pinch);
+            QVERIFY(pinch.holdsFlick());
+        } // destroyed mid-pinch
+        QVERIFY(aFingerScrolls(agenda, &area));
+    }
+
+    // PZ-1: the zoom is a phone preference. A phone reads it at start; a
+    // desktop never does, and keeps its 30px row.
+    void theZoomIsRememberedOnAPhoneAndIgnoredOnADesktop()
+    {
+        const ZoomReset reset;
+        {
+            QSettings settings;
+            settings.setValue(QStringLiteral("calendar/zoom"), 2.0);
+        }
+        for (const char* word : {"ios", "android"}) {
+            AgendaWidget::setZoom(1.0);
+            forceShell("TICKTIMER_SHELL", word);
+            clearWindowPrefs();
+            {
+                AppCore core(QStringLiteral("phanp"));
+                const std::unique_ptr<Shell> w =
+                    shell::make(shell::pick(), core.port());
+                QCOMPARE(AgendaWidget::zoom(), 2.0);
+                QCOMPARE(AgendaWidget::slotHeight(), 88);
+            }
+            releaseShell("TICKTIMER_SHELL");
+            clearWindowPrefs();
+        }
+        AgendaWidget::setZoom(1.0);
+        {
+            AppCore core(QStringLiteral("phanp"));
+            DesktopShell w(core.port());
+            QCOMPARE(AgendaWidget::zoom(), 1.0);
+            QCOMPARE(AgendaWidget::slotHeight(), 30);
+            QVERIFY(!w.findChild<CalendarPinch*>());
+            QVERIFY(!w.findChild<HoldGesture*>());
+        }
+        clearWindowPrefs();
+    }
+
+    // HT: hold the date half a second and the calendar is on today again,
+    // in the SAME view. The release that follows is not a tap; a real tap
+    // still changes the view.
+    void holdingTheDateGoesBackToTodayAndKeepsTheView()
+    {
+        for (const char* word : {"ios", "android"}) {
+            forceShell("TICKTIMER_SHELL", word);
+            clearWindowPrefs();
+            const ZoomReset reset;
+            {
+                AppCore core(QStringLiteral("phanp"));
+                const std::unique_ptr<Shell> w =
+                    shell::make(shell::pick(), core.port());
+                w->resize(390, 800);
+                w->show();
+                QVERIFY(QTest::qWaitForWindowExposed(w.get()));
+                auto* planner = w->findChild<PlannerPage*>();
+                QVERIFY(planner);
+                QVERIFY(QMetaObject::invokeMethod(planner, "setMode",
+                                                  Qt::DirectConnection,
+                                                  Q_ARG(int, 1)));
+                auto* week = w->findChild<WeekAgendaView*>();
+                QVERIFY(week && week->isVisible());
+                const QDate thisMonday = week->columns().first()->date();
+                for (int i = 0; i < 3; ++i)
+                    QVERIFY(QMetaObject::invokeMethod(planner, "shiftPeriod",
+                                                      Qt::DirectConnection,
+                                                      Q_ARG(int, 1)));
+                QCOMPARE(week->columns().first()->date(),
+                         thisMonday.addDays(21));
+
+                auto* label = planner->findChild<QPushButton*>(
+                    QStringLiteral("viewSwitcher"));
+                QVERIFY(label && label->isVisible());
+                const QPoint mid = label->rect().center();
+
+                // A press shorter than the hold changes nothing yet.
+                QTest::mousePress(label, Qt::LeftButton, {}, mid);
+                QTest::qWait(HoldGesture::kHoldMs / 2);
+                QCOMPARE(week->columns().first()->date(),
+                         thisMonday.addDays(21));
+                QTRY_COMPARE(week->columns().first()->date(), thisMonday);
+                QTest::mouseRelease(label, Qt::LeftButton, {}, mid);
+                QTest::qWait(20);
+                // Still the week, on today's week.
+                QVERIFY(week->isVisible());
+                QCOMPARE(week->columns().first()->date(), thisMonday);
+
+                // A finger that slides off is not a hold.
+                QVERIFY(QMetaObject::invokeMethod(planner, "shiftPeriod",
+                                                  Qt::DirectConnection,
+                                                  Q_ARG(int, 1)));
+                QTest::mousePress(label, Qt::LeftButton, {}, mid);
+                QTest::mouseMove(label, mid + QPoint(60, 0));
+                QTest::qWait(HoldGesture::kHoldMs + 150);
+                QCOMPARE(week->columns().first()->date(),
+                         thisMonday.addDays(7));
+                QTest::mouseRelease(label, Qt::LeftButton, {},
+                                    QPoint(-50, -50)); // off the button
+                QVERIFY(week->isVisible());
+
+                // And a tap is still a tap: the view changes.
+                QTest::mouseClick(label, Qt::LeftButton, {}, mid);
+                QTRY_VERIFY(!week->isVisible());
+            }
+            releaseShell("TICKTIMER_SHELL");
+            clearWindowPrefs();
         }
     }
 

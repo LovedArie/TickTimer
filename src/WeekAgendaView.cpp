@@ -43,6 +43,15 @@ public:
         update();
     }
 
+    // The row height changed (pinch to zoom, PZ-1): the axis must be as
+    // tall as the columns, and its labels must land on their hour lines.
+    void rezoom()
+    {
+        setMinimumHeight(sizeHint().height());
+        updateGeometry();
+        update();
+    }
+
     QSize sizeHint() const override
     {
         const int slotCount = (m_end - m_start) / plan::kSlotMinutes; // NB: "slots" is a Qt macro — never a variable name
@@ -89,6 +98,7 @@ WeekAgendaView::WeekAgendaView(const AppData* data,
 
     m_axis = new AgendaAxis(this);
     grid->addWidget(m_axis, 1, 0);
+    AgendaAxis* axis = static_cast<AgendaAxis*>(m_axis);
     grid->setColumnStretch(0, 0); // axis: fixed width, no stretch
 
     for (int d = 0; d < kDays; ++d) {
@@ -102,6 +112,10 @@ WeekAgendaView::WeekAgendaView(const AppData* data,
         m_columns.append(col);
         grid->addWidget(col, 1, d + 1);
         grid->setColumnStretch(d + 1, 1); // seven equal day columns
+        // Every column reports a zoom; one report is enough for the axis.
+        if (d == 0)
+            connect(col, &AgendaWidget::zoomChanged, axis,
+                    [axis]() { axis->rezoom(); });
 
         // The reuse payoff: the column reports "slot N clicked" knowing
         // nothing about which day it is. We tag it with THIS column's date

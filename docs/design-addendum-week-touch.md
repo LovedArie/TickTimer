@@ -1,6 +1,6 @@
 # Design addendum: pinch to zoom the calendar, hold the date to come home
 
-**Status: PROPOSED 2026-12-11, written before the code.** Two touch
+**Status: BUILT 2026-12-11 (section 5), written before the code; not yet on a real phone (section 4).** Two touch
 features the owner asked for on the phone shells (iPhone web, Android):
 
 1. **Pinch** the calendar's time grid: the hour rows get taller (more
@@ -136,3 +136,44 @@ A real finger on a real phone: whether iOS Safari delivers both fingers to
 the canvas (the page sets `touch-action: none`, which is what allows it),
 how the pinch feels, and whether 500 ms is the right hold.
 `docs/QA_CHECKLIST.md` gets the rows.
+
+## 5. Built (2026-12-11)
+
+Built as designed. What the code added to the design:
+
+| Piece | File | Note |
+|---|---|---|
+| The arithmetic | `include/CalendarZoom.h` | `clampZoom`, `rowHeight`, `zoomForPinch`, `scrollForAnchor`. A stored zoom that is not a number reads as 1.0. |
+| The zoom | `AgendaWidget` | `baseSlotHeight()` (44 phone, 30 desktop), `slotHeight()` = base x zoom, `zoom()`, `setZoom()`, signal `zoomChanged()`, `abandonTouch()`, `isCarryingBlock()`. Every living grid is in one static set so one call reaches them all. |
+| The hour axis | `WeekAgendaView.cpp` | `AgendaAxis::rezoom()`, connected to one column's `zoomChanged()`. `columns()` is new and public. |
+| The fingers | `include/CalendarPinch.h`, `src/CalendarPinch.cpp` | As PZ-3. `holdsFlick()` was added for the tests (below). |
+| The hold | `include/HoldGesture.h`, `src/HoldGesture.cpp` | As HT. A finger that slides more than the drag distance is not a hold. |
+| The wiring | `PlannerPage.cpp` | Inside `if (shell::onPhone())`: a desktop builds neither object and never reads `calendar/zoom`. |
+
+**Two things learned while building it.**
+
+- **Qt cannot be asked "is this page's flick grabbed?"** After
+  `QScroller::ungrabGesture()`, both `hasScroller()` and `grabbedGesture()`
+  keep their old answer. So `CalendarPinch` keeps its own flag
+  (`holdsFlick()`), and the test proves the flick the only honest way: it
+  drags one finger and reads the scroll bar, with a control that shows the
+  probe fails on a page that was really ungrabbed.
+- **The first move that proves a pinch must not zoom.** The start distance
+  is taken again at the moment the 16 px threshold is crossed. Otherwise
+  those 16 px arrive as a jump.
+
+**Measured** (`test_ui`, both phone shells, 390 px window): fingers on
+columns 2 and 4, moved from 200 px to 360 px apart. Zoom 1.0 to 1.53, row
+44 px to 67 px, all seven columns and the day grid the same height, the time
+under the fingers within 2 px of where it was. In the WebAssembly build in
+Chromium (emulated touch): pinch out, one-finger scroll after it, pinch in to
+the 0.5 limit, hold on the label from "Week of Dec 21" back to "Week of
+Dec 7" with the week view kept, then a tap that still opens the month.
+
+**Tests added:** `test_domain` `aPinchScalesTheRowAndStopsAtItsLimits`,
+`aPinchKeepsTheTimeUnderTheFingersInPlace`; `test_ui`
+`aPinchAcrossTwoWeekColumnsZoomsEveryGrid`,
+`twoStillFingersAreStillATapAndZoomNothing`,
+`aPinchAlwaysGivesThePageItsFlickBack`,
+`theZoomIsRememberedOnAPhoneAndIgnoredOnADesktop`,
+`holdingTheDateGoesBackToTodayAndKeepsTheView`.

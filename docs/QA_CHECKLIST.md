@@ -336,6 +336,20 @@ that machine could not make.*
 - [ ] Phone, month view: the two cards above the grid ("Focused this
       month", "Distracted") are equal halves; their outer edges line up
       with the grid's first and last column.
+- [ ] iPhone AND Android, Calendar in week view: put two fingers on the
+      grid and spread them. The rows get taller, the hour labels stay on
+      their lines, and the time under the fingers does not slide away.
+      Bring them together: more of the day shows. It stops at both ends.
+      Then try the day view; it has the same zoom
+      (`design-addendum-week-touch.md`).
+- [ ] After a pinch: one finger still scrolls the calendar; a tap on a free
+      slot still arms it; a two-finger TAP on a block still opens its menu;
+      hold a block and it still lifts. Close and reopen the app: the zoom
+      is the one you left.
+- [ ] iPhone AND Android: step two weeks ahead, then hold the date label
+      ("Week of ...") for half a second. The calendar is on today, in the
+      same view. Lift the finger: the view does not change. A short tap on
+      the label still changes the view.
 - [ ] Phone, month view: the seven day columns run from the left margin
       to the right margin, with no empty strip on the right; cells are
       square. Turn the phone sideways: the grid stops growing and stays left.

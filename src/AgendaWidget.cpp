@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <QApplication>
 #include <QPainter>
+#include <QSet>        // every living grid, for setZoom
 #include <QScrollArea> // autoScrollTo: the page that holds this widget
 #include <QToolTip>    // the drag's sentence, under the pointer
 #include <QGraphicsOpacityEffect> // the lifted block's picture, faded
@@ -157,6 +158,41 @@ constexpr int kRadius = 8; // rounded corners
 // Same single-source-of-truth rule, new address: see AgendaWidget::slotTop.
 } // namespace
 
+// ---- the zoom (design-addendum-week-touch.md, PZ-1) ------------------------
+namespace {
+double g_zoom = 1.0;
+// Every living grid, so one setZoom() reaches the day view, the seven week
+// columns and a compare dialog alike. Raw pointers: a grid adds itself in
+// its constructor and removes itself in its destructor, nothing else.
+QSet<AgendaWidget*>& livingGrids()
+{
+    static QSet<AgendaWidget*> grids;
+    return grids;
+}
+} // namespace
+
+double AgendaWidget::zoom() { return g_zoom; }
+
+void AgendaWidget::setZoom(double zoom)
+{
+    const double clamped = calzoom::clampZoom(zoom);
+    if (clamped == g_zoom)
+        return;
+    const int before = slotHeight();
+    g_zoom = clamped;
+    if (slotHeight() == before)
+        return; // a change too small to move a pixel
+    // A copy: a slot connected to zoomChanged() could destroy a grid.
+    const QSet<AgendaWidget*> grids = livingGrids();
+    for (AgendaWidget* grid : grids) {
+        if (!livingGrids().contains(grid))
+            continue;
+        grid->syncHeight();
+        grid->update();
+        emit grid->zoomChanged();
+    }
+}
+
 AgendaWidget::AgendaWidget(const AppData* data, const TrackerService* tracker,
                            QWidget* parent)
     : QWidget(parent)
@@ -181,6 +217,7 @@ AgendaWidget::AgendaWidget(const AppData* data, const TrackerService* tracker,
     // parent's fill underneath; without this a week column's floor was
     // filled twice per frame.
     setAttribute(Qt::WA_OpaquePaintEvent);
+    livingGrids().insert(this); // setZoom() reaches every grid (PZ-1)
     syncHeight();
 
     // Observe the data we paint — for GEOMETRY, not policy. The shown
@@ -298,6 +335,19 @@ int AgendaWidget::slotTop(int slotIndex) const
     // here, so painting and clicking can never drift apart. Window-aware:
     // the first SHOWN slot sits at the top pad, whatever its index.
     return kTopPad + (slotIndex - firstShownSlot()) * slotHeight();
+}
+
+void AgendaWidget::abandonTouch()
+{
+    if (m_touchLifted)
+        return; // a carried block keeps its drag
+    cancelPendingTouch();
+    disarm();
+    if (m_singleTap)
+        m_singleTap->stop();
+    m_tapWaitingId.clear();
+    if (m_twoFingerActive)
+        m_twoFingerMoved = true; // it will not end as a two-finger tap
 }
 
 void AgendaWidget::syncHeight()
@@ -1369,6 +1419,7 @@ AgendaWidget::~AgendaWidget()
     // destroyed mid-drag - a sync pull rebuilding the page, the app closing -
     // would leave the page's scroller released for good.
     suspendPageScrolling(false);
+    livingGrids().remove(this);
     // The picture is the WINDOW's child, so nobody else knows it belongs to
     // this widget. If this widget is its own window (a test), Qt deletes it
     // as an ordinary child and it must not be deleted twice.

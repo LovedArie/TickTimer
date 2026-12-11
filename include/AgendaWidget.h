@@ -24,6 +24,7 @@
 #include <QHash>    // where each finger of a two-finger tap landed
 #include <QWidget>
 
+#include "CalendarZoom.h" // calzoom::rowHeight - a row is base x zoom
 #include "DayLayout.h" // daylay::Slotting - which column a block draws in
 #include "Widgets.h" // shell::onPhone
 
@@ -60,7 +61,27 @@ public:
     // Still ONE answer app-wide: the week view's shared axis and both sides
     // of the compare dialog line up only because every column asks the same
     // question, and they are all built under the same screen.
-    static int slotHeight() { return shell::onPhone() ? 44 : 30; }
+    //
+    // ZOOMABLE since design-addendum-week-touch.md (PZ-1): the answer is
+    // base x zoom, and the zoom is one number for the whole app - still ONE
+    // answer, so every promise above holds. A desktop never changes the
+    // zoom, so its row stays 30.
+    static int baseSlotHeight() { return shell::onPhone() ? 44 : 30; }
+    static int slotHeight()
+    {
+        return calzoom::rowHeight(baseSlotHeight(), zoom());
+    }
+    static double zoom();
+    // Clamped by calzoom. Every living AgendaWidget re-measures itself and
+    // emits zoomChanged(), so a view that draws beside them (the week's
+    // hour axis) can follow.
+    static void setZoom(double zoom);
+
+    // For CalendarPinch. A pinch has begun: whatever this grid thought its
+    // finger was starting (a tap, a hold) is dropped, and a two-finger
+    // touch in progress will not end as a two-finger tap.
+    void abandonTouch();
+    bool isCarryingBlock() const { return m_touchLifted; }
     static constexpr int kTopPad       = 12; // headroom above the first line
     static constexpr int kDefaultGutter = 64; // hour-label column width
     // A phone's whole width is 360, so 64 of it is 18% spent on "12 PM".
@@ -223,6 +244,10 @@ signals:
     // private member and broke its three call sites at once. A new signal
     // goes ABOVE here, never below.
     void eventResized(const QString& eventId, int newStartMin, int newEndMin);
+    // (Kept below eventResized's comment block and above the specifier:
+    // still inside signals:.) The app-wide zoom changed; this grid has
+    // already re-measured itself.
+    void zoomChanged();
 
 protected:
     void contextMenuEvent(QContextMenuEvent* event) override;

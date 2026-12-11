@@ -54,6 +54,8 @@ signals:
                                    const QPoint& globalPos);
 
 public:
+    // The seven day columns, for CalendarPinch to watch (PZ-3).
+    const QVector<AgendaWidget*>& columns() const { return m_columns; }
     void setBlockDragEnabled(bool on); // fans out to all seven columns
     // While a block is being moved, every column takes a single tap as "put
     // it here" - so a week view can place a block on any of its seven days.
