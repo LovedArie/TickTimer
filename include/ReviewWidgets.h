@@ -69,11 +69,25 @@ public:
     // wouldn't need it.
     void setFirstDayOfWeek(Qt::DayOfWeek day);
 
+    // Where day N of the shown month is drawn (PS-3, design-addendum-
+    // phone-sideways.md). The ONE place a day becomes a rectangle: the
+    // paint reads it and the test asks it, so what is drawn and what is
+    // checked cannot differ. On a phone the cell is derived from the
+    // widget's width; on a desktop it is 44px whatever the width.
+    QRect cellRect(int day) const;
+
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 private:
+    int  rowCount() const;
+    int  heightFor(int width) const;
+    void columnSpan(int column, int* left, int* width) const;
+    void syncHeight(); // phone: square cells, so the height follows the width
+
     QDate m_month;
     QVector<QPair<QDate, stats::Totals>> m_days;
     Qt::DayOfWeek m_firstDay = Qt::Monday;

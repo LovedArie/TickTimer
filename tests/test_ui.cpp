@@ -75,6 +75,7 @@
 #include "PickActivityDialog.h"
 #include "IosTabBar.h"
 #include "RoundTile.h"
+#include "ReviewWidgets.h"
 #include "MobileNavBar.h"
 #include "AppCore.h"
 #include "FakeCore.h"
@@ -4381,6 +4382,103 @@ private slots:
                  qPrintable(QStringLiteral(
                      "A calendar screen wider than the phone:\n  ")
                             + over.join(QStringLiteral("\n  "))));
+    }
+
+    // PS-3 (design-addendum-phone-sideways.md). A fixed 40px cell fitted a
+    // 360px phone and left a 62px empty strip on a 402px one. The cell is
+    // now derived from the width, so: the first column starts on the first
+    // pixel, the last ends on the last, at every phone width; the desktop
+    // keeps its fixed 44px.
+    void theMonthGridFillsAPhonesWidth()
+    {
+        // December 2026 with Monday first: the 1st is a Tuesday, so the 6th
+        // (a Sunday) is in the last column and the 7th in the first.
+        const QDate december(2026, 12, 1);
+        const int firstColumnDay = 7, lastColumnDay = 6;
+
+        {
+            struct Phone {
+                Phone() { forceShell("TICKTIMER_SHELL", "android"); }
+                ~Phone() { releaseShell("TICKTIMER_SHELL"); }
+            } phone;
+            for (int width : {336, 366, 378}) { // 360, 390, 402 less margins
+                MonthGrid grid;
+                grid.setMonth(december, {});
+                grid.resize(width, 400);
+                // Shown: a hidden widget is not sent its resize, and the
+                // height is set from it.
+                grid.show();
+                QVERIFY(QTest::qWaitForWindowExposed(&grid));
+                QCOMPARE(grid.width(), width);
+                QCOMPARE(grid.cellRect(firstColumnDay).left(), 0);
+                QCOMPARE(grid.cellRect(lastColumnDay).right(), width - 1);
+                // Square, give or take the pixel a seventh rounds away.
+                const QRect cell = grid.cellRect(15);
+                QVERIFY2(qAbs(cell.width() - cell.height()) <= 1,
+                         qPrintable(QStringLiteral("%1 x %2")
+                                        .arg(cell.width()).arg(cell.height())));
+                // The height follows: five rows of cells, gaps, the header.
+                QCOMPARE(grid.height(),
+                         grid.cellRect(31).bottom() + 1 + 6);
+            }
+            // The bounds. Narrower than any phone: cells stop at 32 and the
+            // minimum the grid asks for is under 360. Wider than a phone:
+            // cells stop at 64 and sit at the left.
+            MonthGrid grid;
+            grid.setMonth(december, {});
+            // (Through QWidget: the grid keeps its size hints protected.)
+            QVERIFY(static_cast<QWidget&>(grid).minimumSizeHint().width() <= 336);
+            grid.resize(900, 400);
+            QCOMPARE(grid.cellRect(15).width(), 64);
+            QVERIFY(grid.cellRect(lastColumnDay).right() < 500);
+        }
+        {
+            // The desktop: 44px whatever the width.
+            MonthGrid grid;
+            grid.setMonth(december, {});
+            for (int width : {350, 600, 1200}) {
+                grid.resize(width, 400);
+                QCOMPARE(grid.cellRect(15).size(), QSize(44, 44));
+                QCOMPARE(grid.cellRect(firstColumnDay).left(), 0);
+                QCOMPARE(grid.cellRect(lastColumnDay).left(), 6 * 50);
+            }
+            QCOMPARE(static_cast<QWidget&>(grid).sizeHint(),
+                     QSize(350, 5 * 50 + 18));
+        }
+
+        // Through a real phone shell at 402px: the grid is as wide as the
+        // page allows (the screen less the page's 12px margins).
+        for (const char* word : {"ios", "android"}) {
+            forceShell("TICKTIMER_SHELL", word);
+            clearWindowPrefs();
+            {
+                AppCore core(QStringLiteral("phanp"));
+                const std::unique_ptr<Shell> w =
+                    shell::make(shell::pick(), core.port());
+                w->resize(402, 800);
+                w->show();
+                QVERIFY(QTest::qWaitForWindowExposed(w.get()));
+                auto* planner = w->findChild<PlannerPage*>();
+                QVERIFY(planner);
+                QVERIFY(QMetaObject::invokeMethod(planner, "setMode",
+                                                  Qt::DirectConnection,
+                                                  Q_ARG(int, 2)));
+                for (int i = 0; i < 4; ++i) {
+                    w->resize(402, 800);
+                    QTest::qWait(10);
+                }
+                QCOMPARE(w->width(), 402);
+                // MonthGrid has no Q_OBJECT, so findChild cannot name it.
+                MonthGrid* grid = nullptr;
+                for (QWidget* c : w->findChildren<QWidget*>())
+                    if (auto* g = dynamic_cast<MonthGrid*>(c))
+                        grid = g;
+                QVERIFY(grid && grid->isVisible());
+                QCOMPARE(grid->width(), 402 - 2 * 12);
+            }
+            releaseShell("TICKTIMER_SHELL");
+            clearWindowPrefs();
+        }
     }
 
     // The gate above walks a Shell built on whatever data.json the test

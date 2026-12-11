@@ -333,6 +333,9 @@ that machine could not make.*
 - [ ] iPhone AND Android, Calendar in week view and in month view: drag
       sideways. Nothing moves; the first day column and the left edge of
       the stat cards are fully visible; no bar along the bottom.
+- [ ] Phone, month view: the seven day columns run from the left margin
+      to the right margin, with no empty strip on the right; cells are
+      square. Turn the phone sideways: the grid stops growing and stays left.
 - [ ] Same two views with a life area whose name is longer than the
       screen and some tracked time this week: the legend row wraps.
 - [ ] iPhone, Calendar tab: flick the week up and down. Blocks keep their
