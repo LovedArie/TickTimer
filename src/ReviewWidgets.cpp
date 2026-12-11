@@ -4,6 +4,7 @@
 #include "Widgets.h"
 #include "AppData.h"
 
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
@@ -119,7 +120,11 @@ void CategoryPie::paintEvent(QPaintEvent*)
 
 namespace
 {
-constexpr int kCell = 44;
+// PS-1c (design-addendum-phone-sideways.md): seven 44px cells and their gaps
+// are 350px, which with the page's margins is wider than a 360px phone, so
+// the month panned sideways. A function, not a second constant, so that
+// sizeHint and paintEvent cannot disagree about which one applies.
+int cellSize() { return shell::onPhone() ? 40 : 44; }
 constexpr int kGap  = 6;
 constexpr int kHeaderBand = 18;
 
@@ -159,13 +164,13 @@ void MonthGrid::setFirstDayOfWeek(Qt::DayOfWeek day)
 QSize MonthGrid::sizeHint() const
 {
     if (!m_month.isValid())
-        return {7 * (kCell + kGap), 6 * (kCell + kGap) + kHeaderBand};
+        return {7 * (cellSize() + kGap), 6 * (cellSize() + kGap) + kHeaderBand};
     const QDate first(m_month.year(), m_month.month(), 1);
     // Column of the 1st under the chosen week start — the same modular
     // snap as stats::weekStart, expressed as a column index.
     const int startColumn = (first.dayOfWeek() - int(m_firstDay) + 7) % 7;
     const int rows = (startColumn + first.daysInMonth() + 6) / 7;
-    return {7 * (kCell + kGap), rows * (kCell + kGap) + kHeaderBand};
+    return {7 * (cellSize() + kGap), rows * (cellSize() + kGap) + kHeaderBand};
 }
 
 void MonthGrid::paintEvent(QPaintEvent*)
@@ -183,7 +188,7 @@ void MonthGrid::paintEvent(QPaintEvent*)
     static const char* dows[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
     p.setPen(theme::inkSoft());
     for (int c = 0; c < 7; ++c)
-        p.drawText(QRect(c * (kCell + kGap), 0, kCell, kHeaderBand),
+        p.drawText(QRect(c * (cellSize() + kGap), 0, cellSize(), kHeaderBand),
                    Qt::AlignCenter,
                    dows[(int(m_firstDay) - 1 + c) % 7]);
 
@@ -197,8 +202,8 @@ void MonthGrid::paintEvent(QPaintEvent*)
     for (int day = 1; day <= first.daysInMonth(); ++day) {
         const int index = startColumn + day - 1;
         const int col = index % 7, row = index / 7;
-        const QRect cell(col * (kCell + kGap),
-                         kHeaderBand + row * (kCell + kGap), kCell, kCell);
+        const QRect cell(col * (cellSize() + kGap),
+                         kHeaderBand + row * (cellSize() + kGap), cellSize(), cellSize());
 
         p.setPen(theme::line());
         p.setBrush(theme::surface());
@@ -222,6 +227,12 @@ void MonthGrid::paintEvent(QPaintEvent*)
     }
 }
 
+namespace {
+// PS-1b: the review pages' side margin. 26px each side is a desktop's
+// breathing room; on a 360px phone it is a seventh of the screen.
+int reviewSideMargin() { return shell::onPhone() ? 12 : 26; }
+} // namespace
+
 // ---- WeekReviewPage -------------------------------------------------------------
 
 WeekReviewPage::WeekReviewPage(const AppData* data, QWidget* parent)
@@ -229,29 +240,52 @@ WeekReviewPage::WeekReviewPage(const AppData* data, QWidget* parent)
     , m_data(data)
     , m_date(QDate::currentDate())
 {
+    // PS-1 (design-addendum-phone-sideways.md). This page lives inside a
+    // QScrollArea, and a scroll area does not refuse content wider than
+    // itself: it pans. Laid out for a desktop, the page asked for 420px on
+    // a 360px phone. Three things differ on a phone, all decided here once.
+    const bool phone = shell::onPhone();
+    const int side = reviewSideMargin();
+
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(26, 18, 26, 22);
+    layout->setContentsMargins(side, 18, side, 22);
     layout->setSpacing(14);
 
     m_focusBox = new StatBox(tr("Focused this week"), theme::focus(), this);
     m_breakBox = new StatBox(tr("Break"), theme::brk(), this);
     m_distractedBox = new StatBox(tr("Distracted"), theme::danger(), this);
-    auto* statRow = new QHBoxLayout;
-    statRow->addWidget(m_focusBox);
-    statRow->addWidget(m_breakBox);
-    statRow->addWidget(m_distractedBox);
-    statRow->addStretch(1);
+    // Three boxes in a row need about 385px. On a phone: Focused on top,
+    // the two smaller numbers under it.
+    QLayout* statRow = nullptr;
+    if (phone) {
+        auto* grid = new QGridLayout;
+        grid->addWidget(m_focusBox, 0, 0, 1, 2);
+        grid->addWidget(m_breakBox, 1, 0);
+        grid->addWidget(m_distractedBox, 1, 1);
+        statRow = grid;
+    } else {
+        auto* row = new QHBoxLayout;
+        row->addWidget(m_focusBox);
+        row->addWidget(m_breakBox);
+        row->addWidget(m_distractedBox);
+        row->addStretch(1);
+        statRow = row;
+    }
 
     m_bars = new WeekBarsChart(this);
 
     m_pie = new CategoryPie(this);
     m_legend = new QVBoxLayout;
     m_legend->setSpacing(5);
-    auto* pieRow = new QHBoxLayout;
-    pieRow->setSpacing(22);
-    pieRow->addWidget(m_pie);
-    pieRow->addLayout(m_legend);
-    pieRow->addStretch(1);
+    // Beside the pie on a desktop, UNDER it on a phone: the pie is 140px
+    // and a legend row is a life area's whole name. The legend takes the
+    // stretch (it used to be followed by one) so that a row gets all the
+    // width there is and wraps only when that is not enough.
+    auto* pieRow = new QBoxLayout(phone ? QBoxLayout::TopToBottom
+                                        : QBoxLayout::LeftToRight);
+    pieRow->setSpacing(phone ? 12 : 22);
+    pieRow->addWidget(m_pie, 0, Qt::AlignLeft | Qt::AlignTop);
+    pieRow->addLayout(m_legend, 1);
 
     layout->addLayout(statRow);
     layout->addWidget(m_bars);
@@ -315,13 +349,17 @@ void WeekReviewPage::refresh()
                 .arg(pct),
             this);
         row->setStyleSheet("font-size:12px;");
+        // An unwrapped QLabel's MINIMUM width is its whole text, and this
+        // text is the user's own: one long life-area name made the page
+        // 400px wider than the phone. Wrapped, and given the row's stretch
+        // (in place of a trailing spacer) so it wraps only when it must.
+        row->setWordWrap(true);
         auto* icon = new QLabel(this);
         icon->setPixmap(colorDot(c.color, 9));
         auto* line = new QHBoxLayout;
         line->setSpacing(7);
-        line->addWidget(icon);
-        line->addWidget(row);
-        line->addStretch(1);
+        line->addWidget(icon, 0, Qt::AlignTop);
+        line->addWidget(row, 1);
         m_legend->addLayout(line);
     }
 
@@ -343,13 +381,13 @@ void WeekReviewPage::refresh()
                                    .arg(pct),
                                this);
         row->setStyleSheet("font-size:12px;");
+        row->setWordWrap(true); // as the category rows above
         auto* icon = new QLabel(this);
         icon->setPixmap(colorDot(color, 9));
         auto* line = new QHBoxLayout;
         line->setSpacing(7);
-        line->addWidget(icon);
-        line->addWidget(row);
-        line->addStretch(1);
+        line->addWidget(icon, 0, Qt::AlignTop);
+        line->addWidget(row, 1);
         m_legend->addLayout(line);
     };
     addSink(tr("Break"), theme::brk(), s.totals.breakSeconds);
@@ -365,8 +403,9 @@ MonthReviewPage::MonthReviewPage(const AppData* data, QWidget* parent)
     , m_data(data)
     , m_date(QDate::currentDate())
 {
+    const int side = reviewSideMargin(); // PS-1b
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(26, 18, 26, 22);
+    layout->setContentsMargins(side, 18, side, 22);
     layout->setSpacing(14);
 
     m_focusBox = new StatBox(tr("Focused this month"), theme::focus(), this);
@@ -386,6 +425,9 @@ MonthReviewPage::MonthReviewPage(const AppData* data, QWidget* parent)
            "deeper focus."),
         this);
     hint->setObjectName("sub");
+    // PS-1a: unwrapped, this one sentence was 446px of minimum width and
+    // the whole month page panned sideways under it on every phone.
+    hint->setWordWrap(true);
 
     layout->addLayout(statRow);
     layout->addWidget(m_grid, 0, Qt::AlignLeft);

@@ -4265,6 +4265,124 @@ private slots:
         checkEveryPageFitsAPhone();
     }
 
+    // PS-2 (design-addendum-phone-sideways.md). The gate above asks only the
+    // scroll areas that are VISIBLE, and the planner shows its day view - so
+    // the week (428px) and the month (498px) were never on screen when the
+    // question was asked, and both panned sideways on every phone. It also
+    // builds only the Android shell.
+    //
+    // This one shows each calendar mode in turn, in BOTH phone shells, in
+    // both fonts, on a planner that HAS a week: the week's legend rows exist
+    // only when time was tracked, and their width is the user's own text.
+    void noCalendarModePansSidewaysOnAPhone()
+    {
+        constexpr int kPhoneWidthPx = 360;
+        constexpr int kPhoneHeightPx = 800;
+
+        const QString ttf = QFINDTESTDATA("fonts/DejaVuSans.ttf");
+        QVERIFY2(!ttf.isEmpty(), "tests/fonts/DejaVuSans.ttf is missing");
+        const int fontId = QFontDatabase::addApplicationFont(ttf);
+        QVERIFY2(fontId >= 0, "DejaVuSans.ttf did not load");
+        struct Restore {
+            QFont font; int id;
+            ~Restore()
+            {
+                QApplication::setFont(font);
+                QFontDatabase::removeApplicationFont(id);
+                releaseShell("TICKTIMER_SHELL");
+                clearWindowPrefs();
+            }
+        } restore{QApplication::font(), fontId};
+        QFont web(QStringLiteral("DejaVu Sans"));
+        web.setPointSize(restore.font.pointSize());
+
+        QStringList over;
+        for (const QFont& font : {restore.font, web}) {
+            QApplication::setFont(font);
+            for (const char* word : {"ios", "android"}) {
+                forceShell("TICKTIMER_SHELL", word);
+                clearWindowPrefs();
+                {
+                    AppCore core(QStringLiteral("phanp"));
+                    // A week worth measuring: blocks on three days, tracked
+                    // focus and break, and a life area whose name is longer
+                    // than a phone is wide.
+                    AppData& data = core.data();
+                    const QString cat = data.addCategory(
+                        QStringLiteral("Volunteering and community organising "
+                                       "at the neighbourhood centre"),
+                        QColor("#4C6FE0"));
+                    const QString act =
+                        data.addActivity(QStringLiteral("Weekly shift"), cat);
+                    const QDate today = QDate::currentDate();
+                    for (int d = -1; d <= 1; ++d) {
+                        const QDate day = today.addDays(d);
+                        const QString id =
+                            data.addEvent(day, 9 * 60, 11 * 60, act);
+                        Segment focus;
+                        focus.kind  = SegmentKind::Focus;
+                        focus.start = QDateTime(day, QTime(9, 0));
+                        focus.end   = QDateTime(day, QTime(10, 15));
+                        data.appendSegment(id, focus);
+                        Segment rest;
+                        rest.kind  = SegmentKind::Break;
+                        rest.start = QDateTime(day, QTime(10, 15));
+                        rest.end   = QDateTime(day, QTime(10, 40));
+                        data.appendSegment(id, rest);
+                    }
+
+                    const std::unique_ptr<Shell> w =
+                        shell::make(shell::pick(), core.port());
+                    // Sized before shown, then re-offered: see the gate above.
+                    w->resize(kPhoneWidthPx, kPhoneHeightPx);
+                    w->show();
+                    QVERIFY(QTest::qWaitForWindowExposed(w.get()));
+                    for (int i = 0; i < 4; ++i) {
+                        w->resize(kPhoneWidthPx, kPhoneHeightPx);
+                        QTest::qWait(5);
+                    }
+                    QCOMPARE(w->width(), kPhoneWidthPx);
+
+                    auto* planner = w->findChild<PlannerPage*>();
+                    QVERIFY(planner);
+                    const char* const modeName[] = {"day", "week", "month"};
+                    for (int mode = 0; mode < 3; ++mode) {
+                        QVERIFY(QMetaObject::invokeMethod(
+                            planner, "setMode", Qt::DirectConnection,
+                            Q_ARG(int, mode)));
+                        for (int i = 0; i < 3; ++i) {
+                            w->resize(kPhoneWidthPx, kPhoneHeightPx);
+                            QTest::qWait(10);
+                        }
+                        int seen = 0;
+                        for (QScrollArea* area :
+                             planner->findChildren<QScrollArea*>()) {
+                            if (!area->isVisible())
+                                continue;
+                            ++seen;
+                            const int slack =
+                                area->horizontalScrollBar()->maximum();
+                            if (slack > 0)
+                                over << QStringLiteral(
+                                            "%1 shell, %2 view, %3: pans "
+                                            "sideways by %4px")
+                                            .arg(QLatin1String(word),
+                                                 QLatin1String(modeName[mode]),
+                                                 QFontInfo(font).family())
+                                            .arg(slack);
+                        }
+                        QVERIFY2(seen > 0, "the mode shows a scroll area");
+                    }
+                }
+                releaseShell("TICKTIMER_SHELL");
+            }
+        }
+        QVERIFY2(over.isEmpty(),
+                 qPrintable(QStringLiteral(
+                     "A calendar screen wider than the phone:\n  ")
+                            + over.join(QStringLiteral("\n  "))));
+    }
+
     // The gate above walks a Shell built on whatever data.json the test
     // account happens to hold — which is EMPTY. So Archive and Special days
     // were measured as three "nothing here yet" labels, passed, and shipped a

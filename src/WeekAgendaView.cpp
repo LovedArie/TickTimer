@@ -209,9 +209,15 @@ void WeekAgendaView::relabelHeaders()
     for (int d = 0; d < m_headers.size(); ++d) {
         const QDate date = m_weekStart.addDays(d);
         const bool isToday = (date == today);
-        m_headers[d]->setText(QStringLiteral("%1 %2")
-                                  .arg(date.toString("ddd"))
-                                  .arg(date.day()));
+        // "Wed 9" on one line is about 45px in the phone's font; seven of
+        // them and the hour axis are 370px, wider than a 360px phone, and
+        // a header's text is its column's minimum width. On a phone the
+        // day sits OVER the number, as a phone calendar draws it (PS-1f).
+        m_headers[d]->setText(
+            (shell::onPhone() ? QStringLiteral("%1\n%2")
+                               : QStringLiteral("%1 %2"))
+                .arg(date.toString("ddd"))
+                .arg(date.day()));
         // Today stands out in the focus colour; the rest stay quiet.
         m_headers[d]->setStyleSheet(
             QStringLiteral("font-size:12px; font-weight:%1; color:%2;")

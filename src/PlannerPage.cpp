@@ -410,7 +410,11 @@ PlannerPage::PlannerPage(AppData* data, TrackerService* tracker,
     m_weekAgenda = new WeekAgendaView(m_data, m_tracker, this);
     auto* weekInner = new QWidget;
     auto* weekLayout = new QVBoxLayout(weekInner);
-    weekLayout->setContentsMargins(4, 4, 4, 4);
+    // PS-1f: no side margin on a phone. The seven columns need every pixel
+    // of a 360px screen, and 8px of margin was part of what made the week
+    // wider than the phone.
+    weekLayout->setContentsMargins(shell::onPhone() ? 0 : 4, 4,
+                                   shell::onPhone() ? 0 : 4, 4);
     weekLayout->setSpacing(18);
     // The week tab gets its OWN NeedsBlockCard (needs-a-block part 3):
     // the derived list is view-independent (the viewed date is not an
