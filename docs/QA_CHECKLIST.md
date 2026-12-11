@@ -330,6 +330,11 @@ that machine could not make.*
       quick-add field still works.
 - [ ] iPhone, Home Screen mode: push Life areas from the avatar menu, then
       swipe from the left edge. Does it go back? (No own swipe is built.)
+- [ ] iPhone AND Android, Calendar in week view and in month view: drag
+      sideways. Nothing moves; the first day column and the left edge of
+      the stat cards are fully visible; no bar along the bottom.
+- [ ] Same two views with a life area whose name is longer than the
+      screen and some tracked time this week: the legend row wraps.
 - [ ] iPhone, Calendar tab: flick the week up and down. Blocks keep their
       rounded corners, border and colour stripe; no seams or gaps at the
       corners. With `?probe`, note the `tap` and `upload` numbers.

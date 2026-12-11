@@ -1,6 +1,6 @@
 # Design addendum: no calendar screen pans sideways on a phone
 
-**Status: PROPOSED 2026-12-10, written before the code.** Answers backlog
+**Status: BUILT 2026-12-11 (see "Built" at the end); written before the code.** Answers backlog
 **B18** and the owner's report of the same day: on the iPhone web app and
 on Android, the calendar's week and month screens can be dragged sideways;
 the month screen sits shifted left with its first column cut off.
@@ -91,3 +91,55 @@ width is the user's own text. An empty planner fits by accident.
 | the emulated iPhone shows the whole month and week | screenshots at 390 x 844 |
 
 Not available: a real phone. `docs/QA_CHECKLIST.md` gets the rows.
+
+---
+
+## 4. Built (2026-12-11)
+
+The new test, `noCalendarModePansSidewaysOnAPhone`, on the unfixed code
+(360 px, a week with tracked time and one long life-area name):
+
+| Shell | View | Machine font | Phone font |
+|---|---|---|---|
+| iPhone | week | pans 376 px | pans 408 px |
+| iPhone | month | pans 114 px | pans 138 px |
+| Android | week | pans 376 px | pans 408 px |
+| Android | month | pans 114 px | pans 138 px |
+
+The week is far worse than section 1 measured (68 px) because section 1
+used an empty planner: **the long life-area name alone added about
+340 px.** After the fix all sixteen cases read 0.
+
+| Check | Result |
+|---|---|
+| the new test, both shells, both fonts, three views | pass |
+| all 8 ctest entries, native, offscreen | pass |
+| `test_ui` | 191 pass |
+| emulated iPhone, 390 x 844: week and month | whole screen visible, no sideways bar |
+| emulated iPhone: a 270 px sideways drag on week and on month | the picture does not move |
+
+### As built
+
+| # | Planned | Built |
+|---|---|---|
+| a | the month caption wraps | as planned |
+| b | 12 px side margins on a phone | as planned (`reviewSideMargin()`) |
+| c | month cell 40 px on a phone | as planned (`cellSize()`; one function read by the size hint and the paint) |
+| d | stat boxes in two rows on a phone | as planned |
+| e | legend under the pie on a phone; rows wrap | as planned. The legend now takes the row's stretch in place of a trailing spacer, so on a desktop a row still gets the full width and wraps only when it must |
+| f | week columns may shrink | the wrapper has no side margin on a phone, and **the day headers are two lines there** ("Wed" over "9"): a header's text was each column's minimum width, 45 px times seven |
+
+### Not verified
+
+- A real iPhone or Android phone.
+- A desktop window by eye: changes b, c, d, f and "legend under the pie"
+  are phone only, but the legend rows' wrap and stretch (e) apply
+  everywhere. The suites pass; nobody has looked.
+- Other pages with data-dependent text. The existing gate covers them
+  empty or with its own seeded rows; this test covers the calendar only.
+
+### Seen, not changed
+
+- Seven columns on a 360 px phone are about 44 px each: a block shows one
+  or two letters of its title. The three-day phone week (backlog F25) is
+  the real answer; this slice only stops the pan.
