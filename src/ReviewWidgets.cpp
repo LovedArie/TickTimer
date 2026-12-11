@@ -120,12 +120,30 @@ void CategoryPie::paintEvent(QPaintEvent*)
 
 namespace
 {
-// PS-1c (design-addendum-phone-sideways.md): seven 44px cells and their gaps
-// are 350px, which with the page's margins is wider than a 360px phone, so
-// the month panned sideways. A function, not a second constant, so that
-// sizeHint and paintEvent cannot disagree about which one applies.
-int cellSize() { return shell::onPhone() ? 40 : 44; }
 constexpr int kGap  = 6;
+constexpr int kDesktopCell = 44;
+// PS-3 (design-addendum-phone-sideways.md). A phone's cell is DERIVED from
+// the width it is given. It was a fixed 44 (350px of grid: wider than a
+// 360px phone, so the month panned sideways), then a fixed 40 (fits 360,
+// and leaves a 62px empty strip on a 402px phone). A fixed number fits one
+// phone. The two bounds:
+//   kMinCell  the grid's MINIMUM width is 7 of these and 6 gaps = 260px,
+//             so it can never ask for more than a phone has;
+//   kMaxCell  a phone held sideways does not get a grid taller than its
+//             screen.
+constexpr int kMinCell = 32;
+constexpr int kMaxCell = 64;
+constexpr int kPhoneHintCell = 40; // only a first guess, before a width exists
+
+// The cell that seven columns and six gaps leave room for, unclamped.
+int rawCellFor(int width) { return (width + kGap) / 7 - kGap; }
+
+int cellFor(int width)
+{
+    if (!shell::onPhone())
+        return kDesktopCell;
+    return qBound(kMinCell, rawCellFor(width), kMaxCell);
+}
 constexpr int kHeaderBand = 18;
 
 // Focus level thresholds — same idea as the prototype's four dot levels.
@@ -141,6 +159,10 @@ int levelFor(qint64 focusSeconds)
 MonthGrid::MonthGrid(QWidget* parent)
     : QWidget(parent)
 {
+    // PS-3: on a phone the grid takes the width it is offered; its height
+    // is then fixed by syncHeight().
+    if (shell::onPhone())
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 }
 
 void MonthGrid::setMonth(QDate anyDayInMonth,
@@ -148,6 +170,7 @@ void MonthGrid::setMonth(QDate anyDayInMonth,
 {
     m_month = anyDayInMonth;
     m_days = std::move(days);
+    syncHeight(); // a month can have 4, 5 or 6 rows
     updateGeometry();
     update();
 }
@@ -157,20 +180,94 @@ void MonthGrid::setFirstDayOfWeek(Qt::DayOfWeek day)
     if (m_firstDay == day)
         return;
     m_firstDay = day;
+    syncHeight();
     updateGeometry(); // the row count can change, not just the pixels
     update();
 }
 
-QSize MonthGrid::sizeHint() const
+int MonthGrid::rowCount() const
 {
     if (!m_month.isValid())
-        return {7 * (cellSize() + kGap), 6 * (cellSize() + kGap) + kHeaderBand};
+        return 6;
     const QDate first(m_month.year(), m_month.month(), 1);
     // Column of the 1st under the chosen week start — the same modular
     // snap as stats::weekStart, expressed as a column index.
     const int startColumn = (first.dayOfWeek() - int(m_firstDay) + 7) % 7;
-    const int rows = (startColumn + first.daysInMonth() + 6) / 7;
-    return {7 * (cellSize() + kGap), rows * (cellSize() + kGap) + kHeaderBand};
+    return (startColumn + first.daysInMonth() + 6) / 7;
+}
+
+int MonthGrid::heightFor(int width) const
+{
+    return rowCount() * (cellFor(width) + kGap) + kHeaderBand;
+}
+
+QSize MonthGrid::sizeHint() const
+{
+    if (!shell::onPhone()) // the desktop: 7 fixed cells, each with its gap
+        return {7 * (kDesktopCell + kGap), heightFor(0)};
+    const int w = width() > 0 ? width() : 7 * kPhoneHintCell + 6 * kGap;
+    return {w, heightFor(w)};
+}
+
+QSize MonthGrid::minimumSizeHint() const
+{
+    if (!shell::onPhone())
+        return QWidget::minimumSizeHint(); // as before: none of its own
+    // What keeps the no-sideways-pan gate true: the least this grid can be
+    // asked to fit in, which is less than any phone is wide.
+    const int w = 7 * kMinCell + 6 * kGap;
+    return {w, heightFor(w)};
+}
+
+void MonthGrid::syncHeight()
+{
+    if (!shell::onPhone())
+        return;
+    // Square cells: the height is a function of the width. Set as a fixed
+    // height from the resize, rather than through heightForWidth, because
+    // this widget sits in a page inside a QScrollArea, and a scroll area
+    // asks its page for height-for-width only through a size-policy flag
+    // the page's layout does not set.
+    const int h = heightFor(width());
+    if (minimumHeight() != h || maximumHeight() != h)
+        setFixedHeight(h);
+}
+
+void MonthGrid::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    syncHeight();
+}
+
+void MonthGrid::columnSpan(int column, int* left, int* width) const
+{
+    const int raw = rawCellFor(this->width());
+    if (shell::onPhone() && raw >= kMinCell && raw <= kMaxCell) {
+        // Each edge from its own exact seventh of the width, not from a
+        // rounded cell: seven rounded cells would leave up to 6px over on
+        // the right, and the last column must end on the last pixel.
+        const int span = this->width() + kGap;
+        *left  = column * span / 7;
+        *width = (column + 1) * span / 7 - kGap - *left;
+        return;
+    }
+    // The desktop, and a phone past either bound: fixed cells from the left.
+    const int cell = cellFor(this->width());
+    *left  = column * (cell + kGap);
+    *width = cell;
+}
+
+QRect MonthGrid::cellRect(int day) const
+{
+    if (!m_month.isValid() || day < 1)
+        return {};
+    const QDate first(m_month.year(), m_month.month(), 1);
+    const int startColumn = (first.dayOfWeek() - int(m_firstDay) + 7) % 7;
+    const int index = startColumn + day - 1;
+    const int cell = cellFor(width());
+    int left = 0, w = 0;
+    columnSpan(index % 7, &left, &w);
+    return QRect(left, kHeaderBand + (index / 7) * (cell + kGap), w, cell);
 }
 
 void MonthGrid::paintEvent(QPaintEvent*)
@@ -187,23 +284,21 @@ void MonthGrid::paintEvent(QPaintEvent*)
     // DayOfWeek numbering) and the index does the rotating.
     static const char* dows[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
     p.setPen(theme::inkSoft());
-    for (int c = 0; c < 7; ++c)
-        p.drawText(QRect(c * (cellSize() + kGap), 0, cellSize(), kHeaderBand),
-                   Qt::AlignCenter,
+    for (int c = 0; c < 7; ++c) {
+        int left = 0, w = 0;
+        columnSpan(c, &left, &w); // the header sits over its column
+        p.drawText(QRect(left, 0, w, kHeaderBand), Qt::AlignCenter,
                    dows[(int(m_firstDay) - 1 + c) % 7]);
+    }
 
     const QColor levelColors[] = {QColor("#DFE3DD"), theme::brk(),
                                   QColor("#7FC3B4"), theme::focus()};
     const int levelSizes[] = {7, 10, 13, 17};
 
     const QDate first(m_month.year(), m_month.month(), 1);
-    const int startColumn = (first.dayOfWeek() - int(m_firstDay) + 7) % 7;
 
     for (int day = 1; day <= first.daysInMonth(); ++day) {
-        const int index = startColumn + day - 1;
-        const int col = index % 7, row = index / 7;
-        const QRect cell(col * (cellSize() + kGap),
-                         kHeaderBand + row * (cellSize() + kGap), cellSize(), cellSize());
+        const QRect cell = cellRect(day);
 
         p.setPen(theme::line());
         p.setBrush(theme::surface());
@@ -430,7 +525,12 @@ MonthReviewPage::MonthReviewPage(const AppData* data, QWidget* parent)
     hint->setWordWrap(true);
 
     layout->addLayout(statRow);
-    layout->addWidget(m_grid, 0, Qt::AlignLeft);
+    // A desktop's grid is 7 fixed cells at the left. A phone's fills the
+    // row (PS-3): an alignment here would pin it to its size hint.
+    if (shell::onPhone())
+        layout->addWidget(m_grid);
+    else
+        layout->addWidget(m_grid, 0, Qt::AlignLeft);
     layout->addWidget(hint);
     layout->addStretch(1);
 

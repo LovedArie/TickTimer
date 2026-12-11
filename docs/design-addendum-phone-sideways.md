@@ -148,7 +148,7 @@ used an empty planner: **the long life-area name alone added about
 
 ## 5. PS-3: the month grid fills the phone's width
 
-**Status: PROPOSED 2026-12-11, written before the code.** Reported by the
+**Status: BUILT 2026-12-11 (results below); written before the code.** Reported by the
 owner on a 402 px phone (Firefox iPhone emulation) after PS-1 went live.
 
 ### Measured
@@ -198,3 +198,29 @@ edge, so nothing lines up.
 | in a phone shell at 402 px the grid is as wide as the page minus its margins | same test, through the shell |
 | the desktop cell is 44 px whatever the width | same test |
 | nothing pans sideways | `noCalendarModePansSidewaysOnAPhone` still passes |
+
+### Built (2026-12-11)
+
+| Phone width | Cell before | Cell after | Empty strip on the right |
+|---|---|---|---|
+| 360 | 40 | 42 or 43 | 0 |
+| 390 | 40 | 46 or 47 | 0 |
+| 402 | 40 | 48 or 49 | 0 |
+
+(Two values because the columns come from exact sevenths: some are one
+pixel wider than others. Rows are the smaller value high.)
+
+| Check | Result |
+|---|---|
+| `theMonthGridFillsAPhonesWidth` (first column at 0, last column on the last pixel, at 336 / 366 / 378; bounds 32 and 64; desktop 44; both phone shells at 402) | pass |
+| `noCalendarModePansSidewaysOnAPhone` | still passes |
+| all 8 ctest entries; `test_ui` 192 | pass |
+| emulated phone at 402 and at 360 px wide | the grid runs margin to margin; nothing pans |
+
+Deviation from the plan: none in behaviour. The height is set as a fixed
+height from `resizeEvent` and not through `heightForWidth`, for the reason
+written at `MonthGrid::syncHeight`.
+
+Not verified: a real phone; a phone held sideways (the 64 px cap is pinned
+by the test, not looked at); the desktop by eye (its numbers are pinned:
+44 px cells, 350 px hint).
