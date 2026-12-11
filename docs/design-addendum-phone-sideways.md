@@ -143,3 +143,58 @@ used an empty planner: **the long life-area name alone added about
 - Seven columns on a 360 px phone are about 44 px each: a block shows one
   or two letters of its title. The three-day phone week (backlog F25) is
   the real answer; this slice only stops the pan.
+
+---
+
+## 5. PS-3: the month grid fills the phone's width
+
+**Status: PROPOSED 2026-12-11, written before the code.** Reported by the
+owner on a 402 px phone (Firefox iPhone emulation) after PS-1 went live.
+
+### Measured
+
+PS-1c made the cell a fixed 40 px on a phone so that the grid fits 360 px.
+A fixed cell fits the narrowest phone and nothing else:
+
+| Phone width | Room for the grid (width - 24) | Grid (7 x 40 + gaps) | Empty strip on the right |
+|---|---|---|---|
+| 360 | 336 | 316 | 20 |
+| 390 | 366 | 316 | 50 |
+| 402 | 378 | 316 | **62** |
+
+### Choice
+
+On a phone the grid takes the page's whole width and derives the cell from
+it:
+
+```
+cell = (width - 6 gaps) / 7        clamped to 32 .. 64 px
+```
+
+| Rule | Why |
+|---|---|
+| column edges come from exact sevenths of the width | no ragged strip from rounding: the last column ends on the last pixel |
+| cells stay square, so the grid's HEIGHT follows its width | a day cell is a tile, not a bar |
+| at least 32 px | the grid's minimum width is 7 x 32 + gaps = 260 px: it can never ask for more than a phone has, so the no-pan gate still holds |
+| at most 64 px | a phone held sideways or a small tablet in a phone shell does not get a grid taller than the screen; past the cap the grid stops growing and sits at the left, as before |
+| desktop: 44 px, fixed, left-aligned | unchanged |
+
+One function, `cellRect(day)`, gives a day's rectangle; the paint uses it
+and the test asks it, so what is drawn and what is checked cannot differ.
+
+**Alternative rejected: stretch the cells sideways only.** Simpler (no
+height change), but at 402 px a cell would be 49 x 40: the dot and the
+number sit in a wide box, and it reads as a table row.
+
+**Alternative rejected: centre the 316 px grid.** Two 31 px strips in
+place of one 62 px strip; the stat cards above it still start at the left
+edge, so nothing lines up.
+
+### Acceptance
+
+| Check | How |
+|---|---|
+| at 360, 390 and 402 px the last column ends on the grid's last pixel and the first starts at 0 | new test on `MonthGrid::cellRect` |
+| in a phone shell at 402 px the grid is as wide as the page minus its margins | same test, through the shell |
+| the desktop cell is 44 px whatever the width | same test |
+| nothing pans sideways | `noCalendarModePansSidewaysOnAPhone` still passes |
