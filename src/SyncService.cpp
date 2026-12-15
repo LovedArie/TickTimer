@@ -162,8 +162,9 @@ void SyncService::onPullFinished(SyncClient::Outcome outcome, int revision,
         return;
 
     case syncplan::Action::Pull:
-        applyServerData(data, revision);
         m_busy = false;
+        if (!applyServerData(data, revision))
+            return; // refused by the floor: no base, no success (F.6)
         saveBase(data);
         recordSuccess();
         emit finished(true, tr("Updated from the server (revision %1).")
@@ -180,6 +181,16 @@ void SyncService::onPullFinished(SyncClient::Outcome outcome, int revision,
         // So a three-way merge runs first (Merge.h), against the document
         // both sides last agreed on. Only entities edited on both sides —
         // or edited here and deleted there — survive as questions.
+        //
+        // THE FLOOR FIRST (format-floor addendum F.6). A merge is a second
+        // way for a document to arrive, and until 31.3.0 it never asked.
+        // An older copy with an unsynced edit merged a newer planner,
+        // relabelled it with its own format number, and pushed it.
+        if (JsonStore::formatVersionOf(data) > JsonStore::kFormatVersion) {
+            m_busy = false;
+            refuseNewerServer();
+            return;
+        }
         const QJsonObject base  = loadBase();
         const QJsonObject local = JsonStore::toJsonObject(*m_data);
         const merge::Result mine   = merge::plan(base, local, data, false);
@@ -205,7 +216,10 @@ void SyncService::onPullFinished(SyncClient::Outcome outcome, int revision,
             // and the fix is the same shape as its lesson - a field with two
             // masters needs ONE janitor, so nothing is held until the path
             // that needs it is the path being taken.
-            applyServerData(mine.merged, revision);
+            if (!applyServerData(mine.merged, revision)) {
+                m_busy = false;
+                return;
+            }
             m_pushedGeneration = m_generation;
             m_pushedDoc = mine.merged;
             emit statusChanged(tr("Merging both devices…"));
@@ -310,7 +324,8 @@ void SyncService::resolveUseServer()
                                  ? m_heldServerData
                                  : m_mergedPreferringServer;
     clearHeldConflict(); // the decision is made; the conflict is OVER
-    applyServerData(held, heldRev);
+    if (!applyServerData(held, heldRev))
+        return;
     saveBase(held);
     recordSuccess();
     emit finished(true, tr("Merged, keeping the server's version of the "
@@ -333,7 +348,10 @@ void SyncService::resolveKeepMine()
     // added — "keep mine" now means "mine wins the clashes", not "discard
     // the other device".
     if (!merged.isEmpty()) {
-        applyServerData(merged, base);
+        if (!applyServerData(merged, base)) {
+            m_busy = false;
+            return; // never push a document this build could not apply
+        }
         m_pushedDoc = merged;
     } else {
         m_pushedDoc = JsonStore::toJsonObject(*m_data);
@@ -343,7 +361,15 @@ void SyncService::resolveKeepMine()
     m_client->push(m_pushedDoc, base, /*force=*/true);
 }
 
-void SyncService::applyServerData(const QJsonObject& data, int revision)
+void SyncService::refuseNewerServer()
+{
+    emit finished(false,
+                  tr("This device is running an older TickTimer than the "
+                     "one that last synced. Update TickTimer — nothing "
+                     "has been changed here or on the server."));
+}
+
+bool SyncService::applyServerData(const QJsonObject& data, int revision)
 {
     // The reentrancy guard: replaceAll announces changed() so every screen
     // rebuilds AND the autosave writes the pulled data to disk — but that
@@ -361,16 +387,14 @@ void SyncService::applyServerData(const QJsonObject& data, int revision)
         // push that we are up to date with a document we never applied, and
         // that push would overwrite it with our older shape. This is the same
         // defect as the one the floor exists for, arriving down the wire.
-        emit finished(false,
-                      tr("This device is running an older TickTimer than the "
-                         "one that last synced. Update TickTimer — nothing "
-                         "has been changed here or on the server."));
-        return;
+        refuseNewerServer();
+        return false;
     }
 
     m_lastRevision = revision;
     setDirty(false);
     persistState();
+    return true;
 }
 
 void SyncService::setDirty(bool dirty)

@@ -162,3 +162,57 @@ housekeeping to be done later.
   actually encodes the requirement.
 - A document at exactly `kFormatVersion`, and any lower one, still loads. The
   additive-growth guarantee is not narrowed by the floor.
+
+## §F.6 The merge path went round the floor (added 2026-12-14, with 31.3.0)
+
+**What was found.** Read from the released 31.2.0 code before format 17
+shipped. The floor sits in `applyJsonObject`, so a plain PULL of a newer
+planner is refused. A sync that finds BOTH sides changed does not pull: it
+merges first (`Merge.h`, v31.2), and the merge never asked the floor.
+
+| Step | What an older copy with an unsynced edit did |
+|---|---|
+| 1 | `merge::plan` works on raw JSON and let the LOCAL format number win. The result said "16" and still carried the newer rows. |
+| 2 | That relabelled document passed the floor, was applied (the unknown rows dropped in memory) and was force-pushed. The server now held format-17 content marked 16, so the floor was off for every device. |
+| 3 | The next ordinary edit pushed the old copy's own planner, without those rows. No error at any step. |
+
+A second defect sat beside it: `applyServerData` reported a refusal only by
+a signal, and three callers carried on after it (the plain pull saved the
+refused document as the merge base and reported success; the two merge
+paths pushed anyway).
+
+**Choice.** Three changes, each small.
+
+1. **The conflict path asks the floor first.** If the server's document is
+   above `kFormatVersion`, `SyncService` stops before any merge, with the
+   same sentence the pull gives. Nothing is merged, pushed or saved.
+2. **`applyServerData` returns whether it applied**, and every caller stops
+   on `false`. A refused document is never pushed and never becomes the base.
+3. **A merge keeps the HIGHER format number.** `merge::plan` takes the
+   larger of the two `version` values. A merged document holds rows of the
+   newer format, so it is of the newer format. With change 1 this cannot be
+   reached from `SyncService`; it is there so the pure function is right by
+   itself.
+
+**Why.** One rule, asked everywhere a document comes in: the floor was
+written for "a document arrives", and the merge is a second way for a
+document to arrive. Change 2 is the general form of the same lesson as
+`load()` returning a four-state answer in §F.2: a refusal the caller cannot
+see is a refusal the caller ignores.
+
+**Alternative rejected: have the server refuse a push whose format is lower
+than what it holds.** It is the only fix that would reach old binaries, and
+it breaks the fence the sync design rests on: the server stores the planner
+as an opaque blob and knows nothing of its format
+(`design-addendum-sync` §D).
+
+**The limit, as in §F.4.** This is forward-only too. 31.2.0 and older have
+the hole and always will. So format 17 is released as one act: the
+installer, the APK and `/app/` together, and the old copies replaced the
+same day (`design-addendum-reserved-time.md` section 6).
+
+**Pinned by test.** `merge::plan` over a format-16 local and a format-17
+server answers 17 (`test_domain`). Against the live server
+(`test_login_live`): a dirty device meeting a newer document reports
+failure, raises no conflict, changes nothing locally, and leaves the
+server's document and revision exactly as they were.

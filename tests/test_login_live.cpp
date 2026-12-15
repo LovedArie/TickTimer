@@ -782,6 +782,60 @@ private slots:
              ShareClient::Outcome::AuthError);
   }
 
+  void aDirtyDeviceMeetingANewerPlannerChangesNothingAnywhere() {
+    // Format-floor addendum F.6. Device A has an unsynced edit; device B
+    // has pushed a planner written by a NEWER TickTimer. A's sync is a
+    // conflict, and until 31.3.0 the merge on that path never asked the
+    // floor: it relabelled the newer document and pushed it back.
+    QSettings settings;
+    settings.remove("sync/lastRevision");
+    settings.remove("sync/dirty");
+    settings.remove("sync/lastSyncTime");
+
+    const QString token = loginForToken("floor", "pw");
+    QVERIFY(!token.isEmpty());
+
+    SyncClient clientA("http://localhost:8091", token);
+    AppData data;
+    SyncService service(&data, &clientA);
+    bool conflict = false;
+
+    data.addCategory("Mine", QColor("#4C6FE0"));
+    QVERIFY(awaitService(service, [&]{ service.syncNow(); }, conflict));
+    const int agreed = service.lastRevision();
+
+    // B: the same planner, one format ahead, with a collection A's build
+    // has never heard of.
+    SyncClient clientB("http://localhost:8091", token);
+    QJsonObject future = JsonStore::toJsonObject(data);
+    future["version"] = JsonStore::kFormatVersion + 1;
+    future["widgets"] = QJsonArray{QJsonObject{{"id", "w1"}, {"name", "new"}}};
+    QCOMPARE(awaitPush(clientB, future, agreed, false).first,
+             SyncClient::Outcome::Success);
+    const int serverRev = awaitPull(clientB).revision;
+
+    // A edits, then syncs: both sides moved.
+    data.addCategory("Edited offline", QColor("#D85A30"));
+    QVERIFY(service.dirty());
+    const bool ok = awaitService(service, [&]{ service.syncNow(); }, conflict);
+    QVERIFY(!ok);        // refused, and said so
+    QVERIFY(!conflict);  // no question raised either
+    QCOMPARE(data.categories().size(), 2);        // nothing changed here
+    QVERIFY(service.dirty());                     // the edit is still ours
+    QCOMPARE(service.lastRevision(), agreed);     // and we claim nothing new
+
+    // ...and nothing changed on the server: same revision, same document.
+    const PullResult after = awaitPull(clientB);
+    QCOMPARE(after.revision, serverRev);
+    QCOMPARE(after.data["version"].toInt(), JsonStore::kFormatVersion + 1);
+    QCOMPARE(after.data["widgets"].toArray().size(), 1);
+
+    // A second try is refused the same way: the device stays put until it
+    // is updated, it does not wear the floor down.
+    QVERIFY(!awaitService(service, [&]{ service.syncNow(); }, conflict));
+    QCOMPARE(awaitPull(clientB).revision, serverRev);
+  }
+
   void resolvingAConflictActuallyClearsIt() {
     // The stale-flag regression, pinned: one conflict used to poison the
     // service forever (hasPendingConflict() never fell, so auto-sync stayed

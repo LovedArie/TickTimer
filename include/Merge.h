@@ -289,6 +289,16 @@ inline Result plan(const QJsonObject& base, const QJsonObject& local,
             // this device has going is a fact about this device, and taking
             // the other machine's would claim you are tracking a block you
             // are not sitting in front of.
+            //
+            // "version" is the one exception (format-floor addendum F.6): a
+            // merged document holds rows of the NEWER format, so it IS of
+            // the newer format. Local-wins relabelled a format-17 planner
+            // as 16 and walked it straight past the floor.
+            if (key == QLatin1String("version") && lv.isDouble()
+                && sv.isDouble()) {
+                out.merged.insert(key, qMax(lv.toInt(), sv.toInt()));
+                continue;
+            }
             out.merged.insert(key, lv.isUndefined() ? sv : lv);
             continue;
         }

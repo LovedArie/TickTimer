@@ -8096,6 +8096,24 @@ private slots:
         QVERIFY(!merged.reservedNotice(kMon, 540, 600).isEmpty());
     }
 
+    void aMergeKeepsTheHigherFormatNumber()
+    {
+        // Format-floor addendum F.6. A merged document holds rows of the
+        // newer format, so it is of the newer format - whichever side is
+        // "local". Local-wins here is how 31.2.0 relabelled a newer planner
+        // as its own format and walked it past the floor.
+        const QJsonObject older{{"version", 16}, {"tasks", QJsonArray{}}};
+        const QJsonObject newer{
+            {"version", 17},
+            {"tasks", QJsonArray{}},
+            {"reservedTimes",
+             QJsonArray{QJsonObject{{"id", "r1"}, {"title", "Work"}}}}};
+        QCOMPARE(merge::plan(older, older, newer).merged["version"].toInt(), 17);
+        QCOMPARE(merge::plan(older, newer, older).merged["version"].toInt(), 17);
+        QCOMPARE(merge::plan(older, older, newer)
+                     .merged["reservedTimes"].toArray().size(), 1);
+    }
+
     // ---- RT-8: a task linked to one day ------------------------------------
 
     void aLinkNeedsARealTaskAndADayTheRuleOccursOn()

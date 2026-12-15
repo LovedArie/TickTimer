@@ -113,7 +113,11 @@ private:
     void onPullFinished(SyncClient::Outcome outcome, int revision,
                         const QJsonObject& data);
     void onPushFinished(SyncClient::Outcome outcome, int revision);
-    void applyServerData(const QJsonObject& data, int revision);
+    // False when the format floor refused the document (F.6): the caller
+    // must stop - no push, no base, no success.
+    [[nodiscard]] bool applyServerData(const QJsonObject& data, int revision);
+    // The one sentence for "the server holds a newer TickTimer's planner".
+    void refuseNewerServer();
     void setDirty(bool dirty);
     void persistState() const;
 
