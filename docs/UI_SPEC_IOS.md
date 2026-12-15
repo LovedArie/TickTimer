@@ -176,3 +176,14 @@ Shared rules: `UI_SPEC.md` section 8 (C20 to C31).
 | **I19** | In a week column the shading shows its tint and the count only, as on Android (A25) | P1 |
 | **I20** | Linking from the task: Find time, then tap the shading. No drag to link | P1 |
 | **I21** | Opening the surface pushes its history entry inside the same tap, so the back swipe closes it | P1 |
+
+## 11. The plan pop-up, redrawn (added 2026-12-14)
+
+**BUILT 2026-12-14** (not yet seen on an iPhone). Shared rules: `UI_SPEC.md` section 9 (C32 to C49). This
+replaces the look in I17 and I18.
+
+| Id | Requirement | Phase |
+|---|---|---|
+| **I22** | The pop-up is a bottom sheet (C33), in today's shell too. It has no title bar, so the web build draws no close mark of its own | P1 |
+| **I23** | When the keyboard comes, the sheet is placed against the visible part of the page, not the whole page (the `visualViewport` rule) | P1 |
+| **I24** | The history entry is pushed in the tap that opens the sheet (I21). Flipping the switch pushes nothing | P1 |

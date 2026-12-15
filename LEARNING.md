@@ -447,3 +447,12 @@ one recurrence walk serves two structs. Worth a sit-down: the lifetime of
 that temporary (to the end of the full expression), why returning it by
 value costs little (move semantics and copy elision), and when a shared
 base struct would have been the better trade.
+
+## What a type cannot tell the compiler: units
+
+Queued 2026-12-14. The pills read "1m 2m 3m 4m" because `durationLabel(int)`
+changed its meaning from rows to minutes and one caller was not told. Worth
+a sit-down: why `int` carries no unit, what a small wrapper type
+(`struct Minutes { int value; };`) would have made the compiler refuse,
+what `explicit` constructors add to that, and what it costs at every call
+site.

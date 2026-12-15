@@ -137,3 +137,15 @@ Shared rules: `UI_SPEC.md` section 8 (C20 to C31).
 | **A27** | Every row and action in the sheet is at least 48 dp (A15) | P1 |
 
 Build with step 2 of section 6 (the block sheet).
+
+## 9. The plan pop-up, redrawn (added 2026-12-14)
+
+**BUILT 2026-12-14** (A31 is the open one: the device pass). Shared rules: `UI_SPEC.md` section 9 (C32 to C49). This
+replaces the look in A23.
+
+| Id | Requirement | Phase |
+|---|---|---|
+| **A28** | The pop-up is a bottom sheet (C33). The tab bar is covered by it; the status bar and the top of the calendar are not | P1 |
+| **A29** | The Back key closes the sheet. If a hours tile is being typed in, the first Back closes the keyboard only | P1 |
+| **A30** | Every tile, chip, day button and row is a 48 dp target (A15). The hours digits are 28 sp | P1 |
+| **A31** | The sheet is checked on the device before it is called done, in both fonts (the width gate runs with DejaVu Sans) | P1 |

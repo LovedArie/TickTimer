@@ -8246,6 +8246,39 @@ private slots:
         QVERIFY(data.updateReservedTime(edited));
         QCOMPARE(data.reservedDaysOf(task).size(), 1);
     }
+
+    // UI_SPEC C41 - what the plan pop-up offers first.
+    void recentlyPlannedIsNewestFirstOnceEachAndOnlyWhatCanStillBePlanned()
+    {
+        AppData data;
+        const QDate today(2026, 7, 15);
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString study = data.addActivity("Study", cat);
+        const QString gym   = data.addActivity("Gym", cat);
+        const QString essay = data.addTask("Essay", cat, QDate());
+        const QString done  = data.addTask("Handed in", cat, QDate());
+
+        QVERIFY(data.recentlyPlanned(today, 5).isEmpty());
+
+        QVERIFY(!data.addEvent(today.addDays(-3), 540, 600, study).isEmpty());
+        QVERIFY(!data.addEvent(today.addDays(-2), 540, 600, gym).isEmpty());
+        QVERIFY(!data.addEvent(today.addDays(-1), 540, 600, study).isEmpty());
+        QVERIFY(!data.addTaskEvent(today, 540, 600, essay).isEmpty());
+        QVERIFY(!data.addTaskEvent(today, 660, 720, done).isEmpty());
+        // Next week does not count: a repeating schedule would own the list.
+        QVERIFY(!data.addEvent(today.addDays(7), 540, 600, gym).isEmpty());
+        data.setTaskDone(done, true);
+
+        const auto recent = data.recentlyPlanned(today, 5);
+        QCOMPARE(recent.size(), 3);
+        QVERIFY(recent[0].isTask);
+        QCOMPARE(recent[0].id, essay); // today
+        QVERIFY(!recent[1].isTask);
+        QCOMPARE(recent[1].id, study); // yesterday; listed once
+        QCOMPARE(recent[2].id, gym);
+
+        QCOMPARE(data.recentlyPlanned(today, 2).size(), 2);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDomain)

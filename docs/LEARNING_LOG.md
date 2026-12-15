@@ -521,3 +521,65 @@ where the fewest existing readers have to change. (`include/ReservedTime.h`,
 **What is not verified here.** Anything on a phone: the shading in a
 narrow week column, the tap on it, the sheet's height. `QA_CHECKLIST.md`
 section 8 is the list.
+
+## The plan pop-up, redrawn (2026-12-14)
+
+`UI_SPEC.md` section 9. The owner used 31.3.0 on the phone and asked for the
+reserve pop-up to be redesigned. What the code had to learn:
+
+- **A dialog cannot go inside a dialog, so the form became a widget.** The
+  switch has to change the content *in place*. `ReservedTimeDialog` was a
+  window; a window has its own frame, its own show and close. The fields
+  moved into `ReservedForm`, a plain `QWidget`, which the picker shows as
+  its second side and the edit dialog wraps. Whoever is the *parent* owns
+  it and deletes it: the same object, two possible owners, decided at
+  construction. (`include/ReservedTimeDialog.h`)
+- **A scroll area hides its content's size, in both directions.** Its size
+  hint ignores a tall content, and a change *inside* it never reaches the
+  layout above. `FitScrollArea` overrides `sizeHint()` to answer with the
+  content's own, and passes the content's `LayoutRequest` on with
+  `updateGeometry()`. That is what lets the sheet grow when Weekly shows
+  its day buttons. (`include/Widgets.h`)
+- **A class with no signal needs no `Q_OBJECT`.** `FitScrollArea`,
+  `TileTimeEdit` and `ChoiceDelegate` only override virtual functions. moc
+  describes signals, slots and properties; with none of those there is
+  nothing for it to generate, and the base class's meta-object still
+  answers `findChild<QTimeEdit*>()`. (`src/TimeRangeEdit.cpp`)
+- **A delegating constructor.** `TimeRangeEdit(QWidget*)` calls
+  `TimeRangeEdit(Look, QWidget*)` in its initialiser list. One constructor
+  does the work; the other only chooses an argument. The object counts as
+  constructed when the *target* constructor finishes.
+- **A dynamic property does not restyle by itself.** The chosen tile is
+  `[chosen="true"]` in the style sheet. Setting the property changes
+  nothing on screen until the style is asked again (`unpolish`, `polish`).
+  (`TimeRangeEdit::paintSelection`)
+- **A widget's own style sheet beats an inherited one, whatever the
+  selector.** The tiles and chips set their sheet on themselves, so the
+  app sheet's `QPushButton#segment` rules cannot reach in. This is Qt's
+  rule, not CSS's.
+- **Focus is what raises the keyboard.** On a phone a tile's field has
+  `Qt::NoFocus` until the tile is tapped a second time; the first tap is
+  swallowed by an event filter. Opening the sheet therefore opens no
+  keyboard. (`TimeRangeEdit::eventFilter`)
+- **Do not delete the thing whose signal you are inside.** "All activities
+  and tasks" is a list row; rebuilding the list from `itemClicked` would
+  delete that row mid-delivery. The rebuild is queued for the next turn of
+  the event loop. (`PickActivityDialog::onItemClicked`)
+- **The bug was a unit.** `durationLabel()` changed from "rows" to
+  "minutes" and one caller kept passing rows. An `int` is an `int`: the
+  compiler had nothing to object to. The pills read "1m 2m 3m 4m" in a
+  released build. A test now reads the labels.
+- **Rounded corners on a window need pixels the window does not paint,
+  and then nothing paints the rest for you.** `WA_TranslucentBackground`
+  leaves the window's background empty. It also turns on
+  `WA_NoSystemBackground`, and a style sheet's background is painted as
+  part of the system background, so the first build drew no background at
+  all: on the phone the calendar showed through the whole sheet. The
+  offscreen test could not see it, because `grab()` fills the picture
+  first. The background is now painted by an event filter on the dialog's
+  own `Paint` event (`BottomSheetPainter`, `Widgets.h`), which one helper
+  can install on three different dialogs without a shared base class.
+
+**What is not verified here.** The feel on the phone: the keyboard over a
+typed tile, the sideways scroll of the chips, the corners. `QA_CHECKLIST.md`
+section 9 is the list.

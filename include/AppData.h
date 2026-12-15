@@ -332,6 +332,17 @@ public:
                                        QDate date) const;
     // Every day this task is linked to, as that day's Span plus its date.
     // Pairs whose rule no longer occurs on the date are left out.
+    // What the plan pop-up offers first (UI_SPEC.md C41): the activities and
+    // open tasks most recently planned, newest first, each once. READ from
+    // the blocks that exist; nothing is stored for it.
+    //
+    // `today` is a parameter, not a call to QDate::currentDate(), so a test
+    // can ask against a fixed calendar. Blocks after `today` are left out:
+    // a repeating schedule fills months ahead, and "recent" would then mean
+    // "whatever repeats".
+    struct PlannedRef { bool isTask = false; QString id; };
+    QVector<PlannedRef> recentlyPlanned(QDate today, int limit) const;
+
     struct ReservedDay { QDate date; reserved::Span span; };
     QVector<ReservedDay> reservedDaysOf(const QString& taskId) const;
 

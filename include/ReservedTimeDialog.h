@@ -3,7 +3,8 @@
 // The two surfaces of reserved time (design-addendum-reserved-time.md RT-5
 // and RT-8; UI_SPEC.md section 8, C20 to C31).
 //
-//   ReservedTimeDialog - the FORM: name, from-to, repeats, days, until.
+//   ReservedForm       - the FORM's content: name, hours, repeat, dates.
+//   ReservedTimeDialog - that form in a dialog of its own, for an edit.
 //   ReservedSheet      - what a tap on the shading opens: that day's linked
 //                        tasks, and the five actions.
 //
@@ -21,14 +22,18 @@
 
 class AppData;
 class QCheckBox;
-class QComboBox;
-class QDateEdit;
 class QLabel;
 class QLineEdit;
+class QPushButton;
 class QVBoxLayout;
 class TimeRangeEdit;
 
-class ReservedTimeDialog : public QDialog
+// The form's CONTENT, as a widget (UI_SPEC.md section 9, C32 and C43 to
+// C45). The plan pop-up shows it as its Reserved side; ReservedTimeDialog
+// below wraps it for an edit. It is a widget and not a dialog because a
+// dialog cannot be put inside another one: the switch has to change what
+// the pop-up shows, without anything closing or opening.
+class ReservedForm : public QWidget
 {
     Q_OBJECT
 
@@ -36,27 +41,59 @@ public:
     // `seed.id` empty = a new reserved time. `known` feeds the reuse chips
     // (C22): one per distinct name-and-hours already in the planner, so the
     // second "Work" is one tap and not six fields.
+    explicit ReservedForm(const ReservedTime& seed,
+                          const QVector<ReservedTime>& known,
+                          QWidget* parent = nullptr);
+
+    // The form's answer. Carries the seed's id, skipDates and taskLinks.
+    ReservedTime chosen() const;
+    // The domain's own sentence about chosen(), or empty.
+    QString problem() const;
+    // Ask problem() and SAY it in the form. True when it may be saved.
+    bool check();
+
+    // The hours, so the pop-up can carry them across its switch.
+    void setHours(int startMinutes, int endMinutes);
+    int  startMinutes() const;
+    int  endMinutes() const;
+
+private:
+    void syncRepeat();   // which rows the chosen repeat shows
+    void syncDates();    // the date rows' text
+    void pickDate(bool until);
+
+    ReservedTime m_seed;
+    QDate m_startDate;
+    QDate m_endDate;     // invalid = no end
+    QLineEdit*      m_name    = nullptr;
+    TimeRangeEdit*  m_time    = nullptr;
+    QList<QPushButton*> m_repeat; // index == int(Task::Repeat)
+    QList<QPushButton*> m_days;   // index + 1 is the Qt day number
+    QWidget*        m_daysRow = nullptr;
+    QPushButton*    m_fromRow = nullptr;
+    QPushButton*    m_untilRow  = nullptr;
+    QPushButton*    m_untilClear = nullptr;
+    QWidget*        m_untilHost = nullptr;
+    QLabel*         m_why     = nullptr; // the refusal, in the form
+};
+
+class ReservedTimeDialog : public QDialog
+{
+    Q_OBJECT
+
+public:
+    // The form in a dialog of its own: what Edit opens. A bottom sheet on a
+    // phone, with one Save button (C46); a dialog with Cancel and Save on a
+    // desktop (D24).
     explicit ReservedTimeDialog(const ReservedTime& seed,
                                 const QVector<ReservedTime>& known,
                                 QWidget* parent = nullptr);
 
-    // The form's answer. Carries the seed's id, skipDates and taskLinks.
-    ReservedTime chosen() const;
-    // The domain's own sentence about chosen(), or empty. Save accepts
-    // only when this is empty, and shows it in the form when it is not.
-    QString problem() const;
+    ReservedTime chosen() const { return m_form->chosen(); }
+    QString problem() const { return m_form->problem(); }
 
 private:
-    ReservedTime m_seed;
-    QLineEdit*      m_name      = nullptr;
-    TimeRangeEdit*  m_time      = nullptr;
-    QComboBox*      m_repeat    = nullptr;
-    QList<QCheckBox*> m_days;
-    QWidget*        m_daysRow   = nullptr;
-    QDateEdit*      m_startDate = nullptr;
-    QCheckBox*      m_noEnd     = nullptr;
-    QDateEdit*      m_endDate   = nullptr;
-    QLabel*         m_why       = nullptr; // the refusal, in the form
+    ReservedForm* m_form = nullptr;
 };
 
 class ReservedSheet : public QDialog

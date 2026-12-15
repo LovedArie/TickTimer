@@ -542,3 +542,24 @@ been seen on a device yet.
 - [ ] Phone week view: the columns show the tint and the count, no clipped name.
 - [ ] Close and reopen the app: the reserved time and its links are still there. Sync to a second device: they arrive.
 - [ ] A catch-up offer and the assistant never propose a time inside the shading.
+
+## 9. The plan pop-up, redrawn *(`UI_SPEC.md` section 9)*
+
+On the phone. A test cannot judge any of these.
+
+- [ ] Hold an empty slot: a sheet rises from the bottom, only as tall as its content, with rounded top corners. The top of the calendar is still visible above it.
+- [ ] The corners are not black and the sheet has no stray frame around it.
+- [ ] The hours are the largest text in the sheet. Tap **To**, then **+15** and **-1 h**: the hour changes and the length under the tiles follows.
+- [ ] Tap a tile once: no keyboard. Tap the same tile again: the keyboard comes and a typed time is kept.
+- [ ] The length pills read 30m, 1h, 1h 30m, 2h.
+- [ ] Under the field there are at most five suggestions and "All activities and tasks". No empty box before any row. A task says "task" in grey at the right.
+- [ ] Type a few letters: the list becomes the matches. Clear the field: the suggestions return.
+- [ ] Tap **Reserved**: the content changes in place, the sheet stays on the bottom edge, and the hours are the ones chosen on the Block side.
+- [ ] Tap **Weekly**: seven day buttons appear and the sheet grows. Tap **Once**: they go and the sheet shrinks.
+- [ ] Tap the date row: a calendar opens; pick a day, OK: the row shows it. Back closes the calendar only.
+- [ ] With two or more reserved times known, the reuse chips scroll sideways and a tap fills name and hours.
+- [ ] Tap the name field: the keyboard comes, the sheet stays above it, and Save is still reachable.
+- [ ] Save with no name: one line says why, and the sheet stays open.
+- [ ] Back, the chevron and the close mark each close the sheet and plan nothing.
+- [ ] Tap the shading: the same sheet shape, **Plan a block here** full width, three quiet buttons on one row.
+- [ ] Desktop: the pop-up is a dialog of its natural size, with the full list, and Cancel beside Save on the Reserved side.

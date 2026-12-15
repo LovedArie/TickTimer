@@ -485,6 +485,54 @@ QVector<const Task*> AppData::tasksLinkedTo(const QString& reservedId,
     return out;
 }
 
+QVector<AppData::PlannedRef> AppData::recentlyPlanned(QDate today,
+                                                      int limit) const
+{
+    // Pointers into m_events are safe HERE and only here: nothing in this
+    // function adds or removes an event, so the container cannot reallocate
+    // under them, and none of them outlives the call.
+    QVector<const Event*> past;
+    for (const Event& e : m_events)
+        if (e.date <= today && (!e.activityId.isEmpty() || !e.taskId.isEmpty()))
+            past.append(&e);
+    std::sort(past.begin(), past.end(), [](const Event* a, const Event* b) {
+        if (a->date != b->date)
+            return a->date > b->date;
+        return a->plannedStartMinutes > b->plannedStartMinutes;
+    });
+
+    QVector<PlannedRef> out;
+    QSet<QString> seen;
+    for (const Event* e : past) {
+        if (out.size() >= limit)
+            break;
+        const bool isTask = !e->taskId.isEmpty();
+        const QString id = isTask ? e->taskId : e->activityId;
+        if (seen.contains(id))
+            continue;
+        seen.insert(id); // also when it is refused below: ask once per id
+
+        // The same things the picker's full list leaves out.
+        QString categoryId;
+        if (isTask) {
+            const Task* t = taskById(id);
+            if (!t || t->done || t->archived)
+                continue;
+            categoryId = t->categoryId;
+        } else {
+            const Activity* a = activityById(id);
+            if (!a || a->archived)
+                continue;
+            categoryId = a->categoryId;
+        }
+        if (const Category* c = categoryById(categoryId))
+            if (categoryHidden(*c))
+                continue;
+        out.append({isTask, id});
+    }
+    return out;
+}
+
 QVector<AppData::ReservedDay> AppData::reservedDaysOf(
     const QString& taskId) const
 {

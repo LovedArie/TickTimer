@@ -469,6 +469,11 @@ calendar yet.'"
   minimum is a number to *measure*, not to calculate — every rule in
   `Theme.h`'s compact block was tuned by rerunning the gate
   (`tests/test_ui.cpp::everyTouchTargetIsBigEnoughForAThumb`).
+- **A translucent window gets no style-sheet background.**
+  `WA_TranslucentBackground` sets `WA_NoSystemBackground`, and QSS paints a
+  top-level's `background` in that pass only. The first bottom sheet was
+  see-through on the phone and looked right in every offscreen picture.
+  `BottomSheetPainter` (`Widgets.h`) paints it from an event filter.
 - **U+27F3 (⟳) is not in Android's default font**, and the repeat chip drew
   it for eleven versions — a tofu box in front of "Weekly" on the task
   delegates, `TaskRow`, the due strip, the quick-add preview and (from v31)
@@ -476,6 +481,14 @@ calendar yet.'"
   and nobody had looked at a phone. The chip's text is now `repeatChip()` in
   `Task.h` and carries no glyph, so a seventh surface cannot bring the box
   back. Proven-drawable in this app: ▼ U+25BC, ▲ U+25B2, × U+00D7, ≡ U+2261.
+  **U+2610 (☐) is a second one**: it stood before every task row of the
+  block picker until 31.3.0 was read on the device (`PickActivityDialog`
+  now says "task" in words; UI_SPEC C42, C49).
+- **A count and a length are both `int`.** `durationLabel()` changed from
+  half-hour rows to minutes and one caller kept passing rows: 31.3.0's
+  length pills read "1m 2m 3m 4m". A function whose UNIT changes is renamed,
+  so every caller stops compiling (`PickActivityDialog::buildDurationPills`,
+  and the test that now reads the labels).
 - **Android's default font has a narrower glyph set than a desktop's, and a
   missing codepoint draws as an empty box.** U+2715 ✕ caught `SlidePanel`;
   U+25BE ▾ caught the life-area switcher two years later. The rule that would

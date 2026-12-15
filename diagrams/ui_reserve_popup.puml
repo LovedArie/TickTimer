@@ -1,0 +1,103 @@
+@startsalt ui_reserve_popup
+' ---------------------------------------------------------------------------
+' ui_reserve_popup - docs/UI_SPEC.md section 9 (PROPOSED 2026-12-14).
+' The plan pop-up on a phone, as one bottom sheet with two sides. Left: the
+' Block side. Right: the Reserved side, Weekly chosen. The calendar stays
+' visible above the sheet; the sheet is only as tall as its content.
+' ---------------------------------------------------------------------------
+{
+{^"Block side"
+  {
+    <i>calendar, still visible</i>
+    06:00 | .
+    07:00 | <i>the slot that was held</i>
+  }
+  ==
+  {
+    <b>Mon 14 Dec</b> | . | . | [ x ]
+  }
+  {
+    [<b>  Block  </b>] | [  Reserved  ]
+  }
+  {
+    {+
+      From
+      <size:28><b> 07:00 </b></size>
+    } | {+
+      To
+      <size:28><b> 08:00 </b></size>
+    }
+  }
+  {
+    1 h
+  }
+  {
+    [-1 h] | [-15] | [+15] | [+1 h]
+  }
+  {
+    [30m] | [<b>1h</b>] | [1h 30m] | [2h]
+  }
+  {
+    "What are you doing?        "
+  }
+  {
+    () ENT201 - COURS | .
+    () ENT201 - TP | .
+    () ENT201 - COURS 04 | <i>task, due Dec 16</i>
+    () Gym | .
+    () Read chapter 3 | <i>task</i>
+    All activities and tasks | .
+  }
+  {
+    [            Plan it            ]
+  }
+} | {^"Reserved side"
+  {
+    <i>calendar, still visible</i>
+    06:00 | .
+    07:00 | <i>the slot that was held</i>
+  }
+  ==
+  {
+    <b>Mon 14 Dec</b> | . | . | [ x ]
+  }
+  {
+    [  Block  ] | [<b>  Reserved  </b>]
+  }
+  {
+    [Work 06:15 to 13:30] | [On call 18:00 to 22:00]
+  }
+  {
+    "Work                       "
+  }
+  {
+    {+
+      From
+      <size:28><b> 06:15 </b></size>
+    } | {+
+      To
+      <size:28><b> 13:30 </b></size>
+    }
+  }
+  {
+    7 h 15 min
+  }
+  {
+    [-1 h] | [-15] | [+15] | [+1 h]
+  }
+  {
+    [Once] | [Daily] | [<b>Weekly</b>] | [Monthly] | [Yearly]
+  }
+  {
+    [<b>Mo</b>] | [<b>Tu</b>] | [<b>We</b>] | [<b>Th</b>] | [<b>Fr</b>] | [Sa] | [Su]
+  }
+  {
+    From | <b>Mon 14 Dec</b>
+    Until | <b>no end</b>
+  }
+  {
+    [             Save              ]
+  }
+}
+}
+@endsalt

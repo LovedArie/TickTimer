@@ -17,6 +17,17 @@
 //   - midnight. 00:00 in the END field means 1440, the end of the day.
 //   - its own feedback loop. setRange() does not announce rangeChanged().
 //
+// TWO LOOKS, ONE SET OF RULES (UI_SPEC.md section 9, C37 to C39). `Fields`
+// is the pair of small time fields the schedule editor and the block's own
+// dialog use. `Tiles` is what the plan pop-up shows: two large tiles, the
+// length under them, and four step buttons that act on the tile last
+// touched. The unit, midnight and the quiet setRange() are the same code in
+// both, which is why this is one class with a look and not two classes.
+//
+// On a phone a tile is TAPPED ONCE to select it and tapped AGAIN to type in
+// it (C38, C47): the first tap must not raise the keyboard over half of a
+// sheet the person has only just opened.
+//
 // It decides nothing. Whether 13:30 to 06:15 is a legal block is the domain's
 // answer (daylay::problemWith, recur::problemWith); this reports what was
 // typed, exactly.
@@ -24,6 +35,8 @@
 
 #include <QWidget>
 
+class QFrame;
+class QLabel;
 class QTimeEdit;
 
 class TimeRangeEdit : public QWidget
@@ -31,7 +44,17 @@ class TimeRangeEdit : public QWidget
     Q_OBJECT
 
 public:
-    explicit TimeRangeEdit(QWidget* parent = nullptr);
+    enum class Look { Fields, Tiles };
+
+    explicit TimeRangeEdit(QWidget* parent = nullptr); // Look::Fields
+    explicit TimeRangeEdit(Look look, QWidget* parent = nullptr);
+
+    // Tiles only. Move the selected tile by `minutes` (negative goes back),
+    // exactly as a step button does: announced like the user's own edit.
+    void stepSelected(int minutes);
+    // Tiles only. 0 is From, 1 is To.
+    void selectTile(int which);
+    int  selectedTile() const { return m_selected; }
 
     // Minutes after midnight. An `endMinutes` of 1440 shows as 00:00.
     // Silent: a caller that seeds the control is not the user editing it.
@@ -52,7 +75,22 @@ signals:
     // ("0", "06", "06:1"...), so the block's own dialog listens to this.
     void editingFinished();
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
+    void buildFields();
+    void buildTiles();
+    void wire();
+    void refreshLength();
+    void paintSelection();
+
+    Look m_look = Look::Fields;
+    int  m_selected = 1;            // To: the end is what people adjust first
+    bool m_tapped = false;          // phone: a finger chose the selected tile
+    bool m_typing = false;          // phone: ...and then tapped it again
+    QFrame* m_tiles[2] = {nullptr, nullptr};
+    QLabel* m_length = nullptr;     // "7 h 15 min"
     QTimeEdit* m_start = nullptr;
     QTimeEdit* m_end   = nullptr;
     bool m_updatingUi = false; // setRange() in progress: stay quiet

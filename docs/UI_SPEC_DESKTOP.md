@@ -88,3 +88,12 @@ Shared rules: `UI_SPEC.md` section 8 (C20 to C31).
 
 Build with step 3 of section 7 (D2, D3). Until then C20 to C31 work through
 the picker and a dialog.
+
+## 9. The plan pop-up, redrawn (added 2026-12-14)
+
+**BUILT 2026-12-14** (D24 and D25). Shared rules: `UI_SPEC.md` section 9 (C32 to C49).
+
+| Id | Requirement | Phase | Exists today? |
+|---|---|---|---|
+| **D24** | The pop-up stays a dialog of its natural size, about 380 wide, with Cancel and Save. It gets the joined switch, the hours tiles, the repeat chips and the date line. The full list of activities and tasks stays | P1 | no |
+| **D25** | In a hours tile: type the time directly; Up and Down step 15 minutes; the mouse wheel does nothing unless the tile has focus | P1 | no |

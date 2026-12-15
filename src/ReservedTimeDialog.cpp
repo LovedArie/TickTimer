@@ -5,59 +5,50 @@
 #include "TimeRangeEdit.h"
 #include "Widgets.h" // shell::onPhone, minutesLabel
 
+#include <QCalendarWidget>
 #include <QCheckBox>
-#include <QComboBox>
 #include <QCompleter>
-#include <QDateEdit>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScroller>
 #include <QSet>
 #include <QStandardItemModel>
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace
-{
-// The small caption TaskDetailForm and the schedule form draw over a field.
-// A third copy of three lines of styling with no behaviour; the day it
-// grows a rule it moves to Widgets.h.
-QLabel* caption(const QString& text, QWidget* parent)
-{
-    auto* l = new QLabel(text, parent);
-    l->setStyleSheet(
-        "color:#616974; font-size:10px; font-weight:700; letter-spacing:1px;");
-    return l;
-}
-} // namespace
-
 // ===========================================================================
 // The form
 // ===========================================================================
 
-ReservedTimeDialog::ReservedTimeDialog(const ReservedTime& seed,
-                                       const QVector<ReservedTime>& known,
-                                       QWidget* parent)
-    : QDialog(parent)
+ReservedForm::ReservedForm(const ReservedTime& seed,
+                           const QVector<ReservedTime>& known,
+                           QWidget* parent)
+    : QWidget(parent)
     , m_seed(seed)
+    , m_startDate(seed.startDate.isValid() ? seed.startDate
+                                           : QDate::currentDate())
+    , m_endDate(seed.endDate)
 {
-    setWindowTitle(seed.id.isEmpty() ? tr("Reserve time")
-                                     : tr("Edit reserved time"));
-    setMinimumWidth(shell::onPhone() ? 0 : 380);
+    const bool phone = shell::onPhone();
 
+    // C34: 12 between groups. Rows inside a group sit in their own layout
+    // with 8. No stretch anywhere: a shorter form makes a shorter sheet.
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(18, 16, 18, 14);
-    layout->setSpacing(8);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
 
-    // ---- C22: reuse chips -------------------------------------------------
+    // ---- C22: reuse chips, one line that scrolls sideways (C43) -----------
     // Derived from what is already reserved, never a stored list of
     // "templates": one chip per distinct name-and-hours. Only on a NEW
     // reserved time - an edit already has its name and hours.
     if (seed.id.isEmpty()) {
-        auto* chips = new QHBoxLayout;
+        auto* strip = new QWidget(this);
+        auto* chips = new QHBoxLayout(strip);
+        chips->setContentsMargins(0, 0, 0, 0);
         chips->setSpacing(6);
         QSet<QString> seen;
         int shown = 0;
@@ -72,7 +63,7 @@ ReservedTimeDialog::ReservedTimeDialog(const ReservedTime& seed,
                 QStringLiteral("%1 %2-%3").arg(
                     k.title, reserved::clock(k.startMinutes),
                     reserved::clock(k.endMinutes)),
-                this);
+                strip);
             chip->setObjectName(QStringLiteral("quiet"));
             chip->setProperty("reuseChip", true);
             const QString title = k.title;
@@ -84,22 +75,36 @@ ReservedTimeDialog::ReservedTimeDialog(const ReservedTime& seed,
             chips->addWidget(chip);
         }
         chips->addStretch(1);
-        if (shown > 0)
-            layout->addLayout(chips);
-        else
-            delete chips; // never given a parent, so it is ours to free
+        if (shown > 0) {
+            auto* host = new QScrollArea(this);
+            host->setWidget(strip);
+            host->setWidgetResizable(true);
+            host->setFrameShape(QFrame::NoFrame);
+            host->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            host->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            // setWidget() turns on the child's autoFillBackground.
+            strip->setAutoFillBackground(false);
+            host->viewport()->setAutoFillBackground(false);
+            // A scroll area's height hint is a guess; pin it to its row.
+            host->setFixedHeight(strip->sizeHint().height());
+            QScroller::grabGesture(host->viewport(), QScroller::TouchGesture);
+            layout->addWidget(host);
+        } else {
+            // hide() before deleteLater(): it has a parent, so until the
+            // deferred delete runs it would paint at (0,0).
+            strip->hide();
+            strip->deleteLater();
+        }
     }
 
-    // ---- C21: name, from-to, repeats and days, until ----------------------
-    layout->addWidget(caption(tr("NAME"), this));
+    // ---- name ---------------------------------------------------------------
     m_name = new QLineEdit(seed.title, this);
     m_name->setObjectName(QStringLiteral("reservedName"));
-    m_name->setPlaceholderText(tr("Work"));
+    m_name->setPlaceholderText(tr("Name, like Work"));
     layout->addWidget(m_name);
 
-    layout->addSpacing(4);
-    layout->addWidget(caption(tr("FROM - TO"), this));
-    m_time = new TimeRangeEdit(this);
+    // ---- hours (C37 to C39) -------------------------------------------------
+    m_time = new TimeRangeEdit(TimeRangeEdit::Look::Tiles, this);
     m_time->setFieldNames(QStringLiteral("reservedStartTime"),
                           QStringLiteral("reservedEndTime"));
     m_time->setRange(seed.endMinutes > seed.startMinutes ? seed.startMinutes
@@ -108,125 +113,207 @@ ReservedTimeDialog::ReservedTimeDialog(const ReservedTime& seed,
                                                          : 17 * 60);
     layout->addWidget(m_time);
 
-    layout->addSpacing(4);
-    layout->addWidget(caption(tr("REPEATS"), this));
-    m_repeat = new QComboBox(this);
-    m_repeat->setObjectName(QStringLiteral("reservedRepeatCombo"));
-    m_repeat->addItem(tr("Does not repeat")); // index == int(Task::Repeat)
-    m_repeat->addItem(tr("Daily"));
-    m_repeat->addItem(tr("Weekly"));
-    m_repeat->addItem(tr("Monthly"));
-    m_repeat->addItem(tr("Yearly"));
-    m_repeat->setCurrentIndex(int(seed.repeat));
-    layout->addWidget(m_repeat);
+    // ---- repeat: five chips (C44) -------------------------------------------
+    auto* repeatGroup = new QVBoxLayout;
+    repeatGroup->setSpacing(8);
+    auto* repeatRow = new QHBoxLayout;
+    repeatRow->setSpacing(4);
+    const QString repeatNames[] = {tr("Once"), tr("Daily"), tr("Weekly"),
+                                   tr("Monthly"), tr("Yearly")};
+    for (int i = 0; i < 5; ++i) { // index == int(Task::Repeat)
+        auto* chip = new QPushButton(repeatNames[i], this);
+        chip->setObjectName(QStringLiteral("reservedRepeat%1").arg(i));
+        chip->setProperty("choice", true);
+        chip->setCheckable(true);
+        chip->setChecked(i == int(seed.repeat));
+        chip->setCursor(Qt::PointingHandCursor);
+        chip->setMinimumHeight(phone ? 44 : 30);
+        // Exactly one is chosen, and clicking the chosen one keeps it.
+        connect(chip, &QPushButton::clicked, this, [this, i]() {
+            for (int k = 0; k < m_repeat.size(); ++k)
+                m_repeat[k]->setChecked(k == i);
+            syncRepeat();
+        });
+        m_repeat.append(chip);
+        shareRowWidth(chip);
+        repeatRow->addWidget(chip, 1);
+    }
+    repeatGroup->addLayout(repeatRow);
 
     m_daysRow = new QWidget(this);
-    auto* daysLayout = new QGridLayout(m_daysRow);
+    auto* daysLayout = new QHBoxLayout(m_daysRow);
     daysLayout->setContentsMargins(0, 0, 0, 0);
-    daysLayout->setHorizontalSpacing(2);
-    daysLayout->setVerticalSpacing(2);
+    daysLayout->setSpacing(4);
     const QLocale loc;
     const QList<int> seeded = recur::effectiveWeekdays(seed.rule());
     for (int day = 1; day <= 7; ++day) {
-        auto* box = new QCheckBox(loc.dayName(day, QLocale::ShortFormat),
-                                  m_daysRow);
+        // Two letters: seven of them share a 360 screen, and "Mon" does not.
+        auto* box = new QPushButton(
+            loc.dayName(day, QLocale::ShortFormat).left(2), m_daysRow);
         box->setObjectName(QStringLiteral("reservedDay%1").arg(day));
+        box->setProperty("choice", true);
+        box->setCheckable(true);
         box->setChecked(seeded.contains(day));
+        box->setCursor(Qt::PointingHandCursor);
+        box->setMinimumHeight(phone ? 48 : 30);
         m_days.append(box);
-        daysLayout->addWidget(box, (day - 1) / 4, (day - 1) % 4);
+        shareRowWidth(box);
+        daysLayout->addWidget(box, 1);
     }
-    layout->addWidget(m_daysRow);
+    repeatGroup->addWidget(m_daysRow);
+    layout->addLayout(repeatGroup);
 
-    layout->addSpacing(4);
-    auto* firstCaption = caption(tr("FIRST DATE"), this);
-    layout->addWidget(firstCaption);
-    m_startDate = new QDateEdit(this);
-    m_startDate->setObjectName(QStringLiteral("reservedStartDate"));
-    m_startDate->setCalendarPopup(true);
-    m_startDate->setDisplayFormat(QStringLiteral("MMM d, yyyy"));
-    m_startDate->setDate(seed.startDate.isValid() ? seed.startDate
-                                                  : QDate::currentDate());
-    layout->addWidget(m_startDate);
+    // ---- the date line (C45) ------------------------------------------------
+    auto* dates = new QVBoxLayout;
+    dates->setSpacing(8);
+    m_fromRow = new QPushButton(this);
+    m_fromRow->setObjectName(QStringLiteral("reservedFromRow"));
+    m_fromRow->setProperty("dateRow", true);
+    m_fromRow->setCursor(Qt::PointingHandCursor);
+    m_fromRow->setMinimumHeight(phone ? 48 : 32);
+    connect(m_fromRow, &QPushButton::clicked, this,
+            [this]() { pickDate(false); });
+    dates->addWidget(m_fromRow);
 
-    layout->addSpacing(4);
-    auto* untilCaption = caption(tr("UNTIL"), this);
-    layout->addWidget(untilCaption);
-    m_noEnd = new QCheckBox(tr("No end date"), this);
-    m_noEnd->setObjectName(QStringLiteral("reservedNoEnd"));
-    m_noEnd->setChecked(!seed.endDate.isValid());
-    m_endDate = new QDateEdit(this);
-    m_endDate->setObjectName(QStringLiteral("reservedEndDate"));
-    m_endDate->setCalendarPopup(true);
-    m_endDate->setDisplayFormat(QStringLiteral("MMM d, yyyy"));
-    m_endDate->setDate(seed.endDate.isValid()
-                           ? seed.endDate
-                           : m_startDate->date().addMonths(4));
-    m_endDate->setEnabled(!m_noEnd->isChecked());
-    connect(m_noEnd, &QCheckBox::toggled, m_endDate, &QWidget::setDisabled);
-    layout->addWidget(m_noEnd);
-    layout->addWidget(m_endDate);
-
-    // The day boxes belong to Weekly, and "until" to a rule that repeats:
-    // a single dated day has neither.
-    const auto syncRepeat = [this, untilCaption]() {
-        const int repeat = m_repeat->currentIndex();
-        m_daysRow->setVisible(repeat == int(Task::Repeat::Weekly));
-        const bool repeats = repeat != int(Task::Repeat::None);
-        untilCaption->setVisible(repeats);
-        m_noEnd->setVisible(repeats);
-        m_endDate->setVisible(repeats);
-    };
-    connect(m_repeat, &QComboBox::currentIndexChanged, this, syncRepeat);
-    syncRepeat();
+    m_untilHost = new QWidget(this);
+    auto* untilLayout = new QHBoxLayout(m_untilHost);
+    untilLayout->setContentsMargins(0, 0, 0, 0);
+    untilLayout->setSpacing(6);
+    m_untilRow = new QPushButton(m_untilHost);
+    m_untilRow->setObjectName(QStringLiteral("reservedUntilRow"));
+    m_untilRow->setProperty("dateRow", true);
+    m_untilRow->setCursor(Qt::PointingHandCursor);
+    m_untilRow->setMinimumHeight(phone ? 48 : 32);
+    connect(m_untilRow, &QPushButton::clicked, this,
+            [this]() { pickDate(true); });
+    // U+00D7: a mark the phone is known to draw.
+    m_untilClear = new QPushButton(QString(QChar(0x00D7)), m_untilHost);
+    m_untilClear->setObjectName(QStringLiteral("reservedUntilClear"));
+    m_untilClear->setProperty("dateRow", true);
+    m_untilClear->setToolTip(tr("No end date"));
+    m_untilClear->setCursor(Qt::PointingHandCursor);
+    m_untilClear->setFixedWidth(phone ? 48 : 32);
+    m_untilClear->setMinimumHeight(phone ? 48 : 32);
+    connect(m_untilClear, &QPushButton::clicked, this, [this]() {
+        m_endDate = QDate();
+        syncDates();
+    });
+    shareRowWidth(m_fromRow);
+    shareRowWidth(m_untilRow);
+    untilLayout->addWidget(m_untilRow, 1);
+    untilLayout->addWidget(m_untilClear);
+    dates->addWidget(m_untilHost);
+    layout->addLayout(dates);
 
     // The refusal is said HERE, in the domain's own words, and not in a
     // message box stacked on a dialog.
     m_why = new QLabel(this);
     m_why->setObjectName(QStringLiteral("reservedWhy"));
     m_why->setWordWrap(true);
-    m_why->setStyleSheet(
-        QStringLiteral("color:%1;").arg(theme::danger().name()));
     m_why->hide();
     layout->addWidget(m_why);
 
-    layout->addSpacing(8);
-    auto* buttons = new QHBoxLayout;
-    auto* cancel = new QPushButton(tr("Cancel"), this);
-    auto* save = new QPushButton(tr("Save"), this);
-    save->setObjectName("primary");
-    save->setDefault(true);
-    buttons->addStretch(1);
-    buttons->addWidget(cancel);
-    buttons->addWidget(save);
-    layout->addLayout(buttons);
+    // This widget's own sheet. The property selectors keep it to the chips
+    // and rows made here; the hours control brings its own.
+    setStyleSheet(QStringLiteral(
+        "QPushButton[choice=\"true\"] { background:#FFFFFF;"
+        "  border:1px solid %1; border-radius:9px; padding:4px 2px;"
+        "  color:%2; font-weight:600; }"
+        "QPushButton[choice=\"true\"]:checked { background:%3;"
+        "  border-color:%3; color:white; }"
+        "QPushButton[dateRow=\"true\"] { background:#FFFFFF;"
+        "  border:1px solid %1; border-radius:9px; padding:4px 12px;"
+        "  text-align:left; font-weight:600; }"
+        "QPushButton#reservedUntilClear { padding:4px 0; text-align:center;"
+        "  color:%2; }"
+        "QLabel#reservedWhy { color:%4; }")
+        .arg(theme::line().name(), theme::inkSoft().name(),
+             theme::focus().name(), theme::danger().name()));
 
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-    connect(save, &QPushButton::clicked, this, [this]() {
-        const QString why = problem();
-        if (why.isEmpty()) {
-            accept();
-            return;
-        }
-        m_why->setText(why);
-        m_why->show();
-    });
-
-    if (seed.title.isEmpty())
-        m_name->setFocus();
+    syncRepeat();
 }
 
-ReservedTime ReservedTimeDialog::chosen() const
+void ReservedForm::syncRepeat()
+{
+    // The day buttons belong to Weekly, and "until" to a rule that repeats:
+    // a single dated day has neither.
+    const Task::Repeat repeat = chosen().repeat;
+    m_daysRow->setVisible(repeat == Task::Repeat::Weekly);
+    m_untilHost->setVisible(repeat != Task::Repeat::None);
+    syncDates();
+}
+
+void ReservedForm::syncDates()
+{
+    const QLocale loc;
+    const QString day =
+        loc.toString(m_startDate, QStringLiteral("ddd d MMM yyyy"));
+    const bool repeats = chosen().repeat != Task::Repeat::None;
+    m_fromRow->setText(repeats ? tr("From  %1").arg(day)
+                               : tr("On  %1").arg(day));
+    m_untilRow->setText(
+        m_endDate.isValid()
+            ? tr("Until  %1").arg(
+                  loc.toString(m_endDate, QStringLiteral("ddd d MMM yyyy")))
+            : tr("Until  no end"));
+    m_untilClear->setVisible(m_endDate.isValid());
+}
+
+void ReservedForm::pickDate(bool until)
+{
+    // A calendar in a small dialog of its own. open(), never exec() (UX-3):
+    // this function returns at once and the answer arrives in the lambda,
+    // which is why the lambda copies `until` and reaches the dialog through
+    // the pointer Qt keeps valid for as long as the connection lives.
+    auto* dialog = new QDialog(window());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(until ? tr("Until") : tr("Date"));
+    dialog->setProperty("compactFit", "card");
+    auto* column = new QVBoxLayout(dialog);
+    auto* calendar = new QCalendarWidget(dialog);
+    calendar->setObjectName(QStringLiteral("reservedCalendar"));
+    calendar->setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);
+    calendar->setSelectedDate(
+        until ? (m_endDate.isValid() ? m_endDate : m_startDate.addMonths(4))
+              : m_startDate);
+    if (until)
+        calendar->setMinimumDate(m_startDate);
+    column->addWidget(calendar);
+    auto* buttons = new QHBoxLayout;
+    auto* cancel = new QPushButton(tr("Cancel"), dialog);
+    auto* ok = new QPushButton(tr("OK"), dialog);
+    ok->setObjectName(QStringLiteral("primary"));
+    buttons->addStretch(1);
+    buttons->addWidget(cancel);
+    buttons->addWidget(ok);
+    column->addLayout(buttons);
+    connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
+    connect(ok, &QPushButton::clicked, dialog, &QDialog::accept);
+    connect(dialog, &QDialog::accepted, this, [this, calendar, until]() {
+        if (until) {
+            m_endDate = calendar->selectedDate();
+        } else {
+            m_startDate = calendar->selectedDate();
+            if (m_endDate.isValid() && m_endDate < m_startDate)
+                m_endDate = QDate(); // an end before the start is no end
+        }
+        syncDates();
+    });
+    dialog->open();
+}
+
+ReservedTime ReservedForm::chosen() const
 {
     ReservedTime out = m_seed; // carries id, skipDates and taskLinks
     out.title        = m_name->text().trimmed();
     out.startMinutes = m_time->startMinutes();
     out.endMinutes   = m_time->endMinutes();
-    out.repeat       = Task::Repeat(m_repeat->currentIndex());
-    out.startDate    = m_startDate->date();
-    out.endDate      = (out.repeat == Task::Repeat::None
-                        || m_noEnd->isChecked())
-                           ? QDate()
-                           : m_endDate->date();
+    out.repeat       = Task::Repeat::None;
+    for (int i = 0; i < m_repeat.size(); ++i)
+        if (m_repeat[i]->isChecked())
+            out.repeat = Task::Repeat(i);
+    out.startDate    = m_startDate;
+    out.endDate      = out.repeat == Task::Repeat::None ? QDate() : m_endDate;
     out.weekdays.clear();
     if (out.repeat == Task::Repeat::Weekly)
         for (int i = 0; i < m_days.size(); ++i)
@@ -235,11 +322,103 @@ ReservedTime ReservedTimeDialog::chosen() const
     return out;
 }
 
-QString ReservedTimeDialog::problem() const
+QString ReservedForm::problem() const
 {
     // No rule of its own: reserved::problemWith is the judgement, and
     // AppData's doors ask the same function.
     return reserved::problemWith(chosen());
+}
+
+bool ReservedForm::check()
+{
+    const QString why = problem();
+    m_why->setText(why);
+    m_why->setVisible(!why.isEmpty());
+    return why.isEmpty();
+}
+
+void ReservedForm::setHours(int startMinutes, int endMinutes)
+{
+    m_time->setRange(startMinutes, endMinutes);
+}
+
+int ReservedForm::startMinutes() const { return m_time->startMinutes(); }
+int ReservedForm::endMinutes() const { return m_time->endMinutes(); }
+
+// ---------------------------------------------------------------------------
+
+ReservedTimeDialog::ReservedTimeDialog(const ReservedTime& seed,
+                                       const QVector<ReservedTime>& known,
+                                       QWidget* parent)
+    : QDialog(parent)
+{
+    const bool phone = shell::onPhone();
+    setWindowTitle(seed.id.isEmpty() ? tr("Reserve time")
+                                     : tr("Edit reserved time"));
+    setMinimumWidth(phone ? 0 : 380);
+    makeBottomSheet(this); // C33; nothing on a desktop
+
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(16, 14, 16, 14);
+    layout->setSpacing(12);
+
+    // C35: one line, the title and the close mark.
+    auto* header = new QHBoxLayout;
+    auto* title = new QLabel(windowTitle(), this);
+    title->setObjectName(QStringLiteral("h2"));
+    header->addWidget(title, 1);
+    if (phone) {
+        auto* close = new QPushButton(QString(QChar(0x00D7)), this);
+        close->setObjectName(QStringLiteral("pickClose"));
+        close->setFixedSize(32, 32);
+        connect(close, &QPushButton::clicked, this, &QDialog::reject);
+        header->addWidget(close);
+    }
+    layout->addLayout(header);
+
+    m_form = new ReservedForm(seed, known, this);
+    if (phone) {
+        // The keyboard takes half the room; the form scrolls above it.
+        auto* scroll = new FitScrollArea(this);
+        scroll->setWidget(m_form);
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_form->setAutoFillBackground(false);
+        scroll->viewport()->setAutoFillBackground(false);
+        makeTouchScrollable(scroll);
+        layout->addWidget(scroll, 1);
+    } else {
+        layout->addWidget(m_form);
+    }
+
+    auto* buttons = new QHBoxLayout;
+    auto* save = new QPushButton(tr("Save"), this);
+    save->setObjectName("primary");
+    save->setDefault(true);
+    if (phone) {
+        // C46: one button. The close mark, Back and the chevron cancel.
+        save->setMinimumHeight(48);
+        buttons->addWidget(save, 1);
+    } else {
+        auto* cancel = new QPushButton(tr("Cancel"), this);
+        cancel->setObjectName(QStringLiteral("reservedCancel"));
+        connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+        buttons->addStretch(1);
+        buttons->addWidget(cancel);
+        buttons->addWidget(save);
+    }
+    layout->addLayout(buttons);
+
+    connect(save, &QPushButton::clicked, this, [this]() {
+        if (m_form->check())
+            accept();
+    });
+
+    // C47: no keyboard on opening a sheet. A desktop has none to raise.
+    if (!phone && seed.title.isEmpty())
+        m_form->findChild<QLineEdit*>(QStringLiteral("reservedName"))
+            ->setFocus();
 }
 
 // ===========================================================================
@@ -254,18 +433,29 @@ ReservedSheet::ReservedSheet(AppData* data, const QString& reservedId,
     , m_date(date)
     , m_minute(minuteTapped)
 {
+    const bool phone = shell::onPhone();
     setWindowTitle(tr("Reserved"));
-    setMinimumWidth(shell::onPhone() ? 0 : 360);
+    setMinimumWidth(phone ? 0 : 360);
+    makeBottomSheet(this); // C48: the same sheet as the plan pop-up
 
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(18, 16, 18, 14);
+    layout->setContentsMargins(16, 14, 16, 14);
     layout->setSpacing(8);
 
+    auto* header = new QHBoxLayout;
     m_title = new QLabel(this);
     m_title->setObjectName(QStringLiteral("reservedSheetTitle"));
     m_title->setWordWrap(true);
     m_title->setStyleSheet(QStringLiteral("font-size:16px; font-weight:700;"));
-    layout->addWidget(m_title);
+    header->addWidget(m_title, 1);
+    if (phone) {
+        auto* close = new QPushButton(QString(QChar(0x00D7)), this);
+        close->setObjectName(QStringLiteral("pickClose"));
+        close->setFixedSize(32, 32);
+        connect(close, &QPushButton::clicked, this, &QDialog::reject);
+        header->addWidget(close, 0, Qt::AlignTop);
+    }
+    layout->addLayout(header);
 
     m_when = new QLabel(this);
     m_when->setObjectName(QStringLiteral("reservedSheetWhen"));
@@ -306,28 +496,36 @@ ReservedSheet::ReservedSheet(AppData* data, const QString& reservedId,
     layout->addWidget(m_linkBox);
 
     // ---- the actions ------------------------------------------------------
-    layout->addSpacing(6);
-    const auto action = [this, layout](const QString& text, const char* name,
-                                       const char* style,
-                                       void (ReservedSheet::*signal)()) {
+    // C48: the one thing most taps are for is the full-width button; the
+    // three quieter actions share one row under it.
+    layout->addSpacing(4);
+    auto* quietRow = new QHBoxLayout;
+    quietRow->setSpacing(8);
+    const auto action = [this, phone](const QString& text, const char* name,
+                                      const char* style,
+                                      void (ReservedSheet::*signal)()) {
         auto* b = new QPushButton(text, this);
         b->setObjectName(QLatin1String(style));
         b->setProperty("sheetAction", QLatin1String(name));
+        if (phone)
+            b->setMinimumHeight(48);
         // accept() FIRST, then the signal: the page's answer may open the
         // next dialog, and it should not open under this one.
         connect(b, &QPushButton::clicked, this, [this, signal]() {
             accept();
             emit (this->*signal)();
         });
-        layout->addWidget(b);
         return b;
     };
-    action(tr("Plan a block here"), "plan", "primary",
-           &ReservedSheet::planHereRequested);
-    action(tr("Edit"), "edit", "quiet", &ReservedSheet::editRequested);
-    action(tr("Free this day"), "free", "quiet",
-           &ReservedSheet::freeDayRequested);
-    action(tr("Delete"), "delete", "danger", &ReservedSheet::deleteRequested);
+    layout->addWidget(action(tr("Plan a block here"), "plan", "primary",
+                             &ReservedSheet::planHereRequested));
+    quietRow->addWidget(
+        action(tr("Edit"), "edit", "quiet", &ReservedSheet::editRequested), 1);
+    quietRow->addWidget(action(tr("Free this day"), "free", "quiet",
+                               &ReservedSheet::freeDayRequested), 1);
+    quietRow->addWidget(action(tr("Delete"), "delete", "quiet",
+                               &ReservedSheet::deleteRequested), 1);
+    layout->addLayout(quietRow);
 
     connect(m_data, &AppData::changed, this, &ReservedSheet::refresh);
     refresh();

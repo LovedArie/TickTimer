@@ -888,16 +888,12 @@ void PlannerPage::planAt(QDate date, int slotIndex)
         case PickActivityDialog::Kind::AdHoc:
             m_data->addAdHocEvent(date, start, end, dialog->enteredTitle());
             break;
-        case PickActivityDialog::Kind::Reserved: {
-            // The switch at the top was flipped: the same slot, the other
-            // form. Seeded with the day and the hours the picker held.
-            ReservedTime seed;
-            seed.startDate    = date;
-            seed.startMinutes = start;
-            seed.endMinutes   = end;
-            openReservedForm(seed);
+        case PickActivityDialog::Kind::Reserved:
+            // The other side of the same pop-up (C32). The form already
+            // asked reserved::problemWith; the door asks it again, because
+            // the door is the rule and the form is only glass.
+            m_data->addReservedTime(dialog->chosenReserved());
             break;
-        }
         case PickActivityDialog::Kind::None:
             break; // accepted with no choice can't happen, but be exhaustive
         }

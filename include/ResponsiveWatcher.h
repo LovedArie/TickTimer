@@ -197,6 +197,11 @@ extern const char* const kModeProperty;
 //                     it vertically. For dialogs you type one line into
 //                     rather than work inside; filling the screen for those
 //                     wastes the whole page on a single field.
+//   "bottom"        — full WIDTH, natural HEIGHT (at most 9/10 of the room),
+//                     fixed to the bottom edge, and re-fitted when its
+//                     content changes height. The plan pop-up and the
+//                     reserved-time surfaces (UI_SPEC.md C33). Asked for
+//                     through makeBottomSheet() in Widgets.h.
 //   "none"          — leave it entirely alone (a deliberately small floater).
 //
 // WHY A DECLARATION AND NOT A MEASUREMENT, since the measurement is the

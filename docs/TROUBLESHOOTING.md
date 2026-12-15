@@ -3084,7 +3084,9 @@ font covers far less than a desktop font, and the character was chosen by
 how it looked in an editor rather than from what the app had already been
 seen to draw. U+27F3 (⟳) is one of these; it was drawn on every repeat chip
 from v19.10 and rendered as a box on every phone for eleven versions,
-because the chip had never been read on a device.
+because the chip had never been read on a device. U+2610 (☐) is another: it
+stood before every task in the block picker until 31.3.0 was read on the
+phone, and the row now says "task" in words.
 
 **FIX**
 Drop the glyph, or swap it for one this app has been SEEN to render — ▼
@@ -3433,3 +3435,49 @@ rest longer than every timer the widgets run, then move in small steps
 the device, read its log first: `adb logcat -d | findstr ticktimer.pinch`
 prints "two fingers down", "pinch begins", "pinch ends" or the reason for
 a refusal.
+
+---
+
+### The length pills in the block picker read "1m 2m 3m 4m"
+
+**SYMPTOM**
+In 31.3.0 the four shortcut pills under the hours read 1m, 2m, 3m, 4m. They
+still set 30 minutes, 1 hour, 1 hour 30 and 2 hours.
+
+**CAUSE**
+`durationLabel(int)` took a count of half-hour rows until a block could be
+7h15 long; then it took minutes (EM-3). The picker went on passing the
+count. Both are `int`, so nothing refused it, and no test read the labels.
+
+**FIX**
+`buildDurationPills` passes `slotCount * plan::kSlotMinutes`.
+
+**PREVENT**
+When a function's unit changes, rename the function, so every caller stops
+compiling and is looked at. `theDesktopPickerNamesItsPillsAndKeepsItsFullList`
+reads the four labels.
+
+---
+
+### A bottom sheet on the phone has no background: the page shows through it
+
+**SYMPTOM**
+The plan pop-up's buttons and text float over the calendar. The sheet has
+the right size and place, and nothing behind its controls.
+
+**CAUSE**
+The sheet is a translucent window, for its rounded top corners.
+`WA_TranslucentBackground` also sets `WA_NoSystemBackground`. A style
+sheet's `background` on a top-level widget is painted in the
+system-background pass, so with that attribute it is never painted. A
+picture taken with `QWidget::grab()` hides the fault, because `grab()`
+fills the picture before it renders.
+
+**FIX**
+Paint the background yourself. `BottomSheetPainter` (`Widgets.h`) is an
+event filter on the dialog's `Paint` event; `makeBottomSheet()` installs it.
+
+**PREVENT**
+A window with `WA_TranslucentBackground` is looked at on a device, or with
+the real platform plugin, before it is called done. `QA_CHECKLIST.md`
+section 9 has the line.

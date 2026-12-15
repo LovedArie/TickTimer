@@ -297,6 +297,20 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
   `repeatChip()` in `Task.h`, and carries no glyph at all. The general rule
   it re-proves: reuse a codepoint the app already draws (▼ U+25BC, ×
   U+00D7, ≡ U+2261 are proven) rather than the nicest-looking one.
+  **U+2610 (☐) is not renderable either**: it stood before every task in
+  the block picker until 31.3.0 was read on the device. A task says "task"
+  in words now (`PickActivityDialog`, UI_SPEC C42, C49).
+- **A count and a length are both `int`, and the compiler cannot tell
+  them apart.** `durationLabel()` changed from half-hour rows to minutes
+  (EM-3); one caller kept passing rows and 31.3.0 shipped length pills
+  that read "1m 2m 3m 4m". When a function's UNIT changes, rename it, as
+  with a predicate whose meaning changes, so every caller stops compiling.
+- **`WA_TranslucentBackground` silently removes a style sheet's
+  background.** It sets `WA_NoSystemBackground`, and QSS paints a
+  top-level's `background` only inside the system-background pass, so a
+  rounded sheet styled that way is fully see-through on a device.
+  Offscreen `grab()` fills first and shows nothing wrong. Paint it
+  yourself: `BottomSheetPainter` in `Widgets.h` (UI_SPEC C33).
 - Never name an identifier `slots`, `signals`, or `emit`.
 - **An access specifier inside `signals:` silently ENDS the signals.** Adding
   `protected:` above an existing signal turned `eventResized` into a private

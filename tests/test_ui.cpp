@@ -5762,27 +5762,199 @@ private slots:
         QCOMPARE(fitted.size(), room.size());
         fitted.close();
 
-        // ...and the OTHER answer, added in v30.7. A dialog that sits over
-        // content the user is still reading asks for "card" and gets its
-        // natural size, inset and centred — the planner stays visible behind
-        // the question about it.
+        // ...and the OTHER answer. A dialog that sits over content the
+        // user is still reading does not take the screen. Since UI_SPEC C33
+        // the plan pop-up says "bottom": full width, as tall as its content
+        // and never more than nine tenths of the room, on the bottom edge.
         //
-        // The pairing is the point: these two assertions together are why
-        // the fit is DECLARED and not measured. LoginDialog's minimum is
-        // 234px, so a "shrink to content" rule would hand it the 234px
-        // floating panel that full-screen fitting was introduced to cure,
-        // and this file would have one passing test and one silent
-        // regression.
-        PickActivityDialog card(&data, QDate(2026, 7, 15), 2);
-        card.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&card));
+        // The pairing is the point: these assertions and the login's above
+        // are why the fit is DECLARED and not measured. LoginDialog's
+        // minimum is 234px, so a "shrink to content" rule would hand it the
+        // floating panel that full-screen fitting was introduced to cure.
+        const QString cat2 = data.addCategory("Sport", QColor("#2F7E6E"));
+        data.addActivity("Gym", cat2);
+        PickActivityDialog sheet(&data, QDate(2026, 7, 15), 2);
+        sheet.setOffersReserved(true);
+        sheet.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sheet));
         QTest::qWait(1);
-        QVERIFY2(card.width() < room.width() || card.height() < room.height(),
-                 "a 'card' dialog still filled the whole screen");
-        QVERIFY2(card.size().width() <= room.width()
-                     && card.size().height() <= room.height(),
-                 "a 'card' dialog grew past the screen it was fitted to");
-        card.close();
+        QCOMPARE(sheet.width(), room.width());
+        QCOMPARE(sheet.geometry().bottom(), room.bottom());
+        QVERIFY2(sheet.height() <= room.height() * 9 / 10,
+                 "a bottom sheet took more than nine tenths of the screen");
+        QVERIFY2(sheet.height() <= sheet.sizeHint().height(),
+                 "a bottom sheet is taller than its content");
+
+        // It FOLLOWS its content: the Reserved side has a different height,
+        // and the sheet stays on the bottom edge with it.
+        const int blockHeight = sheet.height();
+        sheet.showSide(true);
+        QTest::qWait(20);
+        QCOMPARE(sheet.geometry().bottom(), room.bottom());
+        QVERIFY(sheet.height() <= room.height() * 9 / 10);
+        QVERIFY2(sheet.height() != blockHeight
+                     || sheet.height() == room.height() * 9 / 10,
+                 "the sheet kept its first height when its content changed");
+        // C46: one button on a phone. No Cancel.
+        for (QPushButton* b : sheet.findChildren<QPushButton*>())
+            QVERIFY(!b->property("pickCancel").toBool());
+        sheet.close();
+    }
+
+    // UI_SPEC C41, C42, C49 - what the phone's plan pop-up lists.
+    void thePhonePickerSuggestsFiveSearchesAndCanShowEverything()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        QStringList activities;
+        for (int i = 0; i < 8; ++i)
+            activities << data.addActivity(QStringLiteral("Course %1").arg(i),
+                                           cat);
+        const QString essay =
+            data.addTask("Write the essay", cat, QDate(2026, 7, 20));
+        // Seven of them were planned, on seven past days.
+        const QDate today = QDate::currentDate();
+        for (int i = 0; i < 7; ++i)
+            QVERIFY(!data.addEvent(today.addDays(-i - 1), 9 * 60, 10 * 60,
+                                   activities[i]).isEmpty());
+
+        const auto rows = [](PickActivityDialog& pick) {
+            QStringList out;
+            auto* list =
+                pick.findChild<QListWidget*>(QStringLiteral("pickList"));
+            for (int i = 0; list && i < list->count(); ++i)
+                out << list->item(i)->text();
+            return out;
+        };
+
+        PickActivityDialog pick(&data, today, 2);
+        // Five suggestions, newest first, and the door to the rest.
+        QStringList shown = rows(pick);
+        QCOMPARE(shown.size(), 6);
+        QCOMPARE(shown.first(), QStringLiteral("Course 0"));
+        QCOMPARE(shown.last(), QStringLiteral("All activities and tasks"));
+
+        // Typing searches every activity and every open task.
+        auto* field = pick.findChild<QLineEdit*>();
+        QVERIFY(field);
+        field->setText(QStringLiteral("essay"));
+        shown = rows(pick);
+        QCOMPARE(shown.size(), 2);
+        QCOMPARE(shown.first(), QStringLiteral("Write the essay"));
+        field->setText(QStringLiteral("course 7")); // never planned, still found
+        QCOMPARE(rows(pick).first(), QStringLiteral("Course 7"));
+        field->clear();
+        QCOMPARE(rows(pick).size(), 6);
+
+        // The last row opens everything, and then there is no last row.
+        auto* list = pick.findChild<QListWidget*>(QStringLiteral("pickList"));
+        emit list->itemClicked(list->item(list->count() - 1));
+        QTRY_VERIFY(rows(pick).size() > 6);
+        shown = rows(pick);
+        QVERIFY(shown.contains(QStringLiteral("Course 7")));
+        QVERIFY(shown.contains(QStringLiteral("Write the essay")));
+        QVERIFY(!shown.contains(QStringLiteral("All activities and tasks")));
+        // C49: no row carries the box glyph Android cannot draw; a task
+        // says so in words (C42).
+        for (int i = 0; i < list->count(); ++i) {
+            QVERIFY(!list->item(i)->text().contains(QChar(0x2610)));
+            if (list->item(i)->text() == QStringLiteral("Write the essay"))
+                QVERIFY(list->item(i)->data(Qt::UserRole + 2).toString()
+                            .startsWith(QStringLiteral("task")));
+        }
+        // The list does not scroll by itself on a phone: the sheet does.
+        QCOMPARE(list->height(), list->maximumHeight());
+
+        // A planner with nothing planned gets the full list at once.
+        AppData fresh;
+        const QString c2 = fresh.addCategory("Home", QColor("#2F7E6E"));
+        fresh.addActivity("Cook", c2);
+        PickActivityDialog first(&fresh, today, 2);
+        QVERIFY(rows(first).contains(QStringLiteral("Cook")));
+        QVERIFY(!rows(first).contains(QStringLiteral("All activities and tasks")));
+    }
+
+    // The two bugs seen on the phone in 31.3.0, and D24.
+    void theDesktopPickerNamesItsPillsAndKeepsItsFullList()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        for (int i = 0; i < 8; ++i)
+            data.addActivity(QStringLiteral("Course %1").arg(i), cat);
+        data.addTask("Write the essay", cat, QDate());
+
+        PickActivityDialog pick(&data, QDate(2026, 7, 15), 2);
+        // The pills say minutes. They read "1m 2m 3m 4m" in 31.3.0.
+        QStringList pills;
+        for (QPushButton* b : pick.findChildren<QPushButton*>())
+            if (b->property("pickPill").isValid())
+                pills << b->text();
+        QCOMPARE(pills, (QStringList{QStringLiteral("30m"), QStringLiteral("1h"),
+                                     QStringLiteral("1h 30m"),
+                                     QStringLiteral("2h")}));
+
+        // Every activity and the task, with the header, and no glyph.
+        auto* list = pick.findChild<QListWidget*>(QStringLiteral("pickList"));
+        QVERIFY(list);
+        QCOMPARE(list->count(), 1 + 8 + 1);
+        for (int i = 0; i < list->count(); ++i)
+            QVERIFY(!list->item(i)->text().contains(QChar(0x2610)));
+        QCOMPARE(list->item(list->count() - 1)->text(),
+                 QStringLiteral("Write the essay"));
+    }
+
+    // UI_SPEC C37, C38 - the hours as tiles with step buttons.
+    void theHourTilesStepTheChosenTileAndStayInsideTheDay()
+    {
+        TimeRangeEdit hours(TimeRangeEdit::Look::Tiles);
+        hours.setFieldNames(QStringLiteral("from"), QStringLiteral("to"));
+        hours.setRange(6 * 60 + 15, 13 * 60 + 30);
+        auto* length = hours.findChild<QLabel*>(QStringLiteral("hourLength"));
+        QVERIFY(length);
+        QCOMPARE(length->text(), QStringLiteral("7 h 15 min"));
+
+        QSignalSpy changed(&hours, &TimeRangeEdit::rangeChanged);
+        // To is the chosen tile to begin with.
+        QCOMPARE(hours.selectedTile(), 1);
+        QPushButton* plusQuarter = nullptr;
+        for (QPushButton* b : hours.findChildren<QPushButton*>())
+            if (b->property("stepMinutes").toInt() == 15)
+                plusQuarter = b;
+        QVERIFY(plusQuarter);
+        plusQuarter->click();
+        QCOMPARE(hours.endMinutes(), 13 * 60 + 45);
+        QCOMPARE(hours.startMinutes(), 6 * 60 + 15);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(length->text(), QStringLiteral("7 h 30 min"));
+
+        hours.selectTile(0);
+        hours.stepSelected(-60);
+        QCOMPARE(hours.startMinutes(), 5 * 60 + 15);
+        hours.stepSelected(-600); // clamped to the day, never wrapped
+        QCOMPARE(hours.startMinutes(), 0);
+
+        hours.selectTile(1);
+        hours.setRange(22 * 60, 23 * 60 + 45);
+        hours.stepSelected(60);
+        QCOMPARE(hours.endMinutes(), 24 * 60); // midnight is the end
+        QCOMPARE(length->text(), QStringLiteral("2 h"));
+
+        // D25: Up in a tile is a quarter of an hour, not one minute.
+        auto* from = hours.findChild<QTimeEdit*>(QStringLiteral("from"));
+        QVERIFY(from);
+        from->setTime(QTime(8, 0));
+        from->stepBy(1);
+        QCOMPARE(hours.startMinutes(), 8 * 60 + 15);
+
+        // setRange() is the caller, not the user: it announces nothing.
+        const int announced = changed.size();
+        hours.setRange(9 * 60, 10 * 60);
+        QCOMPARE(changed.size(), announced);
     }
 
     // 31.2.1 — the field you tap stays above the keyboard. On a phone a
@@ -9435,12 +9607,30 @@ private slots:
         QCOMPARE(form.chosen().startDate, QDate(2026, 7, 11));
 
         // Weekly, Monday to Friday.
-        auto* repeat =
-            form.findChild<QComboBox*>(QStringLiteral("reservedRepeatCombo"));
-        QVERIFY(repeat);
-        repeat->setCurrentIndex(int(Task::Repeat::Weekly));
+        // C44: repeat is five chips, and exactly one is chosen.
+        auto* weekly = form.findChild<QPushButton*>(
+            QStringLiteral("reservedRepeat%1").arg(int(Task::Repeat::Weekly)));
+        auto* once = form.findChild<QPushButton*>(
+            QStringLiteral("reservedRepeat%1").arg(int(Task::Repeat::None)));
+        QVERIFY(weekly && once && once->isChecked());
+        auto* dayOne =
+            form.findChild<QPushButton*>(QStringLiteral("reservedDay1"));
+        auto* until =
+            form.findChild<QPushButton*>(QStringLiteral("reservedUntilRow"));
+        QVERIFY(dayOne && until);
+        // Once: no day buttons and no "until" (C45).
+        QVERIFY(!dayOne->isVisibleTo(&form));
+        QVERIFY(!until->isVisibleTo(&form));
+        weekly->click();
+        QVERIFY(weekly->isChecked() && !once->isChecked());
+        QVERIFY(dayOne->isVisibleTo(&form));
+        QVERIFY(until->isVisibleTo(&form));
+        QVERIFY2(until->text().contains(QStringLiteral("no end")),
+                 qPrintable(until->text()));
+        weekly->click(); // the chosen chip cannot be un-chosen
+        QVERIFY(weekly->isChecked());
         for (int day = 1; day <= 7; ++day)
-            form.findChild<QCheckBox*>(
+            form.findChild<QPushButton*>(
                     QStringLiteral("reservedDay%1").arg(day))
                 ->setChecked(day <= 5);
         const ReservedTime out = form.chosen();
@@ -9456,6 +9646,8 @@ private slots:
         for (QPushButton* b : edit.findChildren<QPushButton*>())
             QVERIFY(!b->property("reuseChip").toBool());
         QCOMPARE(edit.chosen().id, QStringLiteral("r1"));
+        // D24: on a desktop it is a dialog with Cancel.
+        QVERIFY(edit.findChild<QPushButton*>(QStringLiteral("reservedCancel")));
     }
 
     void theReservedSheetListsLinkedTasksAndReportsItsActions()
@@ -9617,15 +9809,56 @@ private slots:
         QVERIFY(reservedButton(plain)->isHidden()
                 || reservedButton(plain)->parentWidget()->isHidden());
 
-        // The planner's: the switch closes the dialog with Kind::Reserved,
-        // and the caller opens the other form.
+        // The planner's (C32): the switch changes the content IN PLACE.
+        // Nothing is accepted, nothing closes, and the hours come along.
         PickActivityDialog pick(&data, mon.addDays(5), 2);
         pick.setOffersReserved(true);
         QVERIFY(!reservedButton(pick)->parentWidget()->isHidden());
         QSignalSpy accepted(&pick, &QDialog::accepted);
+        auto* hours = pick.findChild<QTimeEdit*>(QStringLiteral("pickEndTime"));
+        QVERIFY(hours);
+        hours->setTime(QTime(11, 45));
+        const int from = pick.chosenStartMinutes();
         reservedButton(pick)->click();
+        QCOMPARE(accepted.size(), 0);
+        QVERIFY(pick.onReservedSide());
+        QVERIFY(reservedButton(pick)->isChecked());
+        QCOMPARE(pick.chosenReserved().startMinutes, from);
+        QCOMPARE(pick.chosenReserved().endMinutes, 11 * 60 + 45);
+        QCOMPARE(pick.chosenReserved().startDate, mon.addDays(5));
+        QVERIFY(pick.chosenReserved().id.isEmpty());
+
+        // Save with no name: refused in the form, in the domain's words.
+        QPushButton* save = nullptr;
+        QPushButton* cancel = nullptr;
+        for (QPushButton* b : pick.findChildren<QPushButton*>()) {
+            if (b->property("pickSave").toBool())
+                save = b;
+            if (b->property("pickCancel").toBool())
+                cancel = b;
+        }
+        QVERIFY(save);
+        QVERIFY2(cancel, "the desktop pop-up lost its Cancel (D24)");
+        save->click();
+        QCOMPARE(accepted.size(), 0);
+        auto* why = pick.findChild<QLabel*>(QStringLiteral("reservedWhy"));
+        QVERIFY(why && !why->text().isEmpty());
+
+        // Back to Block and over again: the hours still follow.
+        pick.showSide(false);
+        QVERIFY(!pick.onReservedSide());
+        QCOMPARE(pick.chosenEndMinutes(), 11 * 60 + 45);
+        pick.showSide(true);
+
+        // With a name it is the answer, and the caller does the writing.
+        pick.findChild<QLineEdit*>(QStringLiteral("reservedName"))
+            ->setText(QStringLiteral("On call"));
+        const int before = data.reservedTimes().size();
+        save->click();
         QCOMPARE(accepted.size(), 1);
         QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::Reserved);
+        QCOMPARE(pick.chosenReserved().title, QStringLiteral("On call"));
+        QCOMPARE(data.reservedTimes().size(), before);
 
         // Opened on reserved hours (Plan a block here): one line says so.
         PickActivityDialog inside(&data, mon, 6); // 09:00 on a work day

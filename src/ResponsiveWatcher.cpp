@@ -258,6 +258,35 @@ void fitToRoom(QDialog* dialog, const QRect& room)
         return;
     }
 
+    // ---- "bottom": a sheet fixed to the bottom edge (UI_SPEC.md C33) ------
+    // Full width, as tall as its content, never more than nine tenths of
+    // the room, so the top of the day it is about stays in view. The dialog
+    // declares it through makeBottomSheet() (Widgets.h).
+    //
+    // Fitted again whenever its content changes height (the LayoutRequest
+    // branch in the filter below): the Block / Reserved switch swaps the
+    // content in place, and a sheet that kept its first height would either
+    // clip the longer side or leave a band of nothing under the shorter.
+    if (fit == QLatin1String("bottom")) {
+        QLayout* l = dialog->layout();
+        if (l)
+            l->activate();
+        int want = dialog->sizeHint().height();
+        // A wrapped label is taller at phone width than its hint admits.
+        if (l && l->hasHeightForWidth())
+            want = qMax(want, l->totalHeightForWidth(room.width()));
+        const int cap = room.height() * 9 / 10;
+        int height = qMin(want, cap);
+        height = qMax(height, qMin(dialog->minimumSizeHint().height(), cap));
+        const QRect box(room.left(), room.bottom() + 1 - height,
+                        room.width(), height);
+        // Compared first: this also runs from LayoutRequest, and a
+        // setGeometry() that changes nothing is the way out of that loop.
+        if (dialog->geometry() != box)
+            dialog->setGeometry(box);
+        return;
+    }
+
     if (fit != QLatin1String("sheet")) {
         // NO TITLE BAR on a dialog that IS the screen (31.2.1). Android never
         // drew one, so nobody noticed that Qt for WebAssembly does: it paints
@@ -389,7 +418,11 @@ protected:
         // (Key_Back used to be answered here with dialog->reject(). It is
         // answered above, for every surface at once, through NavStack.)
 
-        if (event->type() == QEvent::Show && shell::onPhone()) {
+        // A bottom sheet follows its content. The same queued fit as Show.
+        const bool resized = event->type() == QEvent::LayoutRequest
+                             && fit == QLatin1String("bottom")
+                             && dialog->isVisible();
+        if ((event->type() == QEvent::Show || resized) && shell::onPhone()) {
             // QUEUED — the third time this project has learned the same rule.
             // A Show event arrives BEFORE the widget has been polished and
             // laid out, so sizeHint() still reflects an unstyled widget: the

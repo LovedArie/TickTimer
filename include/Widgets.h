@@ -235,6 +235,8 @@ inline QWidget* wrapLeft(QWidget* panel)
 
 #include <string_view>
 #include <QAbstractItemView>
+#include <QDialog>
+#include <QEvent>
 #include <QScrollArea>
 #include <QFormLayout>
 #include <QScroller>
@@ -322,6 +324,116 @@ inline void makeTouchScrollable(QScrollArea* area)
     // the owner had to report the same stray stripe three times.
     if (shell::onPhone())
         area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+}
+
+// "Take the share of the row you are given, whatever your text wants."
+//
+// A QPushButton's minimum width is its text plus padding, and a row of five
+// of them has a minimum of five texts. On a 360 screen that minimum is what
+// pushes a sheet's right-hand side off the edge. QSizePolicy::Ignored tells
+// the layout this widget's width hint is not a demand: with equal stretch
+// the row is then divided evenly, at any font.
+inline void shareRowWidth(QWidget* w)
+{
+    QSizePolicy policy = w->sizePolicy();
+    policy.setHorizontalPolicy(QSizePolicy::Ignored);
+    w->setSizePolicy(policy);
+    w->setMinimumWidth(0);
+}
+
+// A scroll area that asks for the size of what it holds (UI_SPEC.md C33).
+//
+// QScrollArea::sizeHint() is a guess that ignores a tall content, and its
+// minimum ignores the content on purpose: that is what lets it scroll. A
+// bottom sheet needs the first half undone and the second half kept: "as
+// tall as my content when there is room, and scrolling when there is not".
+//
+// The content's own LayoutRequest is the other half. A scroll area is a
+// layout root for its widget, so a row appearing INSIDE it changes the
+// widget's hint and tells nobody above. updateGeometry() passes it on, and
+// the dialog's layout then asks sizeHint() again.
+//
+// No Q_OBJECT: nothing for moc to describe (no signal, slot or property).
+class FitScrollArea : public QScrollArea
+{
+public:
+    using QScrollArea::QScrollArea;
+
+    QSize sizeHint() const override
+    {
+        if (!widget())
+            return QScrollArea::sizeHint();
+        const int f = 2 * frameWidth();
+        return widget()->sizeHint() + QSize(f, f);
+    }
+    QSize minimumSizeHint() const override { return QSize(0, 96); }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == widget() && event->type() == QEvent::LayoutRequest)
+            updateGeometry();
+        return QScrollArea::eventFilter(watched, event);
+    }
+};
+
+// Paints a bottom sheet's rounded background (UI_SPEC.md C33).
+//
+// WHY AN EVENT FILTER AND NOT A STYLE SHEET. Rounded corners on a WINDOW
+// need pixels the window leaves unpainted, so the window is translucent
+// (WA_TranslucentBackground). That attribute also switches on
+// WA_NoSystemBackground, and Qt paints a style sheet's background only as
+// part of the system background: the first build of this drew nothing at
+// all on the phone, and the calendar showed through the whole sheet. A
+// paintEvent() override would do it, but three different dialogs are
+// sheets; a filter gives all three the same painter without a shared base
+// class. Painting from the filter is legal because it runs INSIDE the
+// delivery of the dialog's own Paint event.
+//
+// Owned by the dialog (its QObject parent), so it dies with it.
+class BottomSheetPainter : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::Paint) {
+            auto* sheet = static_cast<QWidget*>(watched);
+            QPainter p(sheet);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(Qt::NoPen);
+            p.setBrush(theme::bg());
+            const QRectF r = sheet->rect();
+            const qreal radius = 18;
+            // Rounded at the top, square at the bottom: the rounded rect is
+            // drawn taller than the window and the window clips it.
+            p.drawRoundedRect(r.adjusted(0, 0, 0, radius), radius, radius);
+            p.setPen(QPen(theme::line(), 1));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, radius), radius,
+                              radius);
+        }
+        return QObject::eventFilter(watched, event); // never swallowed
+    }
+};
+
+// A dialog that is a BOTTOM SHEET on a phone (UI_SPEC.md C33): full width,
+// as tall as its content, fixed to the bottom edge, top corners rounded.
+// `compactFit` = "bottom" is read by the phone's dialog fitter
+// (ResponsiveWatcher). On a desktop this changes nothing at all.
+//
+// Frameless because a title bar over a sheet is the web build's close mark
+// all over again.
+inline void makeBottomSheet(QDialog* dialog)
+{
+    dialog->setProperty("compactFit", "bottom");
+    if (!shell::onPhone())
+        return;
+    dialog->setWindowFlag(Qt::FramelessWindowHint);
+    dialog->setAttribute(Qt::WA_TranslucentBackground);
+    dialog->installEventFilter(new BottomSheetPainter(dialog));
 }
 
 // The same idea for an ITEM VIEW, which is not a QScrollArea and so could not

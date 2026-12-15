@@ -21,11 +21,21 @@
 // no-OK-button rule keeps its scope — picking still confirms in one tap —
 // and the typed path gets the explicit button it always needed.
 //
+// REDRAWN, UI_SPEC.md section 9 (C32 to C49). One surface with two sides.
+// The Block / Reserved switch changes the content in place: the reserve
+// form is a widget shown here (ReservedForm), not a second dialog opened
+// after this one closes. On a phone the whole thing is a bottom sheet, the
+// long list is replaced by at most five suggestions with a search, and one
+// full-width button sits at the bottom. On a desktop it stays a dialog with
+// the full list.
+//
 // Note the dialog only COLLECTS the answer (chosenActivityId/Minutes); the
 // caller performs the actual AppData::addEvent. Dialogs that mutate data
 // behind their caller's back are a debugging nightmare — keep them as pure
 // questions.
 // ---------------------------------------------------------------------------
+
+#include "ReservedTime.h"
 
 #include <QDate>
 #include <QDialog>
@@ -47,9 +57,9 @@ public:
     // answers with a KIND plus the matching id/text — a tiny tagged result.
     // The caller switches on the kind; it never has to guess from which
     // fields happen to be empty.
-    // Reserved (RT-5, UI_SPEC C20): the person flipped the switch at the top
-    // to "Reserved". The dialog closes with this kind and the CALLER opens
-    // the reserved-time form, seeded with the times chosen here.
+    // Reserved (RT-5, UI_SPEC C20, C32): the person flipped the switch to
+    // "Reserved", filled the form and pressed Save. chosenReserved() is the
+    // answer; the caller walks it through AppData::addReservedTime.
     enum class Kind { None, Activity, Task, AdHoc, Reserved };
 
     // Show the Block / Reserved switch. OFF by default: the Compare dialog
@@ -65,12 +75,23 @@ public:
     QString enteredTitle() const;
     int     chosenStartMinutes() const;
     int     chosenEndMinutes() const;
+    // Kind::Reserved only: a new reserved time (its id is empty).
+    ReservedTime chosenReserved() const;
+
+    // Which side is showing. Public so a test can flip it as a tap does.
+    bool onReservedSide() const { return m_reserved; }
+    void showSide(bool reserved);
 
 private:
     int  maxFreeSlots() const; // unclaimed rows from the clicked one, max 4
     void refreshNotices();     // the pills' checks and the reserved line
     void buildDurationPills(QWidget* host);
-    void buildChoiceList();    // activities AND open tasks, rail order
+    // What the list holds (C41). A desktop always shows Everything.
+    enum class ListMode { Suggestions, Search, Everything };
+    ListMode listMode() const;
+    void buildChoiceList();    // by listMode(); Everything is in rail order
+    void addActivityRow(const struct Activity& a, const struct Category& c);
+    void addTaskRow(const struct Task& t, const struct Category& c);
     void onItemClicked(QListWidgetItem* item);
     // "Plan what I typed, as its own block." Reached by the Plan it button
     // and, still, by Enter in the field (v30.7 — it was Enter alone until
@@ -93,5 +114,12 @@ private:
     QVector<class QPushButton*> m_pills;
     class TimeRangeEdit* m_time = nullptr;     // EM-5
     class QLabel*  m_reservedLine = nullptr;   // C28
-    class QWidget* m_kindSwitch   = nullptr;   // C20: Block / Reserved
+    class QWidget* m_kindSwitch   = nullptr;   // C20, C36: Block / Reserved
+    class QPushButton* m_blockSeg    = nullptr;
+    class QPushButton* m_reservedSeg = nullptr;
+    QWidget* m_blockSide = nullptr;            // C40
+    class ReservedForm* m_reservedSide = nullptr; // C43
+    QWidget* m_reservedButtons = nullptr;      // Save (and Cancel on a desktop)
+    bool m_reserved = false;                   // which side is showing
+    bool m_showAll  = false;                   // phone: "All activities and tasks"
 };
