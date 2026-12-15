@@ -568,6 +568,17 @@ reserve pop-up to be redesigned. What the code had to learn:
   `TimePad.h`: text in, a number out, no widget. `std::optional<int>` is
   its answer: a box that holds either a value or nothing, so "not a time"
   needs no magic number like -1. (`include/TimePad.h`)
+- **A list cannot tell a scroll from a tap, so the dialog measures the
+  touch.** The list sits inside a sheet that scrolls. A scroll still gives
+  the list a press and a release, and that is a click; one click chose a
+  row and closed the sheet. An *event filter* lets the dialog see the
+  list's events before the list does. It changes nothing: it records where
+  the finger landed and where the sheet stood, and compares at the lift.
+  The judgement itself is one pure function, `tapguard::isTap`.
+  (`PickActivityDialog::eventFilter`, `include/TapGuard.h`, C50)
+- **Room is a budget.** The top half was kept and the sheet stops at nine
+  tenths of the screen, so taller rows had to be paid for: four
+  suggestions of 56 where there were five of 48. (C41, C42)
 - **Do not delete the thing whose signal you are inside.** "All activities
   and tasks" is a list row; rebuilding the list from `itemClicked` would
   delete that row mid-delivery. The rebuild is queued for the next turn of

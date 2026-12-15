@@ -44,6 +44,7 @@
 #include "LlmProvider.h"
 #include "Reschedule.h"
 #include "TimePad.h"
+#include "TapGuard.h"
 #include "Memory.h"
 #include "MemoryStore.h"
 
@@ -8334,6 +8335,19 @@ private slots:
         QVERIFY(!timepad::accepts(QString(), 10));
         QVERIFY(timepad::complete(QStringLiteral("730")));
         QVERIFY(!timepad::complete(QStringLiteral("073")));
+    }
+
+    // UI_SPEC C50: a scroll never chooses.
+    void aTouchIsATapOnlyIfItStayedPutAndNothingScrolled()
+    {
+        const int slop = 10;
+        QVERIFY(tapguard::isTap(0, 0, slop));       // a clean tap
+        QVERIFY(tapguard::isTap(slop, 0, slop));    // a finger is not a pin
+        QVERIFY(!tapguard::isTap(slop + 1, 0, slop)); // it travelled
+        QVERIFY(!tapguard::isTap(0, 1, slop));      // the sheet moved under it
+        QVERIFY(!tapguard::isTap(40, 120, slop));   // a flick
+        // ...and a scroll that came back to where it began still moved.
+        QVERIFY(!tapguard::isTap(0, 30, slop));
     }
 };
 

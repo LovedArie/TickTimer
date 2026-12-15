@@ -235,8 +235,8 @@ change. Wireframe: `diagrams/ui_reserve_popup.*`.
 | **C38** | **Setting an hour** (amended 2026-12-14, after the owner tried the first build). A row of four buttons acts on the selected tile: **-1 h**, **-15**, **+15**, **+1 h**, each 48 high. **On a phone, the first tap on a tile opens a number pad inside the sheet**, in place of those four buttons: 1 to 9, then Erase, 0, Done, each key 48 high. Four digits make a time: 0, 6, 1, 5 is 06:15. The tile shows the time after every key. A key that cannot make a time does nothing. **Done** closes the pad and the four buttons return. **The phone's own keyboard never opens for an hour** | P1 |
 | **C39** | The same hours control is used on the Block side, the Reserved side, and when a reserved time is edited. One control, drawn once | P1 |
 | **C40** | **Block side**, top to bottom: hours; four length pills (**30m, 1h, 1h 30m, 2h**) that set To; one field "What are you doing?"; the suggestions (C41); **Plan it**, full width | P1 |
-| **C41** | **Suggestions replace the long list.** At most five rows: the activities and tasks most recently planned, read from the blocks that exist. Typing in the field searches all activities and all open tasks. A last row, "All activities and tasks", opens the full list | P1 |
-| **C42** | A suggestion row is one line, 48 high: colour dot, name, and for a task the grey word "task" and its due date at the right. No box glyph | P1 |
+| **C41** | **Suggestions replace the long list** (amended 2026-12-15: four, not five). At most four rows: the activities and tasks most recently planned, read from the blocks that exist. Typing in the field searches all activities and all open tasks. A last row, "All activities and tasks", opens the full list | P1 |
+| **C42** | **A row has room** (amended 2026-12-15). One line, **56 high**: colour dot, name, and for a task the grey word "task" and its due date at the right. No box glyph. On a phone the list is one white card with rounded corners, like an hour tile: 16 between the field and the card, the text 12 in from the card's edge, a thin line between two rows. In the full list a life area's name is a row of its own, 40 high | P1 |
 | **C43** | **Reserved side**, top to bottom: the reuse chips (C22) on one line that scrolls sideways; Name; hours; Repeat; the date line; **Save**, full width | P1 |
 | **C44** | **Repeat is five chips**, not a drop-down: Once, Daily, Weekly, Monthly, Yearly. Weekly shows seven round day buttons (two letters each, 48 target). The other choices show none | P1 |
 | **C45** | **The date line.** Once: one row, "On Mon 14 Dec". Repeating: two rows, "From Mon 14 Dec" and "Until: no end". A tap on a row opens the calendar. "Until" has a small mark that clears it back to no end | P1 |
@@ -244,12 +244,13 @@ change. Wireframe: `diagrams/ui_reserve_popup.*`.
 | **C47** | Opening the sheet does not open the keyboard. The keyboard comes only for a text field (the name, "What are you doing?"), and the sheet moves up to stay above it. An hour never asks for it (C38) | P1 |
 | **C48** | **The surface behind a tap on the shading (C24)** uses the same sheet and the same spacing. **Plan a block here** is the full-width button; Edit, Free this day and Delete are one row of three quiet buttons under it | P1 |
 | **C49** | Only glyphs the app already draws on the phone. U+2610 is removed from the picker on every shell | P1 |
+| **C50** | **A scroll never chooses** (2026-12-15). On a phone a row is chosen only by a tap: the finger comes up where it went down, and the sheet did not move in between. A touch that travelled, or that scrolled the sheet, chooses nothing and leaves no row marked | P1 |
 
 *What changes on the desktop, and what does not.* The hours control (C37,
 C38), the joined switch (C36), the repeat chips (C44), the date line (C45),
 the fixed pill labels and the removed glyph are shared: there is one form,
-not two. The sheet (C33), the single button (C46) and the five-row list
-(C41) are phone only. On the desktop the pop-up stays a dialog of its
+not two. The sheet (C33), the single button (C46), the short list (C41),
+the card (C42) and the tap rule (C50) are phone only. On the desktop the pop-up stays a dialog of its
 natural size with Cancel and Save, and the full list stays, because there
 is room for it (`UI_SPEC_DESKTOP.md` D24).
 
@@ -275,6 +276,26 @@ taken as the hour by itself: 7, 3, 0 is 07:30. So is a 2 followed by 4 to
 removes the last digit; with none left, the tile shows what it showed
 before the pad opened.
 
+*Why four roomy rows and not five tight ones* (2026-12-15, the owner on
+the Galaxy: "the options feels too claustrophobic. The top half feels
+great though"). The top half is kept as it is and the sheet stops at nine
+tenths of the screen, so room for the rows can only come from the rows.
+Four rows of 56 and the last row take the height that five rows of 48
+took, so the sheet still fits without scrolling. A fifth suggestion would
+push the list off the sheet and bring back the scrolling the next rule is
+about. Rejected: five rows of 56, which makes the first view scroll.
+
+*Why a scroll chose a row, and what stops it* (same day: "it's too
+sensitive. When I scroll down and accidentally click on an option, it
+instantly selects it"). The list does not scroll; the sheet under it does.
+The scroller watches the finger, but the row still receives a press and a
+release, and to a list a press and a release on one row is a click. One
+click chooses and closes the sheet, so the slip cost a planned block. The
+list now measures the touch itself: how far the finger went and whether
+the sheet moved. The judgement is one pure function (`TapGuard.h`).
+Rejected: a second tap on Plan it to confirm a row, which makes every
+plan one tap longer to cure a slip.
+
 *Why not the phone's own time picker.* Android has one; the web build the
 iPhone uses does not. It would be a second look for the same act, and one
 shell could not use it.
@@ -297,8 +318,10 @@ person is planning on.
 the sheet is never taller than its content, sits on the bottom edge and
 follows its content when the switch flips; it has nothing to scroll
 sideways on a 360 screen (the phone-width gate); the pills read 30m, 1h,
-1h 30m, 2h; the list holds no U+2610; the switch keeps the hours; five
-suggestions, the search and "All activities and tasks"; the step buttons
+1h 30m, 2h; the list holds no U+2610; the switch keeps the hours; four
+suggestions, the search and "All activities and tasks"; a row is 56 high
+and the list never scrolls by itself; a touch that travelled or scrolled
+the sheet chooses nothing, and a tap still chooses; the step buttons
 stay inside the day; the first tap on a tile opens the pad and gives the
 field no focus; the digits-to-time table; the desktop dialog still has Cancel and the full list.
 

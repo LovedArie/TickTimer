@@ -554,7 +554,8 @@ On the phone. A test cannot judge any of these.
 - [ ] On the pad: 0, 6, 1, 5 shows 06:15 in the tile. 7, 3, 0 shows 07:30. Erase takes the last digit back. Done closes the pad and the step buttons return.
 - [ ] With the pad open, tap the other tile: the pad stays and now types into that tile.
 - [ ] The length pills read 30m, 1h, 1h 30m, 2h.
-- [ ] Under the field there are at most five suggestions and "All activities and tasks". No empty box before any row. A task says "task" in grey at the right.
+- [ ] Under the field there are at most four suggestions and "All activities and tasks", in one white rounded card with a thin line between rows. No empty box before any row. A task says "task" in grey at the right.
+- [ ] Open "All activities and tasks" and scroll the sheet up and down with the finger starting on a row, slowly and fast, ten times: no row is chosen and the sheet stays open (C50). Then tap a row: it is chosen.
 - [ ] Type a few letters: the list becomes the matches. Clear the field: the suggestions return.
 - [ ] Tap **Reserved**: the content changes in place, the sheet stays on the bottom edge, and the hours are the ones chosen on the Block side.
 - [ ] Tap **Weekly**: seven day buttons appear and the sheet grows. Tap **Once**: they go and the sheet shrinks.

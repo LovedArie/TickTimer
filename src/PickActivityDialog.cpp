@@ -4,16 +4,20 @@
 #include "Widgets.h"
 #include "AppData.h"
 #include "ReservedTimeDialog.h" // ReservedForm: the Reserved side
+#include "TapGuard.h"
 #include "TimeRangeEdit.h"
 
 #include <QHBoxLayout>
+#include <QApplication>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
 #include <QPainter>
 #include <QPushButton>
+#include <QMouseEvent>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStyledItemDelegate>
 #include <QVBoxLayout>
 
@@ -31,14 +35,30 @@ constexpr int kTailRole = Qt::UserRole + 2; // grey text at the right (C42)
 // A delegate is the object a view asks to PAINT each row; the item only
 // holds data. Overriding paint() is how one row gets two alignments without
 // a widget per row.
+constexpr int kCardInset = 12; // C42
+
 class ChoiceDelegate final : public QStyledItemDelegate
 {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
-    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+    void paint(QPainter* painter, const QStyleOptionViewItem& given,
                const QModelIndex& index) const override
     {
+        // C42, phone: the text sits 12 in from the card's edge, and a thin
+        // line parts two rows. The option is a COPY, so shrinking its rect
+        // moves what the base class draws without touching the view.
+        QStyleOptionViewItem option = given;
+        if (shell::onPhone()) {
+            option.rect.adjust(kCardInset, 0, -kCardInset, 0);
+            if (index.row() < index.model()->rowCount() - 1) {
+                painter->save();
+                painter->setPen(theme::line());
+                painter->drawLine(option.rect.bottomLeft(),
+                                  option.rect.bottomRight());
+                painter->restore();
+            }
+        }
         const QString tail = index.data(kTailRole).toString();
         if (tail.isEmpty()) {
             QStyledItemDelegate::paint(painter, option, index);
@@ -61,7 +81,9 @@ public:
     }
 };
 
-constexpr int kPhoneRow = 48; // C42
+constexpr int kPhoneRow    = 56; // C42
+constexpr int kPhoneHeader = 40; // C42: a life area's name
+constexpr int kCardPad     = 6;  // inside the card, above and below
 } // namespace
 
 PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
@@ -215,6 +237,13 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
         m_list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         m_list->setFrameShape(QFrame::NoFrame);
+        // C42: one white card with rounded corners, like an hour tile.
+        m_list->setStyleSheet(QStringLiteral(
+            "QListWidget#pickList { background:#FFFFFF; border:1px solid %1;"
+            "  border-radius:12px; padding:%2px 0px; }")
+            .arg(theme::line().name()).arg(kCardPad));
+        // C50: the list is watched, not changed. The filter only measures.
+        m_list->viewport()->installEventFilter(this);
     } else {
         makeTouchScrollable(m_list);
         m_list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -230,6 +259,7 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
     block->addWidget(m_reservedLine);
     if (phone) {
         block->addWidget(m_titleEdit);
+        block->addSpacing(4); // C42: 16 between the field and the card
         block->addWidget(m_list);
     } else {
         auto* titleFieldRow = new QHBoxLayout;
@@ -262,6 +292,7 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
         // When the keyboard halves the room, the sheet's middle scrolls;
         // the header above and the button below stay where they are.
         auto* scroll = new FitScrollArea(this);
+        m_scroll = scroll;
         scroll->setObjectName(QStringLiteral("pickScroll"));
         scroll->setWidget(body);
         scroll->setWidgetResizable(true);
@@ -510,10 +541,10 @@ void PickActivityDialog::buildChoiceList()
     m_list->clear();
     const bool phone = shell::onPhone();
 
-    // ---- C41: at most five, the most recently planned -----------------------
+    // ---- C41: at most four, the most recently planned -----------------------
     if (listMode() == ListMode::Suggestions) {
         for (const AppData::PlannedRef& ref :
-             m_data->recentlyPlanned(QDate::currentDate(), 5)) {
+             m_data->recentlyPlanned(QDate::currentDate(), 4)) {
             if (ref.isTask) {
                 const Task* t = m_data->taskById(ref.id);
                 const Category* c = t ? m_data->categoryById(t->categoryId)
@@ -528,7 +559,7 @@ void PickActivityDialog::buildChoiceList()
                     addActivityRow(*a, *c);
             }
         }
-        // Nothing planned yet: five empty suggestions would be a blank
+        // Nothing planned yet: four empty suggestions would be a blank
         // sheet, so a first day gets the full list straight away.
         if (m_list->count() == 0)
             m_showAll = true;
@@ -553,7 +584,7 @@ void PickActivityDialog::buildChoiceList()
                 header->setFont(scaledFont(m_list->font(), -2, /*bold=*/true));
                 header->setForeground(theme::inkSoft());
                 if (shell::onPhone())
-                    header->setSizeHint(QSize(0, 32));
+                    header->setSizeHint(QSize(0, kPhoneHeader));
                 headerAdded = true;
             };
 
@@ -614,15 +645,52 @@ void PickActivityDialog::buildChoiceList()
     // Phone: as tall as its rows, because the sheet scrolls and the list
     // does not.
     if (phone) {
-        int height = 2 * m_list->frameWidth();
+        int height = 2 * (kCardPad + 1); // the card's padding and border
         for (int row = 0; row < m_list->count(); ++row)
             height += qMax(m_list->sizeHintForRow(row), 0);
         m_list->setFixedHeight(height);
     }
 }
 
+// C50. An event filter is an object that is shown another object's events
+// BEFORE that object handles them. Returning false means "I only looked":
+// the list still gets every event and behaves as it always did. What this
+// keeps is the measurement, which onItemClicked() asks about a moment later.
+bool PickActivityDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    if (m_list && watched == m_list->viewport()) {
+        const int scrollNow =
+            m_scroll ? m_scroll->verticalScrollBar()->value() : 0;
+        if (event->type() == QEvent::MouseButtonPress) {
+            m_pressAt = static_cast<QMouseEvent*>(event)
+                            ->globalPosition().toPoint();
+            m_pressScroll = scrollNow;
+            m_touchWasTap = false; // until the finger lifts and proves it
+        } else if (event->type() == QEvent::MouseButtonRelease) {
+            const QPoint liftAt = static_cast<QMouseEvent*>(event)
+                                      ->globalPosition().toPoint();
+            m_touchWasTap = tapguard::isTap(
+                (liftAt - m_pressAt).manhattanLength(),
+                qAbs(scrollNow - m_pressScroll),
+                QApplication::startDragDistance());
+            if (!m_touchWasTap) {
+                // The press marked a row. Unmark it once this release has
+                // been delivered: not now, the list is still inside it.
+                QMetaObject::invokeMethod(this, [this]() {
+                    m_list->clearSelection();
+                    m_list->setCurrentItem(nullptr);
+                }, Qt::QueuedConnection);
+            }
+        }
+    }
+    return QDialog::eventFilter(watched, event);
+}
+
 void PickActivityDialog::onItemClicked(QListWidgetItem* item)
 {
+    if (!m_touchWasTap)
+        return; // C50: that touch scrolled or travelled; it chose nothing
+
     const QString kind = item->data(kKindRole).toString();
     if (kind == QLatin1String("all")) {
         // Not rebuilt from inside this slot: clear() would delete the item

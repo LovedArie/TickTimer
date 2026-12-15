@@ -39,6 +39,7 @@
 
 #include <QDate>
 #include <QDialog>
+#include <QPoint>
 
 class AppData;
 class QLineEdit;
@@ -82,6 +83,10 @@ public:
     bool onReservedSide() const { return m_reserved; }
     void showSide(bool reserved);
 
+protected:
+    // C50: measures each touch on the list, so a scroll is not a choice.
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     int  maxFreeSlots() const; // unclaimed rows from the clicked one, max 4
     void refreshNotices();     // the pills' checks and the reserved line
@@ -122,4 +127,10 @@ private:
     QWidget* m_reservedButtons = nullptr;      // Save (and Cancel on a desktop)
     bool m_reserved = false;                   // which side is showing
     bool m_showAll  = false;                   // phone: "All activities and tasks"
+    // C50. What the last touch on the list was. It starts true so a click
+    // that no touch produced (a test, a keyboard) is believed.
+    class QScrollArea* m_scroll = nullptr;     // phone: the sheet's middle
+    QPoint m_pressAt;                          // global, where the finger landed
+    int    m_pressScroll  = 0;                 // the sheet's scroll value then
+    bool   m_touchWasTap  = true;
 };

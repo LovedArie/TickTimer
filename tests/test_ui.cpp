@@ -5833,9 +5833,9 @@ private slots:
         };
 
         PickActivityDialog pick(&data, today, 2);
-        // Five suggestions, newest first, and the door to the rest.
+        // Four suggestions (C41), newest first, and the door to the rest.
         QStringList shown = rows(pick);
-        QCOMPARE(shown.size(), 6);
+        QCOMPARE(shown.size(), 5);
         QCOMPARE(shown.first(), QStringLiteral("Course 0"));
         QCOMPARE(shown.last(), QStringLiteral("All activities and tasks"));
 
@@ -5849,12 +5849,12 @@ private slots:
         field->setText(QStringLiteral("course 7")); // never planned, still found
         QCOMPARE(rows(pick).first(), QStringLiteral("Course 7"));
         field->clear();
-        QCOMPARE(rows(pick).size(), 6);
+        QCOMPARE(rows(pick).size(), 5);
 
         // The last row opens everything, and then there is no last row.
         auto* list = pick.findChild<QListWidget*>(QStringLiteral("pickList"));
         emit list->itemClicked(list->item(list->count() - 1));
-        QTRY_VERIFY(rows(pick).size() > 6);
+        QTRY_VERIFY(rows(pick).size() > 5);
         shown = rows(pick);
         QVERIFY(shown.contains(QStringLiteral("Course 7")));
         QVERIFY(shown.contains(QStringLiteral("Write the essay")));
@@ -5869,6 +5869,10 @@ private slots:
         }
         // The list does not scroll by itself on a phone: the sheet does.
         QCOMPARE(list->height(), list->maximumHeight());
+        // C42: a row has room, and a life area's name is a row of its own.
+        for (int i = 0; i < list->count(); ++i)
+            QCOMPARE(list->sizeHintForRow(i),
+                     list->item(i)->flags() == Qt::NoItemFlags ? 40 : 56);
 
         // A planner with nothing planned gets the full list at once.
         AppData fresh;
@@ -5877,6 +5881,65 @@ private slots:
         PickActivityDialog first(&fresh, today, 2);
         QVERIFY(rows(first).contains(QStringLiteral("Cook")));
         QVERIFY(!rows(first).contains(QStringLiteral("All activities and tasks")));
+    }
+
+    // UI_SPEC C50 - "When I scroll down and accidentally click on an
+    // option, it instantly selects it." A list inside a scrolling sheet
+    // gets a press and a release for a scroll too.
+    void aScrollOverThePhonePickersListChoosesNothing()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        for (int i = 0; i < 20; ++i)
+            data.addActivity(QStringLiteral("Course %1").arg(i), cat);
+
+        // Nothing is planned, so the full list is shown: twenty rows, more
+        // than the sheet holds, so its middle has somewhere to scroll.
+        PickActivityDialog pick(&data, QDate::currentDate(), 2);
+        pick.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&pick));
+        QTest::qWait(20);
+        auto* list = pick.findChild<QListWidget*>(QStringLiteral("pickList"));
+        auto* scroll = pick.findChild<QScrollArea*>(QStringLiteral("pickScroll"));
+        QVERIFY(list && scroll);
+        QScrollBar* bar = scroll->verticalScrollBar();
+        QVERIFY2(bar->maximum() > 40, "the sheet has nothing to scroll");
+        // The list itself never scrolls: every row is inside it.
+        QCOMPARE(list->verticalScrollBar()->maximum(), 0);
+
+        QWidget* port = list->viewport();
+        const QPoint row = list->visualItemRect(list->item(1)).center();
+
+        // 1. The finger travelled, and lifted on the same row.
+        QTest::mousePress(port, Qt::LeftButton, Qt::NoModifier, row);
+        QTest::mouseRelease(port, Qt::LeftButton, Qt::NoModifier,
+                            row + QPoint(0, 22));
+        QTest::qWait(1);
+        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::None);
+        QVERIFY(pick.isVisible());
+        QVERIFY2(list->selectedItems().isEmpty(),
+                 "a scroll left a row marked");
+
+        // 2. The finger stayed put and the sheet moved under it.
+        const QPoint held = port->mapToGlobal(row);
+        QTest::mousePress(port, Qt::LeftButton, Qt::NoModifier, row);
+        bar->setValue(bar->value() + 20);
+        QTest::mouseRelease(port, Qt::LeftButton, Qt::NoModifier,
+                            port->mapFromGlobal(held));
+        QTest::qWait(1);
+        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::None);
+        QVERIFY(pick.isVisible());
+
+        // 3. A tap still chooses, at once.
+        QTest::mouseClick(port, Qt::LeftButton, Qt::NoModifier,
+                          list->visualItemRect(list->item(1)).center());
+        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::Activity);
+        QVERIFY(!pick.chosenActivityId().isEmpty());
     }
 
     // The two bugs seen on the phone in 31.3.0, and D24.
