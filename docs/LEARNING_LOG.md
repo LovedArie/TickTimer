@@ -557,10 +557,17 @@ reserve pop-up to be redesigned. What the code had to learn:
   selector.** The tiles and chips set their sheet on themselves, so the
   app sheet's `QPushButton#segment` rules cannot reach in. This is Qt's
   rule, not CSS's.
-- **Focus is what raises the keyboard.** On a phone a tile's field has
-  `Qt::NoFocus` until the tile is tapped a second time; the first tap is
-  swallowed by an event filter. Opening the sheet therefore opens no
-  keyboard. (`TimeRangeEdit::eventFilter`)
+- **Focus is what raises the keyboard, so the hours never take it.** On a
+  phone a tile's field has `Qt::NoFocus`, always. A tap is caught by an
+  event filter, which opens a number pad drawn in the sheet. The first
+  build let the second tap focus the field; the phone answered with a
+  keyboard full of letters that squeezed the sheet to a strip. The owner
+  sent it back. (`TimeRangeEdit::eventFilter`)
+- **The judgement is a pure function; the pad is only buttons.** "Which
+  time do these digits mean, and may this digit follow?" lives in
+  `TimePad.h`: text in, a number out, no widget. `std::optional<int>` is
+  its answer: a box that holds either a value or nothing, so "not a time"
+  needs no magic number like -1. (`include/TimePad.h`)
 - **Do not delete the thing whose signal you are inside.** "All activities
   and tasks" is a list row; rebuilding the list from `itemClicked` would
   delete that row mid-delivery. The rebuild is queued for the next turn of

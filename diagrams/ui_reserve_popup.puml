@@ -98,6 +98,42 @@
   {
     [             Save              ]
   }
+} | {^"A tile tapped (phone)"
+  {
+    <i>calendar, still visible</i>
+    06:00 | .
+  }
+  ==
+  {
+    <b>Mon 14 Dec</b> | . | . | [ x ]
+  }
+  {
+    [<b>  Block  </b>] | [  Reserved  ]
+  }
+  {
+    {+
+      From
+      <size:28><b> 07:00 </b></size>
+    } | {+
+      <b>To</b>
+      <size:28><b> 06:1_ </b></size>
+    }
+  }
+  {
+    <i>pad, in place of the step buttons</i>
+  }
+  {
+    [  1  ] | [  2  ] | [  3  ]
+    [  4  ] | [  5  ] | [  6  ]
+    [  7  ] | [  8  ] | [  9  ]
+    [Erase] | [  0  ] | [<b>Done</b>]
+  }
+  {
+    [30m] | [<b>1h</b>] | [1h 30m] | [2h]
+  }
+  {
+    <i>no phone keyboard</i>
+  }
 }
 }
 @endsalt

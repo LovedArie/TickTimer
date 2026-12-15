@@ -77,7 +77,7 @@ not the vibe.
 | `ui_habit_loop` | activity | PROPOSED: cue, start, stay, finish, progress - the loop every shell serves (`UI_SPEC.md`) |
 | `ui_desktop_today` | wireframe (salt) | PROPOSED: the desktop Today view, three panes and the tray menu (`UI_SPEC_DESKTOP.md`) |
 | `ui_android_today` | wireframe (salt) | PROPOSED: the Android Today screen, Plan beside Actual, idle and tracking (`UI_SPEC_ANDROID.md`) |
-| `ui_reserve_popup` | wireframe (salt) | BUILT 2026-12-14: the plan pop-up as one bottom sheet, its Block side and its Reserved side (`UI_SPEC.md` section 9) |
+| `ui_reserve_popup` | wireframe (salt) | BUILT 2026-12-14: the plan pop-up as one bottom sheet: its Block side, its Reserved side, and the number pad a tapped tile opens (`UI_SPEC.md` section 9) |
 | `ui_android_focus_button` | state | PROPOSED: the one Focus button and its four faces (`UI_SPEC_ANDROID.md`) |
 | `ui_ios_today` | wireframe (salt) | PROPOSED: the iPhone Today screen and a block sheet (`UI_SPEC_IOS.md`) |
 | `ui_ios_options` | component | PROPOSED: four ways to build the iPhone shell over the same core (`UI_SPEC_IOS.md`) |

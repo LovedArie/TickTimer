@@ -5908,6 +5908,137 @@ private slots:
                  QStringLiteral("Write the essay"));
     }
 
+    // UI_SPEC C38 (amended) - on a phone the FIRST tap on a tile opens the
+    // number pad in the sheet, and the phone's own keyboard is never asked
+    // for. The owner tried the first build, where the second tap focused
+    // the field: Android answered with a keyboard full of letters.
+    void theFirstTapOnAnHourTileOpensThePadAndNeverAsksForAKeyboard()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        TimeRangeEdit hours(TimeRangeEdit::Look::Tiles);
+        hours.setFieldNames(QStringLiteral("from"), QStringLiteral("to"));
+        hours.setRange(8 * 60, 9 * 60);
+        hours.resize(328, 400);
+        hours.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&hours));
+        hours.activateWindow();
+
+        auto* from = hours.findChild<QTimeEdit*>(QStringLiteral("from"));
+        auto* to   = hours.findChild<QTimeEdit*>(QStringLiteral("to"));
+        auto* pad  = hours.findChild<QWidget*>(QStringLiteral("hourPad"));
+        QVERIFY(from && to && pad);
+        QPushButton* step = nullptr;
+        for (QPushButton* b : hours.findChildren<QPushButton*>())
+            if (b->property("stepMinutes").toInt() == 15)
+                step = b;
+        QVERIFY(step);
+
+        // Before any tap: the step buttons, no pad.
+        QVERIFY(!hours.padOpen());
+        QVERIFY(step->isVisibleTo(&hours));
+        QVERIFY(!pad->isVisibleTo(&hours));
+
+        // ONE tap, on the digits themselves (the field's inner line edit
+        // is what a finger actually lands on).
+        QSignalSpy changed(&hours, &TimeRangeEdit::rangeChanged);
+        auto* inner = from->findChild<QLineEdit*>();
+        QVERIFY(inner);
+        QTest::mouseClick(inner, Qt::LeftButton);
+        QVERIFY2(hours.padOpen(), "the first tap on a tile did not open the pad");
+        QCOMPARE(hours.selectedTile(), 0);
+        QVERIFY(pad->isVisibleTo(&hours));
+        QVERIFY(!step->isVisibleTo(&hours)); // in place of the step buttons
+
+        // No keyboard: nothing in the control can hold the focus, and
+        // nothing does. Focus is the only thing that asks for one.
+        QCOMPARE(from->focusPolicy(), Qt::NoFocus);
+        QCOMPARE(inner->focusPolicy(), Qt::NoFocus);
+        QVERIFY(!from->hasFocus() && !inner->hasFocus());
+        for (QPushButton* b : hours.findChildren<QPushButton*>())
+            QCOMPARE(b->focusPolicy(), Qt::NoFocus);
+        QVERIFY2(!hours.isAncestorOf(QApplication::focusWidget()),
+                 "a tap on an hour tile gave something the focus");
+
+        // The keys, pressed as a finger presses them.
+        const auto press = [&hours](int digit) {
+            for (QPushButton* b : hours.findChildren<QPushButton*>())
+                if (b->property("padRole").toString() == QStringLiteral("digit")
+                    && b->property("padDigit").toInt() == digit) {
+                    b->click();
+                    return;
+                }
+            QFAIL("no such key on the pad");
+        };
+        const auto role = [&hours](const char* name) {
+            QPushButton* found = nullptr;
+            for (QPushButton* b : hours.findChildren<QPushButton*>())
+                if (b->property("padRole").toString() == QLatin1String(name))
+                    found = b;
+            return found;
+        };
+        QVERIFY(role("erase") && role("done"));
+
+        press(0); press(6);
+        QCOMPARE(hours.startMinutes(), 6 * 60);        // 06:00 so far
+        press(1); press(5);
+        QCOMPARE(hours.startMinutes(), 6 * 60 + 15);   // 06:15
+        QCOMPARE(from->time(), QTime(6, 15));
+        QVERIFY(changed.size() >= 1);                  // announced as an edit
+        QCOMPARE(hours.endMinutes(), 9 * 60);          // the other tile is not touched
+
+        role("erase")->click();
+        QCOMPARE(hours.startMinutes(), 6 * 60 + 10);
+        role("erase")->click(); role("erase")->click(); role("erase")->click();
+        QCOMPARE(hours.startMinutes(), 8 * 60);        // nothing typed: as before
+        press(7); press(3); press(0);
+        QCOMPARE(hours.startMinutes(), 7 * 60 + 30);   // 7 is an hour by itself
+        press(9);                                      // a full time: start again
+        QCOMPARE(hours.startMinutes(), 9 * 60);
+
+        // The other tile, with the pad open: the pad stays and changes target.
+        QTest::mouseClick(to->findChild<QLineEdit*>(), Qt::LeftButton);
+        QVERIFY(hours.padOpen());
+        QCOMPARE(hours.selectedTile(), 1);
+        press(1); press(3); press(3); press(0);
+        QCOMPARE(hours.endMinutes(), 13 * 60 + 30);
+        QCOMPARE(hours.startMinutes(), 9 * 60);
+        press(0); press(0); press(0); press(0);        // midnight is the END here
+        QCOMPARE(hours.endMinutes(), 24 * 60);
+
+        // Done: the pad goes, the step buttons return, and they still work.
+        QSignalSpy finished(&hours, &TimeRangeEdit::editingFinished);
+        role("done")->click();
+        QVERIFY(!hours.padOpen());
+        QVERIFY(step->isVisibleTo(&hours));
+        QCOMPARE(finished.size(), 1);
+        hours.setRange(9 * 60, 10 * 60);
+        step->click();
+        QCOMPARE(hours.endMinutes(), 10 * 60 + 15);
+    }
+
+    // D25 - a desktop has a keyboard: a click puts the cursor in the tile
+    // and no pad appears.
+    void aDesktopHourTileTakesTheCursorAndShowsNoPad()
+    {
+        TimeRangeEdit hours(TimeRangeEdit::Look::Tiles);
+        hours.setFieldNames(QStringLiteral("from"), QStringLiteral("to"));
+        hours.setRange(8 * 60, 9 * 60);
+        hours.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&hours));
+        hours.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&hours));
+        auto* from = hours.findChild<QTimeEdit*>(QStringLiteral("from"));
+        QVERIFY(from);
+        QTest::mouseClick(from->findChild<QLineEdit*>(), Qt::LeftButton);
+        QVERIFY(!hours.padOpen());
+        QVERIFY(from->hasFocus());
+        QCOMPARE(hours.selectedTile(), 0);
+    }
+
     // UI_SPEC C37, C38 - the hours as tiles with step buttons.
     void theHourTilesStepTheChosenTileAndStayInsideTheDay()
     {

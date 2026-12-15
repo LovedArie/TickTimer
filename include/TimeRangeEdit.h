@@ -24,9 +24,11 @@
 // touched. The unit, midnight and the quiet setRange() are the same code in
 // both, which is why this is one class with a look and not two classes.
 //
-// On a phone a tile is TAPPED ONCE to select it and tapped AGAIN to type in
-// it (C38, C47): the first tap must not raise the keyboard over half of a
-// sheet the person has only just opened.
+// On a phone the FIRST TAP on a tile opens a number pad drawn in this
+// widget, in place of the step buttons (C38, amended). The tile's field
+// never takes the focus there, so the phone's own keyboard never opens: it
+// took half the screen and squeezed the sheet to a strip. Which digits make
+// which time is TimePad.h's answer, not this class's.
 //
 // It decides nothing. Whether 13:30 to 06:15 is a legal block is the domain's
 // answer (daylay::problemWith, recur::problemWith); this reports what was
@@ -56,6 +58,14 @@ public:
     void selectTile(int which);
     int  selectedTile() const { return m_selected; }
 
+    // Tiles only: the number pad (C38). A tap on a tile opens it on a
+    // phone; these are the same doors, for the keys and for tests.
+    bool padOpen() const;
+    void openPad();
+    void closePad();          // "Done": the step buttons return
+    void padDigit(int digit); // ignored when it cannot make a time
+    void padErase();
+
     // Minutes after midnight. An `endMinutes` of 1440 shows as 00:00.
     // Silent: a caller that seeds the control is not the user editing it.
     void setRange(int startMinutes, int endMinutes);
@@ -84,11 +94,16 @@ private:
     void wire();
     void refreshLength();
     void paintSelection();
+    void buildPad();
+    int  selectedMinutes() const;
+    void setSelectedMinutes(int minutes);
 
     Look m_look = Look::Fields;
     int  m_selected = 1;            // To: the end is what people adjust first
-    bool m_tapped = false;          // phone: a finger chose the selected tile
-    bool m_typing = false;          // phone: ...and then tapped it again
+    QWidget* m_stepRow = nullptr;   // the four step buttons
+    QWidget* m_pad = nullptr;       // the number pad that replaces them
+    QString m_digits;               // typed on the pad so far
+    int  m_before = 0;              // the tile's value when typing began
     QFrame* m_tiles[2] = {nullptr, nullptr};
     QLabel* m_length = nullptr;     // "7 h 15 min"
     QTimeEdit* m_start = nullptr;

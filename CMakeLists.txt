@@ -92,6 +92,7 @@ set(DOMAIN_SOURCES
     include/Schedule.h
     include/Recurrence.h
     include/ReservedTime.h
+    include/TimePad.h
     # v31.2 - the three-way merge, pure and domain-only
     include/Merge.h
     # v31.3 - concurrency and column packing, pure and domain-only

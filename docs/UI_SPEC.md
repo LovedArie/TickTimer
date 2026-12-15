@@ -232,7 +232,7 @@ change. Wireframe: `diagrams/ui_reserve_popup.*`.
 | **C35** | **Header: one line.** The day ("Mon 14 Dec") on the left, the close mark on the right. No instruction sentences | P1 |
 | **C36** | **The switch is one control**: full width, two halves joined, the chosen half filled. 44 high | P1 |
 | **C37** | **The hours are the largest thing in the sheet.** Two tiles side by side, From and To, each half the width and at least 64 high, digits at 28 and bold. Under them, one plain line with the length ("7 h 15 min") | P1 |
-| **C38** | **Setting an hour.** Tap a tile: it is selected. A row of four buttons acts on the selected tile: **-1 h**, **-15**, **+15**, **+1 h**, each 48 high. Tap the selected tile again to type an exact time with the number keyboard | P1 |
+| **C38** | **Setting an hour** (amended 2026-12-14, after the owner tried the first build). A row of four buttons acts on the selected tile: **-1 h**, **-15**, **+15**, **+1 h**, each 48 high. **On a phone, the first tap on a tile opens a number pad inside the sheet**, in place of those four buttons: 1 to 9, then Erase, 0, Done, each key 48 high. Four digits make a time: 0, 6, 1, 5 is 06:15. The tile shows the time after every key. A key that cannot make a time does nothing. **Done** closes the pad and the four buttons return. **The phone's own keyboard never opens for an hour** | P1 |
 | **C39** | The same hours control is used on the Block side, the Reserved side, and when a reserved time is edited. One control, drawn once | P1 |
 | **C40** | **Block side**, top to bottom: hours; four length pills (**30m, 1h, 1h 30m, 2h**) that set To; one field "What are you doing?"; the suggestions (C41); **Plan it**, full width | P1 |
 | **C41** | **Suggestions replace the long list.** At most five rows: the activities and tasks most recently planned, read from the blocks that exist. Typing in the field searches all activities and all open tasks. A last row, "All activities and tasks", opens the full list | P1 |
@@ -241,7 +241,7 @@ change. Wireframe: `diagrams/ui_reserve_popup.*`.
 | **C44** | **Repeat is five chips**, not a drop-down: Once, Daily, Weekly, Monthly, Yearly. Weekly shows seven round day buttons (two letters each, 48 target). The other choices show none | P1 |
 | **C45** | **The date line.** Once: one row, "On Mon 14 Dec". Repeating: two rows, "From Mon 14 Dec" and "Until: no end". A tap on a row opens the calendar. "Until" has a small mark that clears it back to no end | P1 |
 | **C46** | **One button at the bottom on a phone** (Plan it, or Save), full width, 48 high. No Cancel: the close mark, the Back key and the chevron cancel. A reason the form cannot be saved is one line above the button, as today | P1 |
-| **C47** | Opening the sheet does not open the keyboard. The keyboard comes when a field is tapped, and the sheet moves up to stay above it | P1 |
+| **C47** | Opening the sheet does not open the keyboard. The keyboard comes only for a text field (the name, "What are you doing?"), and the sheet moves up to stay above it. An hour never asks for it (C38) | P1 |
 | **C48** | **The surface behind a tap on the shading (C24)** uses the same sheet and the same spacing. **Plan a block here** is the full-width button; Edit, Free this day and Delete are one row of three quiet buttons under it | P1 |
 | **C49** | Only glyphs the app already draws on the phone. U+2610 is removed from the picker on every shell | P1 |
 
@@ -258,6 +258,23 @@ scrolls, and on a touchscreen the scroller takes those moves before the
 widget sees them (the trap in `CLAUDE.md`, "A child widget cannot take a
 gesture back from `QScroller`"). Four buttons need only taps.
 
+*Why a pad drawn in the sheet and not the phone's keyboard.* Measured on
+the Galaxy S21 with the first build. The phone's keyboard takes half the
+screen, and the sheet above it shrinks to a strip: the pills were cut in
+half and the list was gone. A pad in the sheet takes the room of four rows
+and nothing else moves. It is also the same on Android, on the iPhone's
+web app and in a narrow desktop window, where the phone's keyboard is
+three different things. (The first build showed a keyboard with letters:
+that was this app's tile, not Android, which gives a plain time field a
+number pad.)
+
+*How four digits become a time.* The rule is one pure function
+(`TimePad.h`), so a table of tests pins it. A first digit of 3 to 9 is
+taken as the hour by itself: 7, 3, 0 is 07:30. So is a 2 followed by 4 to
+9: 2, 5 is 02:50. After a full time the next digit starts again. Erase
+removes the last digit; with none left, the tile shows what it showed
+before the pad opened.
+
 *Why not the phone's own time picker.* Android has one; the web build the
 iPhone uses does not. It would be a second look for the same act, and one
 shell could not use it.
@@ -272,6 +289,7 @@ person is planning on.
 |---|---|
 | a fifth way for a dialog to be fitted on a phone: bottom sheet. An addition to the closed list `screen`, `card`, `sheet`, `none` | `ResponsiveWatcher` |
 | one hours control with tiles and step buttons, in place of the two spin boxes | `TimeRangeEdit` |
+| the number pad, and the rule that turns digits into a time | `TimeRangeEdit`, `TimePad.h` |
 | the reserve form as content of the picker, not a second dialog. Edit opens the same surface on its Reserved side | `PickActivityDialog`, `ReservedTimeDialog` |
 | "the most recently planned", as a read-only question to the planner | `AppData` |
 
@@ -281,7 +299,8 @@ follows its content when the switch flips; it has nothing to scroll
 sideways on a 360 screen (the phone-width gate); the pills read 30m, 1h,
 1h 30m, 2h; the list holds no U+2610; the switch keeps the hours; five
 suggestions, the search and "All activities and tasks"; the step buttons
-stay inside the day; the desktop dialog still has Cancel and the full list.
+stay inside the day; the first tap on a tile opens the pad and gives the
+field no focus; the digits-to-time table; the desktop dialog still has Cancel and the full list.
 
 *Built differently from the table above, and why.*
 

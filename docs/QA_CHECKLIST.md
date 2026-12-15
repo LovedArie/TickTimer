@@ -550,7 +550,9 @@ On the phone. A test cannot judge any of these.
 - [ ] Hold an empty slot: a sheet rises from the bottom, only as tall as its content, with rounded top corners. The top of the calendar is still visible above it.
 - [ ] The corners are not black and the sheet has no stray frame around it.
 - [ ] The hours are the largest text in the sheet. Tap **To**, then **+15** and **-1 h**: the hour changes and the length under the tiles follows.
-- [ ] Tap a tile once: no keyboard. Tap the same tile again: the keyboard comes and a typed time is kept.
+- [ ] Tap a tile once: a number pad opens inside the sheet, in place of the four step buttons. The phone's keyboard does not open.
+- [ ] On the pad: 0, 6, 1, 5 shows 06:15 in the tile. 7, 3, 0 shows 07:30. Erase takes the last digit back. Done closes the pad and the step buttons return.
+- [ ] With the pad open, tap the other tile: the pad stays and now types into that tile.
 - [ ] The length pills read 30m, 1h, 1h 30m, 2h.
 - [ ] Under the field there are at most five suggestions and "All activities and tasks". No empty box before any row. A task says "task" in grey at the right.
 - [ ] Type a few letters: the list becomes the matches. Clear the field: the suggestions return.

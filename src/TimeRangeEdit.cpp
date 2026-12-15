@@ -1,10 +1,12 @@
 #include "TimeRangeEdit.h"
 
 #include "Theme.h"
+#include "TimePad.h"
 #include "Widgets.h" // shell::onPhone
 
 #include <QEvent>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -127,8 +129,6 @@ void TimeRangeEdit::buildTiles()
         edit->setButtonSymbols(QAbstractSpinBox::NoButtons);
         edit->setAlignment(Qt::AlignCenter);
         edit->setFrame(false);
-        if (QLineEdit* line = edit->findChild<QLineEdit*>())
-            line->setInputMethodHints(Qt::ImhTime | Qt::ImhPreferNumbers);
 
         shareRowWidth(edit);
         shareRowWidth(tile);
@@ -146,8 +146,8 @@ void TimeRangeEdit::buildTiles()
         if (QLineEdit* line = edit->findChild<QLineEdit*>())
             line->installEventFilter(this);
 
-        // C38, C47: on a phone a tile does not take the focus until it is
-        // tapped a second time, because focus is what raises the keyboard.
+        // C38: on a phone a tile NEVER takes the focus. Focus is what raises
+        // the phone's keyboard, and an hour is typed on the pad below.
         if (phone) {
             edit->setFocusPolicy(Qt::NoFocus);
             if (QLineEdit* line = edit->findChild<QLineEdit*>())
@@ -165,13 +165,15 @@ void TimeRangeEdit::buildTiles()
     // ---- the step buttons (C38) ---------------------------------------------
     // Four taps and no drag. A wheel would be a drag inside a surface that
     // scrolls, and the scroller takes those moves before a child sees them.
-    auto* steps = new QHBoxLayout;
+    m_stepRow = new QWidget(this);
+    auto* steps = new QHBoxLayout(m_stepRow);
+    steps->setContentsMargins(0, 0, 0, 0);
     steps->setSpacing(8);
     const struct { int minutes; QString text; } kSteps[] = {
         {-60, tr("-1 h")}, {-15, tr("-15")}, {15, tr("+15")}, {60, tr("+1 h")},
     };
     for (const auto& step : kSteps) {
-        auto* b = new QPushButton(step.text, this);
+        auto* b = new QPushButton(step.text, m_stepRow);
         b->setObjectName(QStringLiteral("hourStep"));
         b->setProperty("stepMinutes", step.minutes);
         b->setCursor(Qt::PointingHandCursor);
@@ -183,7 +185,10 @@ void TimeRangeEdit::buildTiles()
         shareRowWidth(b);
         steps->addWidget(b, 1);
     }
-    column->addLayout(steps);
+    column->addWidget(m_stepRow);
+
+    buildPad();
+    column->addWidget(m_pad);
 
     // The widget's OWN sheet: Qt prefers it to any inherited rule, whatever
     // the specificity, so the app sheet's field and button rules stay out.
@@ -197,7 +202,14 @@ void TimeRangeEdit::buildTiles()
         "  font-size:28px; font-weight:700; color:%4; }"
         "QPushButton#hourStep { background:#EEF0ED; border:none;"
         "  border-radius:9px; padding:4px 2px; font-weight:700; }"
-        "QPushButton#hourStep:pressed { background:#DDE2DB; }")
+        "QPushButton#hourStep:pressed { background:#DDE2DB; }"
+        "QPushButton#padKey { background:#FFFFFF; border:1px solid %1;"
+        "  border-radius:9px; padding:4px 2px; font-size:18px;"
+        "  font-weight:700; color:%4; }"
+        "QPushButton#padKey:pressed { background:#EEF0ED; }"
+        "QPushButton#padKey[padRole=\"erase\"] { font-size:13px; color:%3; }"
+        "QPushButton#padKey[padRole=\"done\"] { font-size:13px;"
+        "  background:%2; border-color:%2; color:white; }")
         .arg(theme::line().name(), theme::focus().name(),
              theme::inkSoft().name(), theme::ink().name()));
     paintSelection();
@@ -242,30 +254,25 @@ bool TimeRangeEdit::eventFilter(QObject* watched, QEvent* event)
             m_selected = which;
             paintSelection();
         }
+    } else if (shell::onPhone()
+               && (event->type() == QEvent::MouseButtonRelease
+                   || event->type() == QEvent::MouseButtonDblClick)) {
+        // The rest of the tap goes where its press went: nowhere. A quick
+        // second tap arrives as a double click, and a field that received
+        // one would select its text.
+        return true;
     } else if (event->type() == QEvent::MouseButtonPress) {
         if (!shell::onPhone()) {
             if (watched == m_tiles[which])
                 edit->setFocus(Qt::MouseFocusReason); // a click beside the digits
             return QWidget::eventFilter(watched, event);
         }
-        // Phone. First tap: select, and swallow the press so nothing takes
-        // the focus. Second tap on the same tile: let the field have it.
-        // "Selected" alone is not "tapped": To is selected when the sheet
-        // opens, and its first tap must still only select.
-        if (m_selected != which || !m_tapped) {
-            selectTile(which);
-            m_tapped = true;
-            return true;
-        }
-        if (!m_typing) {
-            m_typing = true;
-            edit->setFocusPolicy(Qt::StrongFocus);
-            if (QLineEdit* line = edit->findChild<QLineEdit*>())
-                line->setFocusPolicy(Qt::StrongFocus);
-            edit->setFocus(Qt::MouseFocusReason);
-            // Not swallowed: the press that follows a focus is what asks
-            // the platform for its keyboard.
-        }
+        // Phone (C38). The FIRST tap selects the tile and opens the pad.
+        // The press is swallowed: nothing may take the focus, because a
+        // focused field is what asks the phone for its keyboard.
+        selectTile(which);
+        openPad();
+        return true;
     }
     return QWidget::eventFilter(watched, event);
 }
@@ -274,20 +281,122 @@ void TimeRangeEdit::selectTile(int which)
 {
     if (m_look != Look::Tiles || which < 0 || which > 1)
         return;
-    if (which != m_selected && m_typing && shell::onPhone()) {
-        // Leaving a tile that was being typed in: it goes back to needing
-        // two taps, and gives the keyboard up.
-        QTimeEdit* old = m_selected == 0 ? m_start : m_end;
-        old->clearFocus();
-        old->setFocusPolicy(Qt::NoFocus);
-        if (QLineEdit* line = old->findChild<QLineEdit*>())
-            line->setFocusPolicy(Qt::NoFocus);
-        m_typing = false;
+    if (which != m_selected) {
+        // The pad now types into the other tile, from nothing.
+        m_selected = which;
+        m_digits.clear();
+        m_before = selectedMinutes();
     }
-    if (which != m_selected)
-        m_tapped = false; // the filter sets it again when a finger chose it
-    m_selected = which;
     paintSelection();
+}
+
+// ---- the number pad (C38) ---------------------------------------------------
+
+void TimeRangeEdit::buildPad()
+{
+    const bool phone = shell::onPhone();
+    m_pad = new QWidget(this);
+    m_pad->setObjectName(QStringLiteral("hourPad"));
+    auto* grid = new QGridLayout(m_pad);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(8);
+    for (int column = 0; column < 3; ++column)
+        grid->setColumnStretch(column, 1); // three equal columns
+
+    const auto key = [this, grid, phone](const QString& text, int row,
+                                         int column, const char* role) {
+        auto* b = new QPushButton(text, m_pad);
+        b->setObjectName(QStringLiteral("padKey"));
+        b->setProperty("padRole", QLatin1String(role));
+        b->setCursor(Qt::PointingHandCursor);
+        b->setFocusPolicy(Qt::NoFocus); // a key never takes the focus either
+        b->setMinimumHeight(phone ? 48 : 34);
+        shareRowWidth(b);
+        grid->addWidget(b, row, column);
+        return b;
+    };
+    // 1 to 9 in three rows, the way a phone's own pad reads.
+    for (int digit = 1; digit <= 9; ++digit) {
+        QPushButton* b = key(QString::number(digit), (digit - 1) / 3,
+                             (digit - 1) % 3, "digit");
+        b->setProperty("padDigit", digit);
+        connect(b, &QPushButton::clicked, this,
+                [this, digit]() { padDigit(digit); }); // by value
+    }
+    // Words, not glyphs: the erase arrow is not a mark this app has been
+    // seen to draw on the phone.
+    QPushButton* erase = key(tr("Erase"), 3, 0, "erase");
+    connect(erase, &QPushButton::clicked, this, &TimeRangeEdit::padErase);
+    QPushButton* zero = key(QStringLiteral("0"), 3, 1, "digit");
+    zero->setProperty("padDigit", 0);
+    connect(zero, &QPushButton::clicked, this, [this]() { padDigit(0); });
+    QPushButton* done = key(tr("Done"), 3, 2, "done");
+    connect(done, &QPushButton::clicked, this, &TimeRangeEdit::closePad);
+
+    m_pad->hide();
+}
+
+bool TimeRangeEdit::padOpen() const
+{
+    // isHidden(), not isVisible(): "was it asked to show" is the question,
+    // and isVisible() is false for everything inside a window not yet shown.
+    return m_pad && !m_pad->isHidden();
+}
+
+void TimeRangeEdit::openPad()
+{
+    if (m_look != Look::Tiles || padOpen())
+        return;
+    m_digits.clear();
+    m_before = selectedMinutes();
+    m_stepRow->hide();
+    m_pad->show();
+}
+
+void TimeRangeEdit::closePad()
+{
+    if (!padOpen())
+        return;
+    m_pad->hide();
+    m_stepRow->show();
+    m_digits.clear();
+    emit editingFinished();
+}
+
+void TimeRangeEdit::padDigit(int digit)
+{
+    if (!padOpen())
+        return;
+    // A full time is on the tile already: the next digit starts again.
+    if (timepad::complete(m_digits))
+        m_digits.clear();
+    if (!timepad::accepts(m_digits, digit))
+        return; // it cannot make a time: the key does nothing
+    m_digits += QString::number(digit);
+    if (const std::optional<int> minutes = timepad::minutesFor(m_digits))
+        setSelectedMinutes(*minutes);
+}
+
+void TimeRangeEdit::padErase()
+{
+    if (!padOpen() || m_digits.isEmpty())
+        return;
+    m_digits.chop(1);
+    // Nothing left: back to what the tile showed before the pad opened.
+    const std::optional<int> minutes = timepad::minutesFor(m_digits);
+    setSelectedMinutes(minutes ? *minutes : m_before);
+}
+
+int TimeRangeEdit::selectedMinutes() const
+{
+    return m_selected == 0 ? startMinutes() : endMinutes();
+}
+
+void TimeRangeEdit::setSelectedMinutes(int minutes)
+{
+    // Through the field, so timeChanged announces it exactly as a typed
+    // edit would. 00:00 on the To tile reads back as the end of the day.
+    (m_selected == 0 ? m_start : m_end)->setTime(toClock(minutes));
 }
 
 void TimeRangeEdit::paintSelection()
@@ -315,6 +424,7 @@ void TimeRangeEdit::stepSelected(int minutes)
                                         kMidnight - 1)));
     else
         m_end->setTime(toClock(qBound(1, endMinutes() + minutes, kMidnight)));
+    m_digits.clear();
     emit editingFinished();
 }
 
@@ -343,6 +453,10 @@ void TimeRangeEdit::setRange(int startMinutes, int endMinutes)
     m_start->setTime(toClock(startMinutes));
     m_end->setTime(toClock(endMinutes));
     m_updatingUi = false;
+    // The caller changed the hours under the pad (a length pill, the
+    // switch): what was half typed no longer describes the tile.
+    m_digits.clear();
+    m_before = selectedMinutes();
     refreshLength();
 }
 

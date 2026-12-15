@@ -186,4 +186,5 @@ replaces the look in I17 and I18.
 |---|---|---|
 | **I22** | The pop-up is a bottom sheet (C33), in today's shell too. It has no title bar, so the web build draws no close mark of its own | P1 |
 | **I23** | When the keyboard comes, the sheet is placed against the visible part of the page, not the whole page (the `visualViewport` rule) | P1 |
+| **I25** | An hour is typed on the pad in the sheet (C38). The iPhone keyboard does not open for it, so the visible page does not shrink | P1 |
 | **I24** | The history entry is pushed in the tap that opens the sheet (I21). Flipping the switch pushes nothing | P1 |

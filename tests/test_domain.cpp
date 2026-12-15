@@ -43,6 +43,7 @@
 #include "FeatureRegistry.h" // UX-1 -- the Features registry
 #include "LlmProvider.h"
 #include "Reschedule.h"
+#include "TimePad.h"
 #include "Memory.h"
 #include "MemoryStore.h"
 
@@ -8278,6 +8279,61 @@ private slots:
         QCOMPARE(recent[2].id, gym);
 
         QCOMPARE(data.recentlyPlanned(today, 2).size(), 2);
+    }
+
+    // UI_SPEC C38 - which time the pad's digits mean. One row per case.
+    void theNumberPadsDigitsMakeATime_data()
+    {
+        QTest::addColumn<QString>("digits");
+        QTest::addColumn<int>("minutes"); // -1: not a time
+
+        QTest::newRow("nothing typed")      << QString()               << -1;
+        QTest::newRow("0 is midnight so far") << QStringLiteral("0")    << 0;
+        QTest::newRow("06 is six")          << QStringLiteral("06")    << 360;
+        QTest::newRow("061 is ten past")    << QStringLiteral("061")   << 370;
+        QTest::newRow("0615")               << QStringLiteral("0615")  << 375;
+        QTest::newRow("1330")               << QStringLiteral("1330")  << 810;
+        QTest::newRow("2359")               << QStringLiteral("2359")  << 1439;
+        QTest::newRow("1 is ten o'clock")   << QStringLiteral("1")     << 600;
+        QTest::newRow("2 is twenty")        << QStringLiteral("2")     << 1200;
+        QTest::newRow("7 is an hour")       << QStringLiteral("7")     << 420;
+        QTest::newRow("730")                << QStringLiteral("730")   << 450;
+        QTest::newRow("25 is ten to three") << QStringLiteral("25")    << 170;
+        QTest::newRow("259")                << QStringLiteral("259")   << 179;
+        QTest::newRow("24 is 02:40")        << QStringLiteral("24")    << 160;
+        QTest::newRow("no minute 60")       << QStringLiteral("0660")  << -1;
+        QTest::newRow("no minute 80")       << QStringLiteral("78")    << -1;
+        QTest::newRow("no 26:xx")           << QStringLiteral("26")    << -1;
+        QTest::newRow("five digits")        << QStringLiteral("06150") << -1;
+        QTest::newRow("not a digit")        << QStringLiteral("0a")    << -1;
+    }
+    void theNumberPadsDigitsMakeATime()
+    {
+        QFETCH(QString, digits);
+        QFETCH(int, minutes);
+        const std::optional<int> got = timepad::minutesFor(digits);
+        QCOMPARE(got.has_value(), minutes >= 0);
+        if (got)
+            QCOMPARE(*got, minutes);
+    }
+
+    void theNumberPadIgnoresAKeyThatCannotMakeATime()
+    {
+        // What may follow what. The tile must never show 27:80.
+        QVERIFY(timepad::accepts(QString(), 0));
+        QVERIFY(timepad::accepts(QString(), 9));              // 09:00
+        QVERIFY(timepad::accepts(QStringLiteral("2"), 3));     // 23
+        QVERIFY(timepad::accepts(QStringLiteral("2"), 5));     // 02:5x
+        QVERIFY(!timepad::accepts(QStringLiteral("2"), 6));    // 02:6x
+        QVERIFY(!timepad::accepts(QStringLiteral("7"), 6));    // 07:6x
+        QVERIFY(timepad::accepts(QStringLiteral("06"), 5));
+        QVERIFY(!timepad::accepts(QStringLiteral("06"), 6));
+        QVERIFY(timepad::accepts(QStringLiteral("061"), 9));   // any last digit
+        QVERIFY(!timepad::accepts(QStringLiteral("0615"), 0)); // full
+        QVERIFY(!timepad::accepts(QStringLiteral("730"), 0));  // full: 07:30
+        QVERIFY(!timepad::accepts(QString(), 10));
+        QVERIFY(timepad::complete(QStringLiteral("730")));
+        QVERIFY(!timepad::complete(QStringLiteral("073")));
     }
 };
 
