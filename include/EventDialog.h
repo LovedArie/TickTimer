@@ -51,6 +51,7 @@ public:
 private slots:
     void refresh();       // re-read the event and repaint everything
     void moveBySlots(int deltaSlots);
+    void applyTypedTimes(); // EM-5: the TIME row, through resizeEvent
     void saveNote();
     void saveTitle();     // the label painted on the block
     void linkTaskFromCompleter(const class QModelIndex& index);
@@ -72,6 +73,13 @@ private:
     QLabel* m_swatch      = nullptr;
     QLabel* m_title       = nullptr;
     QLabel* m_plannedLine = nullptr;
+    // EM-5: exact start and end. A drag snaps to a quarter hour; this is the
+    // door for 06:10. m_timeWhy says the domain's sentence when it refuses.
+    class TimeRangeEdit* m_time = nullptr;
+    QLabel* m_timeWhy     = nullptr;
+    // RT-3 / UI_SPEC C28: "Inside Work, 06:15 to 13:30". Shown only when
+    // the block sits in reserved time. One plain line; it refuses nothing.
+    QLabel* m_reservedLine = nullptr;
     QLabel* m_stateLabel  = nullptr;
     QLabel* m_legend      = nullptr;
     PvaBar* m_pva         = nullptr;

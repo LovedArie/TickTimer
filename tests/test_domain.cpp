@@ -97,6 +97,23 @@ verbs::World moveWorld(const QDateTime& now)
     w.reschedule.dayEndMinutes   = 24 * 60;
     return w;
 }
+
+// ---- reserved time fixtures (design-addendum-reserved-time.md) ------------
+// The owner's use case as a value: Work, Monday to Friday, 06:15 to 13:30,
+// from Monday 6 July 2026. Not yet in any AppData - each test adds it.
+ReservedTime workShift()
+{
+    ReservedTime r;
+    r.title        = QStringLiteral("Work");
+    r.startDate    = QDate(2026, 7, 6);
+    r.startMinutes = 6 * 60 + 15;
+    r.endMinutes   = 13 * 60 + 30;
+    r.repeat       = Task::Repeat::Weekly;
+    r.weekdays     = {1, 2, 3, 4, 5};
+    return r;
+}
+const QDate kMon(2026, 7, 6);
+const QDate kSat(2026, 7, 11);
 } // namespace
 
 class TestDomain : public QObject
@@ -6695,7 +6712,7 @@ private slots:
         // regardless of the number; the number is its own test. v29.3 -> 14
         // (Event.movedToIds), bumped in the same drop this time. v31 -> 15
         // (Activity.description, Folder.archived).
-        QCOMPARE(root["version"].toInt(), 16);
+        QCOMPARE(root["version"].toInt(), 17); // + reservedTimes
 
         AppData back;
         QVERIFY(JsonStore::applyJsonObject(back, root, false));
@@ -7718,6 +7735,498 @@ private slots:
         engine.start();
         engine.tickOneSecond();
         QCOMPARE(engine.remaining(), 25 * 60 - 12);
+    }
+
+    // =======================================================================
+    // Exact minutes (design-addendum-reserved-time.md, EM-1 and EM-2)
+    // =======================================================================
+
+    void aBlockMayStartAndEndOnAnyMinuteButNotBeShorterThanFifteen()
+    {
+        AppData data;
+        // 06:15 to 13:30: off the half-hour grid at both ends, and longer
+        // than the old six-hour cap.
+        QVERIFY(!data.addAdHocEvent(kMon, 375, 810, "Shift").isEmpty());
+
+        // Ten minutes is refused, with a sentence, by the same function the
+        // door asks.
+        const QString why = data.whyNoRoomFor(kSat, 600, 610);
+        QVERIFY2(why.contains(QStringLiteral("15")), qPrintable(why));
+        QVERIFY(!data.hasRoomFor(kSat, 600, 610));
+        QVERIFY(data.addAdHocEvent(kSat, 600, 610, "Too short").isEmpty());
+        // Fifteen is the floor, not below it.
+        QVERIFY(!data.addAdHocEvent(kSat, 600, 615, "Just enough").isEmpty());
+    }
+
+    void aRuleForTenMinuteBlocksIsRefusedAndOneMayEndAtMidnight()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+
+        Schedule s;
+        s.activityId   = act;
+        s.startDate    = kMon;
+        s.startMinutes = 600;
+        s.endMinutes   = 610;
+        QVERIFY(!recur::problemWith(s).isEmpty());
+        QVERIFY(data.addSchedule(s).isEmpty());
+
+        s.startMinutes = 22 * 60 + 15;
+        s.endMinutes   = 24 * 60; // midnight, which the old editor read as 0
+        QVERIFY2(recur::problemWith(s).isEmpty(),
+                 qPrintable(recur::problemWith(s)));
+        QVERIFY(!data.addSchedule(s).isEmpty());
+    }
+
+    void resizingToUnderFifteenMinutesIsRefusedByTheSharedFloor()
+    {
+        AppData data;
+        const QString id = data.addAdHocEvent(kMon, 600, 660, "Hour");
+        QVERIFY(!data.resizeEvent(id, 600, 610));
+        QCOMPARE(data.eventById(id)->plannedEndMinutes, 660);
+        QVERIFY(data.resizeEvent(id, 607, 652)); // any minute, 45 long
+        QCOMPARE(data.eventById(id)->plannedStartMinutes, 607);
+    }
+
+    // =======================================================================
+    // Reserved time (RT-1 to RT-8)
+    // =======================================================================
+
+    void reservedSpansFollowTheRuleDayByDay()
+    {
+        QVector<ReservedTime> all{workShift()};
+        all[0].id        = QStringLiteral("r1");
+        all[0].endDate   = QDate(2026, 7, 31);
+        all[0].skipDates = {QStringLiteral("2026-07-08")}; // a day off
+
+        using Spans = QVector<QPair<int, int>>;
+        const Spans shift{{375, 810}};
+        QCOMPARE(reserved::spansOn(all, kMon), shift);              // weekly day
+        QCOMPARE(reserved::spansOn(all, kSat), Spans{});            // not a day
+        QCOMPARE(reserved::spansOn(all, QDate(2026, 7, 8)), Spans{}); // skipped
+        QCOMPARE(reserved::spansOn(all, QDate(2026, 7, 3)), Spans{}); // before
+        QCOMPARE(reserved::spansOn(all, QDate(2026, 8, 3)), Spans{}); // after
+        QCOMPARE(reserved::spansOn(all, QDate(2026, 7, 31)), shift);  // last day
+
+        // Two rules that overlap: two entries to shade, one span to count.
+        ReservedTime onCall;
+        onCall.id           = QStringLiteral("r2");
+        onCall.title        = QStringLiteral("On call");
+        onCall.startDate    = kMon;
+        onCall.startMinutes = 12 * 60;
+        onCall.endMinutes   = 15 * 60;
+        all.append(onCall);
+        QCOMPARE(reserved::on(all, kMon).size(), 2);
+        QCOMPARE(reserved::spansOn(all, kMon), (Spans{{375, 900}}));
+        // A one-day rule is one day.
+        QCOMPARE(reserved::on(all, kMon.addDays(1)).size(), 1);
+    }
+
+    void aReservedTimeNeedsANameAndUsableHours()
+    {
+        AppData data;
+        ReservedTime r = workShift();
+        r.title.clear();
+        QVERIFY(!data.whyCannotReserve(r).isEmpty());
+        QVERIFY(data.addReservedTime(r).isEmpty());
+
+        r = workShift();
+        r.endMinutes = r.startMinutes + 10;
+        QVERIFY(data.addReservedTime(r).isEmpty());
+
+        r = workShift();
+        r.startMinutes = 5 * 60; // before the planner's day
+        QVERIFY(data.addReservedTime(r).isEmpty());
+
+        QVERIFY(!data.addReservedTime(workShift()).isEmpty());
+        QCOMPARE(data.reservedTimes().size(), 1);
+    }
+
+    void theHandIsLetThroughInsideReservedTime()
+    {
+        // RT-3, the owner's ruling: reserved time binds the app, not the
+        // person. Every hand door answers exactly as it would with no
+        // reserved time at all.
+        AppData data;
+        QVERIFY(!data.addReservedTime(workShift()).isEmpty());
+        const QDateTime now(kMon, QTime(5, 0));
+
+        QVERIFY(data.hasRoomFor(kMon, 540, 600));
+        const QString inside = data.addAdHocEvent(kMon, 540, 600, "Dentist");
+        QVERIFY(!inside.isEmpty());                         // create
+
+        const QString outside = data.addAdHocEvent(kMon, 900, 960, "Errand");
+        QVERIFY(data.moveEvent(outside, 420));              // move in
+        QCOMPARE(data.eventById(outside)->plannedStartMinutes, 420);
+        QVERIFY(data.resizeEvent(outside, 420, 500));       // resize inside
+
+        const QString other = data.addAdHocEvent(kSat, 900, 960, "Later");
+        QVERIFY(data.moveEventTo(other, kMon.addDays(1), 600, now)); // day move
+        QVERIFY(data.swapEvents(inside, outside, now));     // swap, both inside
+
+        // And the notice names what it landed in; the refusal is not for
+        // the hand, but the sentence exists for the app's own proposals.
+        QCOMPARE(data.reservedNotice(kMon, 540, 600),
+                 QStringLiteral("Inside Work, 06:15 to 13:30"));
+        QCOMPARE(data.whyReserved(kMon, 540, 600),
+                 QStringLiteral("06:15 to 13:30 is reserved for Work."));
+        QVERIFY(data.reservedNotice(kSat, 540, 600).isEmpty());
+    }
+
+    void aRepeatingRuleStillLandsInsideReservedTime()
+    {
+        AppData data;
+        QVERIFY(!data.addReservedTime(workShift()).isEmpty());
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Standup", cat);
+        Schedule s;
+        s.activityId   = act;
+        s.startDate    = kMon;
+        s.endDate      = kMon;
+        s.startMinutes = 9 * 60;
+        s.endMinutes   = 9 * 60 + 15;
+        QVERIFY(!data.addSchedule(s).isEmpty());
+        data.syncSchedules(QDate(2026, 7, 1), 120);
+        QCOMPARE(data.eventsOn(kMon).size(), 1);
+    }
+
+    void unclaimedIsFreeAndNotReserved()
+    {
+        AppData data;
+        QVERIFY(!data.addReservedTime(workShift()).isEmpty());
+
+        // Inside: nothing is there (isFree), yet the app may not offer it.
+        QVERIFY(data.isFree(kMon, 540, 570));
+        QVERIFY(!data.isUnclaimed(kMon, 540, 570));
+        // A span that only touches the edge of the shift is still claimed.
+        QVERIFY(!data.isUnclaimed(kMon, 360, 390));
+        // Outside, the two agree - both ways.
+        QVERIFY(data.isUnclaimed(kMon, 840, 870));
+        QVERIFY(data.isUnclaimed(kSat, 540, 570));
+        data.addAdHocEvent(kSat, 540, 570, "Taken");
+        QCOMPARE(data.isUnclaimed(kSat, 540, 570), data.isFree(kSat, 540, 570));
+        QVERIFY(!data.isUnclaimed(kSat, 540, 570));
+
+        QCOMPARE(data.reservedAt(kMon, 540, 570).title, QStringLiteral("Work"));
+        QVERIFY(data.reservedAt(kSat, 540, 570).reservedId.isEmpty());
+    }
+
+    void theAssistantIsRefusedInsideReservedTimeAndToldWhy()
+    {
+        AppData data;
+        verbs::HandleMap handles;
+        // A block missed on Monday 20 July; "now" is Tuesday 08:00, inside
+        // Tuesday's shift.
+        const QString id = plantMissedBlock(data, handles, QDate(2026, 7, 20));
+        QVERIFY(!data.addReservedTime(workShift()).isEmpty());
+        const QDateTime now(QDate(2026, 7, 21), QTime(8, 0));
+        const verbs::World world = moveWorld(now);
+
+        verbs::Proposal p;
+        p.verb            = verbs::Verb::MoveBlock;
+        p.targetHandle    = QStringLiteral("B1");
+        p.newDate         = QDate(2026, 7, 21);
+        p.newStartMinutes = 10 * 60;
+        p.newEndMinutes   = 11 * 60;
+
+        const verbs::Verdict v =
+            verbs::validate(data, handles, verbs::Role::Chat, p, world);
+        QVERIFY(!v.ok);
+        QCOMPARE(v.reason,
+                 QStringLiteral("06:15 to 13:30 is reserved for Work."));
+        // apply() re-asks at the tap and changes nothing.
+        const int before = data.events().size();
+        QVERIFY(!verbs::apply(data, handles, verbs::Role::Chat, p, world).ok);
+        QCOMPARE(data.events().size(), before);
+
+        // And the search itself offers nothing in those hours.
+        reschedule::Context ctx = world.reschedule;
+        ctx.reserved = data.reservedTimes();
+        const missed::Verdict judged =
+            missed::judge(*data.eventById(id), world.missedRule, now);
+        for (const reschedule::Option& o : reschedule::propose(
+                 *data.eventById(id), judged, data.events(), ctx))
+            for (const reschedule::Piece& piece : o.pieces)
+                QVERIFY2(data.reservedAt(piece.date, piece.startMinutes,
+                                         piece.endMinutes).reservedId.isEmpty(),
+                         "a piece was offered inside reserved time");
+    }
+
+    void aBlockInsideReservedTimeIsJudgedLikeAnyOther()
+    {
+        AppData data;
+        QVERIFY(!data.addReservedTime(workShift()).isEmpty());
+        const QString id = data.addAdHocEvent(kMon, 540, 600, "Dentist");
+        const missed::Verdict v = missed::judge(
+            *data.eventById(id), missed::Rule{},
+            QDateTime(kMon.addDays(1), QTime(9, 0)));
+        QCOMPARE(v.reason, missed::Reason::NeverStarted);
+        // The reserved time itself is no Event: nothing to judge or count.
+        QCOMPARE(data.events().size(), 1);
+    }
+
+    void freeMinutesDropByTheReservedSpanAndNoMoreForABlockInside()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", "#2F7E6E");
+        const QString id  = data.addTask("Lab 4", cat, kMon);
+        const QDateTime now(kMon, QTime(0, 0));
+
+        const int open =
+            afford::affordability(data, *data.taskById(id), now)
+                .minutesFreeAhead;
+        const afford::Rule rule;
+        const int expected = qMax(0, qMin(810, rule.dayEndMin)
+                                         - qMax(375, rule.dayStartMin));
+        QVERIFY(expected > 0);
+
+        QVERIFY(!data.addReservedTime(workShift()).isEmpty());
+        const int reservedFree =
+            afford::affordability(data, *data.taskById(id), now)
+                .minutesFreeAhead;
+        QCOMPARE(open - reservedFree, expected);
+
+        // "Nothing may assume a reserved span is empty": a block inside the
+        // shift is already inside the busy union, so the number holds.
+        QVERIFY(!data.addAdHocEvent(kMon, 540, 600, "Dentist").isEmpty());
+        QCOMPARE(afford::affordability(data, *data.taskById(id), now)
+                     .minutesFreeAhead,
+                 reservedFree);
+    }
+
+    void rescheduleFreeTimeDropsByTheReservedSpanToo()
+    {
+        AppData data;
+        reschedule::Context ctx;
+        ctx.now             = QDateTime(kMon.addDays(-1), QTime(12, 0));
+        ctx.dayStartMinutes = 6 * 60;
+        ctx.dayEndMinutes   = 24 * 60;
+
+        const auto total = [](const QVector<reschedule::Piece>& pieces) {
+            int sum = 0;
+            for (const reschedule::Piece& p : pieces)
+                sum += p.endMinutes - p.startMinutes;
+            return sum;
+        };
+        const int open = total(reschedule::freeOn(kMon, data.events(), ctx));
+        QCOMPARE(open, 18 * 60);
+
+        ctx.reserved = {workShift()};
+        const QVector<reschedule::Piece> free =
+            reschedule::freeOn(kMon, data.events(), ctx);
+        // 06:00-06:15 is under a slot and is not offered; 13:30 on is.
+        QCOMPARE(free.size(), 1);
+        QCOMPARE(free.first().startMinutes, 13 * 60 + 30);
+        QCOMPARE(total(free), 24 * 60 - 810);
+
+        data.addAdHocEvent(kMon, 540, 600, "Dentist"); // inside: no change
+        QCOMPARE(total(reschedule::freeOn(kMon, data.events(), ctx)),
+                 24 * 60 - 810);
+    }
+
+    void reservedTimesRoundTripAndAnOlderFileHasNone()
+    {
+        AppData data;
+        const QString cat  = data.addCategory("School", "#2F7E6E");
+        const QString task = data.addTask("Bring the badge", cat, QDate());
+        ReservedTime r = workShift();
+        r.endDate   = QDate(2026, 12, 18);
+        r.skipDates = {QStringLiteral("2026-07-08")};
+        const QString id = data.addReservedTime(r);
+        QVERIFY(data.linkTaskToReserved(id, kMon, task));
+
+        const QJsonObject doc = JsonStore::toJsonObject(data);
+        QCOMPARE(doc["reservedTimes"].toArray().size(), 1);
+
+        AppData back;
+        QVERIFY(JsonStore::applyJsonObject(back, doc, false));
+        QCOMPARE(back.reservedTimes().size(), 1);
+        const ReservedTime& got = back.reservedTimes().first();
+        QCOMPARE(got.id, id);
+        QCOMPARE(got.title, QStringLiteral("Work"));
+        QCOMPARE(got.startMinutes, 375);
+        QCOMPARE(got.endMinutes, 810);
+        QCOMPARE(got.repeat, Task::Repeat::Weekly);
+        QCOMPARE(got.weekdays, (QList<int>{1, 2, 3, 4, 5}));
+        QCOMPARE(got.endDate, QDate(2026, 12, 18));
+        QCOMPARE(got.skipDates, QStringList{QStringLiteral("2026-07-08")});
+        QCOMPARE(back.tasksLinkedTo(id, kMon).size(), 1);
+
+        // A format-16 file has no such key: an empty list, no migration.
+        QJsonObject old = doc;
+        old.remove("reservedTimes");
+        old["version"] = 16;
+        QVERIFY(JsonStore::applyJsonObject(back, old, false));
+        QVERIFY(back.reservedTimes().isEmpty()); // and the old ones are gone
+
+        // The format moved because an older binary would drop the array:
+        // the floor is what refuses this document to a binary pinned to 16.
+        QVERIFY(JsonStore::kFormatVersion >= 17);
+        QCOMPARE(doc["version"].toInt(), JsonStore::kFormatVersion);
+    }
+
+    void aMergeKeepsAReservedTimeAndABlockPlannedInsideIt()
+    {
+        // One device reserves Monday morning; the other, not knowing,
+        // plans a block there. The merge works row by row across two
+        // collections and keeps both - which is why no door can promise
+        // that reserved time is empty (RT-3).
+        AppData base;
+        base.addCategory("School", "#2F7E6E");
+        const QJsonObject baseDoc = JsonStore::toJsonObject(base);
+
+        AppData local;
+        QVERIFY(JsonStore::applyJsonObject(local, baseDoc, false));
+        QVERIFY(!local.addReservedTime(workShift()).isEmpty());
+
+        AppData server;
+        QVERIFY(JsonStore::applyJsonObject(server, baseDoc, false));
+        QVERIFY(!server.addAdHocEvent(kMon, 540, 600, "Dentist").isEmpty());
+
+        const merge::Result r = merge::plan(baseDoc,
+                                            JsonStore::toJsonObject(local),
+                                            JsonStore::toJsonObject(server));
+        QVERIFY(r.clashes.isEmpty());
+
+        AppData merged;
+        QVERIFY(JsonStore::applyJsonObject(merged, r.merged, false));
+        QCOMPARE(merged.reservedTimes().size(), 1);
+        QCOMPARE(merged.eventsOn(kMon).size(), 1);
+        QVERIFY(!merged.reservedNotice(kMon, 540, 600).isEmpty());
+    }
+
+    // ---- RT-8: a task linked to one day ------------------------------------
+
+    void aLinkNeedsARealTaskAndADayTheRuleOccursOn()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", "#2F7E6E");
+        const QString a   = data.addTask("Bring the badge", cat, QDate());
+        const QString b   = data.addTask("Hand in the form", cat, QDate());
+        const QString id  = data.addReservedTime(workShift());
+
+        QVERIFY(!data.linkTaskToReserved(id, kMon, QStringLiteral("nope")));
+        QVERIFY(!data.linkTaskToReserved(id, kSat, a));  // no shift Saturday
+        QVERIFY(!data.linkTaskToReserved(QStringLiteral("nope"), kMon, a));
+
+        QVERIFY(data.linkTaskToReserved(id, kMon, a));
+        QVERIFY(!data.linkTaskToReserved(id, kMon, a));  // already linked
+        QVERIFY(data.linkTaskToReserved(id, kMon, b));   // two on one day
+        QVERIFY(data.linkTaskToReserved(id, kMon.addDays(1), a)); // one on two
+        QCOMPARE(data.tasksLinkedTo(id, kMon).size(), 2);
+        QCOMPARE(data.reservedDaysOf(a).size(), 2);
+
+        // A link never ticks the task: the app does not decide work happened.
+        QVERIFY(!data.taskById(a)->done);
+
+        QVERIFY(data.unlinkTaskFromReserved(id, kMon, b));
+        QVERIFY(!data.unlinkTaskFromReserved(id, kMon, b));
+        QCOMPARE(data.tasksLinkedTo(id, kMon).size(), 1);
+    }
+
+    void aLinkNeverOutlivesEitherEndAndUndoBringsItBack()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", "#2F7E6E");
+        const QString a   = data.addTask("Bring the badge", cat, QDate());
+        const QString b   = data.addTask("Hand in the form", cat, QDate());
+        const QString id  = data.addReservedTime(workShift());
+        QVERIFY(data.linkTaskToReserved(id, kMon, a));
+        QVERIFY(data.linkTaskToReserved(id, kMon, b));
+
+        // The task is deleted: its pair goes, the other stays.
+        QVERIFY(data.removeTask(b));
+        QCOMPARE(data.reservedTimeById(id)->taskLinks.size(), 1);
+
+        // Free this day: the day and its pairs go together...
+        const ReservedTime before = *data.reservedTimeById(id);
+        QVERIFY(data.freeReservedDay(id, kMon));
+        QVERIFY(data.reservedOn(kMon).isEmpty());
+        QVERIFY(data.reservedTimeById(id)->taskLinks.isEmpty());
+        QVERIFY(!data.freeReservedDay(id, kMon)); // nothing left to free
+        // ...and the Undo bar's door brings both back.
+        QVERIFY(data.restoreReservedTime(before));
+        QCOMPARE(data.reservedOn(kMon).size(), 1);
+        QCOMPARE(data.tasksLinkedTo(id, kMon).size(), 1);
+
+        // Delete, then undo - but the linked task was deleted meanwhile, so
+        // the row returns without a link to nothing.
+        const ReservedTime whole = *data.reservedTimeById(id);
+        QVERIFY(data.removeReservedTime(id));
+        QVERIFY(data.reservedTimes().isEmpty());
+        QVERIFY(data.removeTask(a));
+        QVERIFY(data.restoreReservedTime(whole));
+        QCOMPARE(data.reservedTimes().size(), 1);
+        QVERIFY(data.reservedTimeById(id)->taskLinks.isEmpty());
+    }
+
+    void aLinkedTaskNoLongerNeedsABlockAndUnlinkingPutsItBack()
+    {
+        AppData data;
+        const QString cat  = data.addCategory("School", "#2F7E6E");
+        const QDateTime now(QDate(2026, 7, 3), QTime(9, 0)); // the Friday before
+        const QString task = data.addTask("Come in Monday", cat, kMon);
+        data.setTaskPriority(task, Task::Priority::Urgent);
+        const QString id   = data.addReservedTime(workShift());
+
+        const auto flagged = [&]() {
+            return data.tasksNeedingBlock(coverage::Rule{},
+                                          coverage::Escalation{}, now).size();
+        };
+        QCOMPARE(flagged(), 1);
+        QVERIFY(data.linkTaskToReserved(id, kMon, task));
+        QCOMPARE(flagged(), 0);
+        QCOMPARE(data.taskUncoveredReason(task, now.date()),
+                 coverage::Reason::None);
+        QVERIFY(data.unlinkTaskFromReserved(id, kMon, task));
+        QCOMPARE(flagged(), 1);
+    }
+
+    void aLinkedDayAheadCountsAsPlannedAndNeverAsTracked()
+    {
+        AppData data;
+        const QString cat  = data.addCategory("School", "#2F7E6E");
+        const QString task = data.addTask("Inventory", cat, QDate(2026, 7, 10));
+        const QString id   = data.addReservedTime(workShift());
+        QVERIFY(data.linkTaskToReserved(id, kMon, task));
+        QVERIFY(data.linkTaskToReserved(id, kMon.addDays(2), task));
+
+        // Tuesday morning: Monday's shift is behind, Wednesday's is ahead.
+        const QDateTime now(kMon.addDays(1), QTime(5, 0));
+        const afford::Report r =
+            afford::affordability(data, *data.taskById(task), now);
+        QCOMPARE(r.minutesPlannedAhead, 810 - 375);
+        QCOMPARE(r.minutesTracked, 0);
+    }
+
+    void aPairWhoseDateTheRuleNoLongerProducesCoversNothing()
+    {
+        AppData data;
+        const QString cat  = data.addCategory("School", "#2F7E6E");
+        const QDateTime now(QDate(2026, 7, 3), QTime(9, 0));
+        const QString task = data.addTask("Come in Monday", cat, kMon);
+        data.setTaskPriority(task, Task::Priority::Urgent);
+        const QString id   = data.addReservedTime(workShift());
+        QVERIFY(data.linkTaskToReserved(id, kMon, task));
+
+        // The rule is edited: Mondays are no longer worked. The form never
+        // carries the links, and the door keeps the stored pair...
+        ReservedTime edited = *data.reservedTimeById(id);
+        edited.weekdays = {2, 3, 4, 5};
+        edited.taskLinks.clear();
+        QVERIFY(data.updateReservedTime(edited));
+        QCOMPARE(data.reservedTimeById(id)->taskLinks.size(), 1);
+        // ...but no reader trusts it: the day is gone, so is the cover.
+        QVERIFY(data.reservedDaysOf(task).isEmpty());
+        QVERIFY(data.tasksLinkedTo(id, kMon).isEmpty());
+        QCOMPARE(data.tasksNeedingBlock(coverage::Rule{},
+                                        coverage::Escalation{}, now).size(),
+                 1);
+        // Put Monday back and the same pair covers again: nothing was pruned.
+        edited.weekdays = {1, 2, 3, 4, 5};
+        QVERIFY(data.updateReservedTime(edited));
+        QCOMPARE(data.reservedDaysOf(task).size(), 1);
     }
 };
 

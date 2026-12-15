@@ -279,6 +279,18 @@ void TaskDetailForm::setBreadcrumb(const QString& parentId,
 
 // ---- pieces (v28.3, §I) ----------------------------------------------------
 
+void TaskDetailForm::seedReservedDays(const QStringList& lines)
+{
+    auto* box = qobject_cast<QVBoxLayout*>(layout());
+    if (lines.isEmpty() || !box)
+        return;
+    box->addWidget(caption(tr("RESERVED"), this));
+    auto* label = new QLabel(lines.join(QLatin1Char('\n')), this);
+    label->setObjectName(QStringLiteral("taskReservedDays"));
+    label->setWordWrap(true); // an unwrapped label's text is its minimum width
+    box->addWidget(label);
+}
+
 void TaskDetailForm::seedPieces(const QVector<Piece>& pieces)
 {
     // Build the whole section here rather than in the constructor, so a

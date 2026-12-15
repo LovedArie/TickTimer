@@ -441,3 +441,83 @@ shape of apps that have no plan.
 
 **What is not verified here.** The card's height on a 360 px phone with a
 long block label; the pill on the real phones. Both are QA rows.
+
+---
+
+## Reserved time and exact minutes (2026-12-14) — a new concept, kept out of the old one
+
+*Design: `design-addendum-reserved-time.md`. Not committed and not yet on a
+phone; its section 6 says what is left.*
+
+**What changed.** A block may start and end on any minute (06:15 to 13:30),
+at least 15 minutes long. And there is a new thing in the planner: a
+*reserved time*, "Work, Monday to Friday, 06:15 to 13:30". The app never
+suggests those hours. You may still plan in them by hand. A task can be
+linked to one day of a reserved time.
+
+**Why it is its own collection and not a flag on `Event`.** Count the
+readers. Six parts of the app read events and must NOT see a shift (the
+missed-block judge, Stats, the tracker, the alarms, the check-in, the
+three-column layout). Three must see it (free minutes, reschedule offers,
+the "+ plan" hint). With a flag, the six are wrong until someone adds an
+`if` to each. With a separate collection the six are right with no edit and
+the three ask by name. This is Protected Variations: put the new thing
+where the fewest existing readers have to change. (`include/ReservedTime.h`,
+`diagrams/reserved_time_model.png`)
+
+**The ideas the code leans on.**
+
+- **A header-only pure function is a rule you can test in microseconds.**
+  `reserved::spansOn(rules, date)` takes values and returns values. It
+  touches no `AppData` and no widget, so `test_domain` (which links no
+  Qt Widgets) pins it with a table. `inline` on each function is what lets
+  the definition live in a header that many `.cpp` files include: without
+  it every translation unit would carry its own definition and the linker
+  would refuse the duplicates (the One Definition Rule).
+  (`include/ReservedTime.h`)
+- **Derive, do not store.** No row is generated per day. Each paint asks
+  "which reserved times fall on this date?". Nothing can go stale because
+  nothing was saved. `Schedule.h` chose the opposite (it makes real
+  Events) for two reasons that both reverse here; the header says which.
+- **An adapter instead of a shared base.** `ReservedTime::rule()` returns
+  a `Schedule` *value* holding only the when-fields, so the one recurrence
+  walk (`recur::occurrences`) serves both. The object is built on the
+  stack, used, and destroyed at the end of the expression. No inheritance
+  and no rename of every `s.startDate` in the app.
+- **Rename a predicate whose meaning changes.** `isFree` still means "no
+  block is there". The new question, "may the app offer this time?", got a
+  new name: `isUnclaimed`. Four call sites in `AgendaWidget` then had to be
+  read one by one, and two of them needed both answers. (`src/AppData.cpp`)
+- **A rule the doors enforce and the data can break is not an invariant.**
+  The first draft refused the hand inside reserved hours. A sync merge
+  works row by row over two collections and can put a block there anyway,
+  so no reader could ever trust "reserved means empty". The owner's ruling
+  (let the hand through) removed the false promise. The busy lists are
+  unions (`daylay::mergeSpans`), so a block inside a shift is counted once.
+- **Copy before you erase.** `PlannerPage::deleteReservedTime` copies the
+  row to a local *before* calling `removeReservedTime`. `reservedTimeById`
+  returns a pointer into a `QVector`; after the erase that pointer names
+  freed or shifted memory. The copy is also what the Undo bar hands back.
+  (`src/PlannerPage.cpp`)
+- **A lambda that outlives its function captures by value.** The sheet is
+  opened with `open()`, so `onReservedClicked` returns at once and its
+  locals are gone. Every lambda connected to the sheet copies the id and
+  the date; the undo callback copies the whole `ReservedTime` and holds the
+  page in a `QPointer`, which reads as null once the page is destroyed.
+- **`hide()` before `deleteLater()`.** The sheet rebuilds its task rows on
+  every `changed()`. A row taken out of a layout keeps its parent and keeps
+  painting until the deferred delete runs, so it is hidden first. The test
+  for this asks `isVisibleTo(&sheet)`, not `isHidden()`: a child of a
+  hidden row was never hidden itself. (`src/ReservedTimeDialog.cpp`,
+  `tests/test_ui.cpp`)
+- **A new signal goes at the end of `signals:`.** `reservedClicked` was
+  added after `zoomChanged` and above `protected:`. An access specifier
+  inside the block silently ends the signals. (`include/AgendaWidget.h`)
+- **A format bump is a release duty.** `kFormatVersion` went 16 to 17
+  because an older binary would read the file, drop `reservedTimes`, and
+  save the loss. The floor refuses that, but only in binaries that have
+  the floor. (`include/JsonStore.h`)
+
+**What is not verified here.** Anything on a phone: the shading in a
+narrow week column, the tap on it, the sheet's height. `QA_CHECKLIST.md`
+section 8 is the list.

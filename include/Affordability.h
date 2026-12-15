@@ -278,6 +278,20 @@ inline Report affordability(const AppData& data, const Task& task,
     }
     r.distinctDaysWorked = workedDays.size();
 
+    // RT-8: a day of reserved time this task is linked to is time set aside
+    // for it, so the part still ahead counts as planned. Without this the
+    // hours leave the free total below and appear nowhere, and the task
+    // reads tighter than it is. A day behind adds nothing, and nothing here
+    // ever touches minutesTracked: a link plans time, it tracks none.
+    for (const AppData::ReservedDay& day : data.reservedDaysOf(task.id)) {
+        const int span = day.span.endMinutes - day.span.startMinutes;
+        if (day.date > today)
+            r.minutesPlannedAhead += span;
+        else if (day.date == today)
+            r.minutesPlannedAhead +=
+                span - qBound(0, nowMin - day.span.startMinutes, span);
+    }
+
     // ---- free daytime between now and the deadline ------------------------
     // Busy minutes are the UNION of the day's blocks, not their sum.
     //
@@ -308,6 +322,15 @@ inline Report affordability(const AppData& data, const Task& task,
                     continue;
                 const int s = qMax(winStart, e.plannedStartMinutes);
                 const int t = qMin(winEnd, e.plannedEndMinutes);
+                if (s < t)
+                    spans.append({s, t});
+            }
+            // Reserved hours are not free (RT-4). Appended to the SAME
+            // list, so a block inside a shift is counted once by the union
+            // and not twice: nothing may assume a reserved span is empty.
+            for (const auto& span : data.reservedSpansOn(d)) {
+                const int s = qMax(winStart, span.first);
+                const int t = qMin(winEnd, span.second);
                 if (s < t)
                     spans.append({s, t});
             }

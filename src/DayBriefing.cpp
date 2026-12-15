@@ -121,6 +121,23 @@ QString dayBriefing(const AppData& data, QDate today, const QDateTime& now,
                     today.toString(Qt::ISODate),
                     now.time().toString(QStringLiteral("HH:mm")));
 
+    // ---- reserved time (RT-7) ----------------------------------------------
+    // Stated as FACTS, so a model does not suggest those hours. It is told,
+    // not trusted: apply() refuses a proposal that lands there anyway. A
+    // linked task's name follows on the same line (RT-8).
+    for (const reserved::Span& rs : data.reservedOn(today)) {
+        QString line = QStringLiteral("Reserved %1 to %2: %3")
+                           .arg(reserved::clock(rs.startMinutes),
+                                reserved::clock(rs.endMinutes), rs.title);
+        QStringList linked;
+        for (const Task* t : data.tasksLinkedTo(rs.reservedId, today))
+            linked << t->title;
+        if (!linked.isEmpty())
+            line += QStringLiteral(" (linked: %1)")
+                        .arg(linked.join(QStringLiteral(", ")));
+        out += line + QLatin1Char('\n');
+    }
+
     // ---- today's plan ------------------------------------------------------
     const QVector<const Event*> blocks = data.eventsOn(today);
     const int nowMinutes = now.date() == today
@@ -271,6 +288,7 @@ QString dayBriefing(const AppData& data, QDate today, const QDateTime& now,
                 if (opts.maxMoveOptions > 0) {
                     reschedule::Context ctx = opts.rescheduleCtx;
                     ctx.now = now;
+                    ctx.reserved = data.reservedTimes();
                     if (const Task* t = data.taskById(e.taskId))
                         ctx.deadline = coverage::deadlineOf(*t, today);
 

@@ -275,6 +275,7 @@ void CompareDialog::planAt(QDate date, int slotIndex)
         case PickActivityDialog::Kind::AdHoc:
             m_mine->addAdHocEvent(date, start, end, dialog->enteredTitle());
             break;
+        case PickActivityDialog::Kind::Reserved: // not offered here
         case PickActivityDialog::Kind::None:
             break;
         }

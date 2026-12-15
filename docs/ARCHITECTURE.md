@@ -181,7 +181,7 @@ source lists and in what each target is *allowed to link*.
 |---|---|---|---|
 | **domain** | `AppData`, `Task`, `Event`, `Segment`, `Schedule`, `Stats`, `DayBriefing`, `TrackerService`, `PomodoroEngine` | Qt Core/Gui only | `test_domain` links **without** Qt Widgets — the day a domain file includes a widget header, the target stops building |
 | **pure brains** | `SyncPlan.h`, `Merge.h`, `Compare.h`, `MissedBlocks.h`, `Reschedule.h`, `BlockMove.h`, `TaskCoverage.h`, `Affordability.h`, `DayLayout.h`, `ChatSession.h`, `LlmProvider.h`, `QuickAddParser`, `Responsive.h`, `version::decideBanner` | domain | header-only or Core-only; each has a table test |
-| **storage** | `JsonStore` (client), `PlannerStore` / `AccountStore` / `ShareStore` (server) | domain | all JSON knowledge quarantined here; format v16, additive only, with a floor |
+| **storage** | `JsonStore` (client), `PlannerStore` / `AccountStore` / `ShareStore` (server) | domain | all JSON knowledge quarantined here; format v17, additive only, with a floor |
 | **wire** | `AuthClient`, `SyncClient`, `ShareClient`, `UpdateClient`, `ChatClient`, `LlmQuickAddClient`, `NudgeClient`, `IntakeClient` | Qt Network | POST + timeout → typed `Outcome` signal; no policy |
 | **policy** | `SyncService`, `AffordabilityService`, `CheckInService`, `BlockAlarmService`, `AlarmService` | wire + brains + domain | owns the clock seam (`setNowProvider`) and a public `sweep()` |
 | **glass (UI)** | pages, dialogs, custom-painted widgets, `SettingsPages`, `MobileNavBar`, `SlidePanel` | everything above | reports through signals, decides nothing |

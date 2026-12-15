@@ -213,7 +213,7 @@ that tests already pin — never a second implementation of them.
   two-way union would resurrect every deletion, which is why the base is
   load-bearing rather than an optimisation. It is generic over any
   id-bearing collection, so a NEW collection merges with no edit there.
-- **JSON persistence grows additively only** (format v16, `JsonStore::
+- **JSON persistence grows additively only** (format v17, `JsonStore::
   kFormatVersion`). A missing key or an unknown enum string must read as a safe
   default, so old files load with no migration branch. Never repurpose a key.
 - **That rule has a second half, and it is the dangerous one: a tolerant

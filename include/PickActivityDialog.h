@@ -3,10 +3,15 @@
 // PickActivityDialog — "What are you doing at 9:00 AM?"
 //
 // UC1, steps 1–2: the user has chosen a time (the clicked slot); here they
-// indicate the activity and how long. Duration first (pills: 30m–2h, capped
-// by the free run of slots below the clicked one), then a click on an
-// activity confirms — one tap fewer than a select-then-OK dance, exactly
-// like the validated prototype.
+// indicate the activity and how long, then a click on an activity confirms —
+// one tap fewer than a select-then-OK dance, exactly like the validated
+// prototype.
+//
+// HOW LONG, since design-addendum-reserved-time.md (EM-5): two time fields,
+// seeded with the tapped slot and one hour, so 06:15 to 13:30 can be typed.
+// The duration pills (30m to 2h) stay as shortcuts that set the END field.
+// They were the only way to say how long until then, and capped a new block
+// at two hours - a limit no door in the domain ever had (EM-2).
 //
 // v30.7 AMENDS THAT, for the one path it did not cover. "A click confirms"
 // is true of the LIST and was never true of the text field: typing your own
@@ -42,7 +47,14 @@ public:
     // answers with a KIND plus the matching id/text — a tiny tagged result.
     // The caller switches on the kind; it never has to guess from which
     // fields happen to be empty.
-    enum class Kind { None, Activity, Task, AdHoc };
+    // Reserved (RT-5, UI_SPEC C20): the person flipped the switch at the top
+    // to "Reserved". The dialog closes with this kind and the CALLER opens
+    // the reserved-time form, seeded with the times chosen here.
+    enum class Kind { None, Activity, Task, AdHoc, Reserved };
+
+    // Show the Block / Reserved switch. OFF by default: the Compare dialog
+    // hosts this picker too, and it plans on a borrowed view of the day.
+    void setOffersReserved(bool on);
 
     // Valid only after exec() returned QDialog::Accepted.
     Kind    chosenKind() const { return m_kind; }
@@ -55,7 +67,8 @@ public:
     int     chosenEndMinutes() const;
 
 private:
-    int  maxFreeSlots() const; // contiguous free slots from the clicked one
+    int  maxFreeSlots() const; // unclaimed rows from the clicked one, max 4
+    void refreshNotices();     // the pills' checks and the reserved line
     void buildDurationPills(QWidget* host);
     void buildChoiceList();    // activities AND open tasks, rail order
     void onItemClicked(QListWidgetItem* item);
@@ -78,4 +91,7 @@ private:
     class QPushButton* m_planBtn = nullptr;
     QListWidget* m_list = nullptr;
     QVector<class QPushButton*> m_pills;
+    class TimeRangeEdit* m_time = nullptr;     // EM-5
+    class QLabel*  m_reservedLine = nullptr;   // C28
+    class QWidget* m_kindSwitch   = nullptr;   // C20: Block / Reserved
 };

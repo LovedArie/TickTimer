@@ -28,6 +28,9 @@
 // ---------------------------------------------------------------------------
 
 #include "ActivitiesPage.h"
+#include "ReservedTimeDialog.h" // the reserved form and the sheet
+#include "TimeRangeEdit.h"      // EM-5: one from-to control
+#include <QTimeEdit>
 #include "ActivityDetailDialog.h" // v31 — the editor an Activity never had
 #include "CategoryTaskModel.h"
 #include "ActivityListModel.h"     // v31 — the activities became model/view
@@ -9256,6 +9259,381 @@ private slots:
         stop->click();
         QCOMPARE(tracker.state(), TrackerService::State::Idle);
         QVERIFY(!pill->isVisible());
+    }
+
+    // =======================================================================
+    // Exact minutes and reserved time (design-addendum-reserved-time.md)
+    // =======================================================================
+
+    void midnightInTheEndFieldIsTheEndOfTheDay()
+    {
+        // EM-5. 00:00 is two different minutes depending on which field it
+        // is typed in: the start of the day, or the end of it. The control
+        // owns that rule so no dialog can get it wrong again.
+        TimeRangeEdit range;
+        range.setFieldNames(QStringLiteral("from"), QStringLiteral("to"));
+        range.setRange(6 * 60 + 15, 13 * 60 + 30);
+        QCOMPARE(range.startMinutes(), 375);
+        QCOMPARE(range.endMinutes(), 810);
+
+        auto* from = range.findChild<QTimeEdit*>(QStringLiteral("from"));
+        auto* to   = range.findChild<QTimeEdit*>(QStringLiteral("to"));
+        QVERIFY(from && to);
+        from->setTime(QTime(0, 0));
+        to->setTime(QTime(0, 0));
+        QCOMPARE(range.startMinutes(), 0);
+        QCOMPARE(range.endMinutes(), 24 * 60);
+
+        range.setRange(22 * 60, 24 * 60); // and it shows midnight as 00:00
+        QCOMPARE(to->time(), QTime(0, 0));
+        QCOMPARE(range.endMinutes(), 24 * 60);
+    }
+
+    void aQuarterPastBlockIsDrawnAQuarterHourDownAtAnyZoom()
+    {
+        // EM-3. A 06:15 block starts a quarter of an hour below the 06:00
+        // line: a click at 06:05 misses it, a click at 06:30 opens it. (Not
+        // closer to the top than that: the first pixels of a block are its
+        // resize grip, and a press there starts a resize, not an open.)
+        // Asked through clicks, the way a person finds out.
+        AppData data;
+        TrackerService tracker(&data);
+        const QDate day(2026, 7, 6);
+        const QString id = data.addAdHocEvent(day, 375, 495, "Shift start");
+        QVERIFY(!id.isEmpty());
+
+        const double zoomBefore = AgendaWidget::zoom();
+        for (const double zoom : {1.0, 2.0}) {
+            AgendaWidget::setZoom(zoom);
+            AgendaWidget agenda(&data, &tracker);
+            agenda.setDate(day);
+            agenda.setGutter(60);
+            agenda.resize(600, agenda.minimumHeight());
+            const auto yAt = [](int minute) {
+                return AgendaWidget::kTopPad
+                       + (minute - plan::kDayStartMinutes)
+                             * AgendaWidget::slotHeight() / plan::kSlotMinutes;
+            };
+            QSignalSpy opened(&agenda, &AgendaWidget::eventClicked);
+            QTest::mouseClick(&agenda, Qt::LeftButton, {},
+                              QPoint(300, yAt(365)));
+            QCOMPARE(opened.size(), 0);
+            QTest::mouseClick(&agenda, Qt::LeftButton, {},
+                              QPoint(300, yAt(390)));
+            QCOMPARE(opened.size(), 1);
+        }
+        AgendaWidget::setZoom(zoomBefore);
+    }
+
+    void reservedShadingOpensItsOwnSurfaceAndNeverPlans()
+    {
+        AppData data;
+        TrackerService tracker(&data);
+        const QDate mon(2026, 7, 6);
+        ReservedTime work;
+        work.title        = QStringLiteral("Work");
+        work.startDate    = mon;
+        work.startMinutes = 375;
+        work.endMinutes   = 810;
+        const QString rid = data.addReservedTime(work);
+        QVERIFY(!rid.isEmpty());
+        const QString inside = data.addAdHocEvent(mon, 600, 660, "Dentist");
+
+        AgendaWidget agenda(&data, &tracker);
+        agenda.setDate(mon);
+        agenda.setGutter(60);
+        agenda.resize(600, agenda.minimumHeight());
+        const auto yAt = [](int minute) {
+            return AgendaWidget::kTopPad
+                   + (minute - plan::kDayStartMinutes)
+                         * AgendaWidget::slotHeight() / plan::kSlotMinutes
+                   + AgendaWidget::slotHeight() / 2;
+        };
+
+        QSignalSpy reservedSpy(&agenda, &AgendaWidget::reservedClicked);
+        QSignalSpy planned(&agenda, &AgendaWidget::emptySlotClicked);
+        QSignalSpy opened(&agenda, &AgendaWidget::eventClicked);
+
+        // Shading with no block under the pointer: the reserved surface.
+        QTest::mouseClick(&agenda, Qt::LeftButton, {}, QPoint(300, yAt(480)));
+        QCOMPARE(reservedSpy.size(), 1);
+        QCOMPARE(reservedSpy.last().at(0).toString(), rid);
+        QCOMPARE(reservedSpy.last().at(1).toInt(), 480);
+        QCOMPARE(planned.size(), 0);
+
+        // A block that sits on the shading is still a block.
+        QTest::mouseClick(&agenda, Qt::LeftButton, {}, QPoint(300, yAt(600)));
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.last().first().toString(), inside);
+        QCOMPARE(reservedSpy.size(), 1);
+
+        // Outside the shading, an empty slot plans as it always has.
+        QTest::mouseClick(&agenda, Qt::LeftButton, {}, QPoint(300, yAt(900)));
+        QCOMPARE(planned.size(), 1);
+        QCOMPARE(reservedSpy.size(), 1);
+
+        // And it paints without complaint, shading, name and all.
+        const QPixmap shot = agenda.grab();
+        QVERIFY(!shot.isNull());
+    }
+
+    void aWindowPreferenceCannotHideReservedTime()
+    {
+        AppData data;
+        const QDate mon(2026, 7, 6);
+        QCOMPARE(AgendaWidget::windowCovering(&data, mon, 9 * 60, 17 * 60),
+                 (QPair<int, int>{9 * 60, 17 * 60}));
+        ReservedTime work;
+        work.title        = QStringLiteral("Work");
+        work.startDate    = mon;
+        work.startMinutes = 375;
+        work.endMinutes   = 810;
+        QVERIFY(!data.addReservedTime(work).isEmpty());
+        // Stretched back to the slot line under 06:15, never shrunk.
+        QCOMPARE(AgendaWidget::windowCovering(&data, mon, 9 * 60, 17 * 60),
+                 (QPair<int, int>{6 * 60, 17 * 60}));
+    }
+
+    void theReservedFormHandsBackTheShiftAndSaysWhatIsWrong()
+    {
+        ReservedTime known;
+        known.id           = QStringLiteral("r1");
+        known.title        = QStringLiteral("Work");
+        known.startDate    = QDate(2026, 7, 6);
+        known.startMinutes = 375;
+        known.endMinutes   = 810;
+
+        ReservedTime seed; // new: as the picker's switch seeds it
+        seed.startDate    = QDate(2026, 7, 11);
+        seed.startMinutes = 6 * 60;
+        seed.endMinutes   = 7 * 60;
+        ReservedTimeDialog form(seed, {known});
+
+        // No name yet: Save is refused in the form, in the domain's words.
+        QVERIFY(!form.problem().isEmpty());
+        QPushButton* save = nullptr;
+        for (QPushButton* b : form.findChildren<QPushButton*>())
+            if (b->objectName() == QStringLiteral("primary"))
+                save = b;
+        QVERIFY(save);
+        QSignalSpy accepted(&form, &QDialog::accepted);
+        save->click();
+        QCOMPARE(accepted.size(), 0);
+        auto* why = form.findChild<QLabel*>(QStringLiteral("reservedWhy"));
+        QVERIFY(why && !why->isHidden() && !why->text().isEmpty());
+
+        // The reuse chip (C22) fills the name and the hours in one tap.
+        QPushButton* chip = nullptr;
+        for (QPushButton* b : form.findChildren<QPushButton*>())
+            if (b->property("reuseChip").toBool())
+                chip = b;
+        QVERIFY(chip);
+        chip->click();
+        QCOMPARE(form.chosen().title, QStringLiteral("Work"));
+        QCOMPARE(form.chosen().startMinutes, 375);
+        QCOMPARE(form.chosen().endMinutes, 810);
+        QCOMPARE(form.chosen().startDate, QDate(2026, 7, 11));
+
+        // Weekly, Monday to Friday.
+        auto* repeat =
+            form.findChild<QComboBox*>(QStringLiteral("reservedRepeatCombo"));
+        QVERIFY(repeat);
+        repeat->setCurrentIndex(int(Task::Repeat::Weekly));
+        for (int day = 1; day <= 7; ++day)
+            form.findChild<QCheckBox*>(
+                    QStringLiteral("reservedDay%1").arg(day))
+                ->setChecked(day <= 5);
+        const ReservedTime out = form.chosen();
+        QCOMPARE(out.repeat, Task::Repeat::Weekly);
+        QCOMPARE(out.weekdays, (QList<int>{1, 2, 3, 4, 5}));
+        QVERIFY(!out.endDate.isValid()); // "No end date" is the default
+        QVERIFY(form.problem().isEmpty());
+        save->click();
+        QCOMPARE(accepted.size(), 1);
+
+        // An edit offers no chips: it already has its name and hours.
+        ReservedTimeDialog edit(known, {known});
+        for (QPushButton* b : edit.findChildren<QPushButton*>())
+            QVERIFY(!b->property("reuseChip").toBool());
+        QCOMPARE(edit.chosen().id, QStringLiteral("r1"));
+    }
+
+    void theReservedSheetListsLinkedTasksAndReportsItsActions()
+    {
+        AppData data;
+        const QDate mon(2026, 7, 6);
+        const QString cat = data.addCategory("School", QColor("#2F7E6E"));
+        const QString a   = data.addTask("Bring the badge", cat, QDate());
+        const QString b   = data.addTask("Hand in the form", cat, QDate());
+        ReservedTime work;
+        work.title        = QStringLiteral("Work");
+        work.startDate    = mon;
+        work.startMinutes = 375;
+        work.endMinutes   = 810;
+        const QString rid = data.addReservedTime(work);
+        QVERIFY(data.linkTaskToReserved(rid, mon, a));
+        QVERIFY(data.linkTaskToReserved(rid, mon, b));
+
+        ReservedSheet sheet(&data, rid, mon, 480);
+        const auto boxFor = [&sheet](const QString& taskId) -> QCheckBox* {
+            for (QCheckBox* box : sheet.findChildren<QCheckBox*>())
+                // isVisibleTo, not isHidden: a rebuilt row is hidden as a
+                // whole, and its checkbox was never hidden itself.
+                if (box->isVisibleTo(&sheet)
+                    && box->property("linkedTaskId").toString() == taskId)
+                    return box;
+            return nullptr;
+        };
+        QVERIFY(boxFor(a) && boxFor(b));
+        auto* count =
+            sheet.findChild<QLabel*>(QStringLiteral("reservedSheetCount"));
+        QVERIFY(count->text().contains(QStringLiteral("0 of 2")));
+
+        // The PERSON ticks a task here; the count follows.
+        boxFor(a)->click();
+        QVERIFY(data.taskById(a)->done);
+        QVERIFY(count->text().contains(QStringLiteral("1 of 2")));
+
+        // Unlink removes the pair, and the row with it.
+        for (QPushButton* btn : sheet.findChildren<QPushButton*>())
+            if (btn->isVisibleTo(&sheet)
+                && btn->property("unlinkTaskId").toString() == b) {
+                btn->click();
+                break;
+            }
+        QCOMPARE(data.tasksLinkedTo(rid, mon).size(), 1);
+        QVERIFY(!boxFor(b));
+
+        // An over-full day says so (C27): 9h of open tasks in 7h 15m.
+        const QString big = data.addTask("Inventory", cat, QDate());
+        data.setTaskSize(big, 9 * 60, false);
+        QVERIFY(data.linkTaskToReserved(rid, mon, big));
+        QVERIFY2(count->text().contains(QStringLiteral("9h")),
+                 qPrintable(count->text()));
+
+        // Each action is a signal; the sheet decides nothing itself.
+        QSignalSpy freed(&sheet, &ReservedSheet::freeDayRequested);
+        for (QPushButton* btn : sheet.findChildren<QPushButton*>())
+            if (btn->property("sheetAction").toString()
+                == QStringLiteral("free"))
+                btn->click();
+        QCOMPARE(freed.size(), 1);
+        QCOMPARE(data.reservedOn(mon).size(), 1); // nothing changed by itself
+    }
+
+    void thePlannerFreesADayOrDeletesWithAnUndoAndFindTimeLinks()
+    {
+        AppData data;
+        TrackerService tracker(&data);
+        const QDate mon(2026, 7, 6);
+        const QString cat  = data.addCategory("School", QColor("#2F7E6E"));
+        const QString task = data.addTask("Come in Monday", cat, QDate());
+        ReservedTime work;
+        work.title        = QStringLiteral("Work");
+        work.startDate    = mon;
+        work.startMinutes = 375;
+        work.endMinutes   = 810;
+        work.repeat       = Task::Repeat::Daily;
+        const QString rid = data.addReservedTime(work);
+        QVERIFY(data.linkTaskToReserved(rid, mon, task));
+
+        PlannerPage page(&data, &tracker);
+        struct Offer
+        {
+            QString    text;
+            UndoAction onUndo;
+        };
+        Offer offered;
+        int   offers = 0;
+        QObject::connect(&page, &PlannerPage::undoBarRequested, &page,
+                         [&](const QString& text, const UndoAction& onUndo) {
+                             offered = {text, onUndo};
+                             ++offers;
+                         });
+
+        // A tap on the shading opens the sheet, not the picker.
+        QVERIFY(QMetaObject::invokeMethod(&page, "onReservedClicked",
+                                          Q_ARG(QDate, mon),
+                                          Q_ARG(QString, rid), Q_ARG(int, 480)));
+        auto* sheet = page.findChild<ReservedSheet*>();
+        QVERIFY(sheet);
+
+        // Free this day: gone with its link, and offered back.
+        emit sheet->freeDayRequested();
+        QVERIFY(data.reservedOn(mon).isEmpty());
+        QCOMPARE(data.reservedOn(mon.addDays(1)).size(), 1);
+        QCOMPARE(offers, 1);
+        QVERIFY(offered.text.contains(QStringLiteral("Work")));
+        QVERIFY(bool(offered.onUndo));
+        offered.onUndo();
+        QCOMPARE(data.reservedOn(mon).size(), 1);
+        QCOMPARE(data.tasksLinkedTo(rid, mon).size(), 1);
+
+        // Delete: the whole rule, and the same way back.
+        emit sheet->deleteRequested();
+        QVERIFY(data.reservedTimes().isEmpty());
+        QCOMPARE(offers, 2);
+        offered.onUndo();
+        QCOMPARE(data.reservedTimes().size(), 1);
+        QCOMPARE(data.tasksLinkedTo(rid, mon).size(), 1);
+        sheet->close();
+
+        // "Find time" on a task, then a tap on the shading: linked to that
+        // day, and placing is over (RT-8).
+        const QString second = data.addTask("Hand in the form", cat, QDate());
+        QVERIFY(QMetaObject::invokeMethod(&page, "onNbPlan",
+                                          Q_ARG(QString, second)));
+        QVERIFY(QMetaObject::invokeMethod(&page, "onReservedClicked",
+                                          Q_ARG(QDate, mon.addDays(1)),
+                                          Q_ARG(QString, rid), Q_ARG(int, 480)));
+        QCOMPARE(data.tasksLinkedTo(rid, mon.addDays(1)).size(), 1);
+        QCOMPARE(data.reservedDaysOf(second).size(), 1);
+        QCOMPARE(data.events().size(), 0); // a link, never a block
+    }
+
+    void thePickerOffersReservedOnlyWhenAskedAndSaysWhenItIsInsideOne()
+    {
+        AppData data;
+        const QDate mon(2026, 7, 6);
+        ReservedTime work;
+        work.title        = QStringLiteral("Work");
+        work.startDate    = mon;
+        work.startMinutes = 375;
+        work.endMinutes   = 810;
+        QVERIFY(!data.addReservedTime(work).isEmpty());
+
+        const auto reservedButton = [](PickActivityDialog& pick) {
+            QPushButton* found = nullptr;
+            for (QPushButton* b : pick.findChildren<QPushButton*>())
+                if (b->property("pickKind").toString()
+                    == QStringLiteral("reserved"))
+                    found = b;
+            return found;
+        };
+
+        // Compare's picker: no switch.
+        PickActivityDialog plain(&data, mon.addDays(5), 2);
+        QVERIFY(reservedButton(plain));
+        QVERIFY(reservedButton(plain)->isHidden()
+                || reservedButton(plain)->parentWidget()->isHidden());
+
+        // The planner's: the switch closes the dialog with Kind::Reserved,
+        // and the caller opens the other form.
+        PickActivityDialog pick(&data, mon.addDays(5), 2);
+        pick.setOffersReserved(true);
+        QVERIFY(!reservedButton(pick)->parentWidget()->isHidden());
+        QSignalSpy accepted(&pick, &QDialog::accepted);
+        reservedButton(pick)->click();
+        QCOMPARE(accepted.size(), 1);
+        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::Reserved);
+
+        // Opened on reserved hours (Plan a block here): one line says so.
+        PickActivityDialog inside(&data, mon, 6); // 09:00 on a work day
+        auto* line =
+            inside.findChild<QLabel*>(QStringLiteral("pickReservedLine"));
+        QVERIFY(line);
+        QVERIFY2(line->text().contains(QStringLiteral("Inside Work")),
+                 qPrintable(line->text()));
     }
 };
 

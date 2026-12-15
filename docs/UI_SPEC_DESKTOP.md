@@ -74,3 +74,17 @@ view all day, and make capture instant from the keyboard.
 | 3 | D2, D3 (Today side by side, block detail as a pane) | shells S4 |
 | 4 | D15, D16 (rituals) | `UI_SPEC.md` C5 to C13 in the core |
 | 5 | D13, D18 (global hotkey, Focus mode) | per-OS code |
+
+## 8. Reserved time (added 2026-12-14)
+
+Shared rules: `UI_SPEC.md` section 8 (C20 to C31).
+
+| Id | Requirement | Phase | Exists today? |
+|---|---|---|---|
+| **D20** | The reserved-time surface (C24) opens in the detail pane, beside the calendar | P1 | no: a dialog until D3 is built |
+| **D21** | Drag a task from the task list onto the shading to link it to that day. The shading lights up as a drop target | P1 | no: needs Today side by side (D2) |
+| **D22** | Hover on the shading: name, hours, "2 of 3 tasks done" | P1 | no |
+| **D23** | The switch in the picker (C20) is reached by Tab and changed by the arrow keys; the command palette has "Reserve time" (D10) | P1 | no |
+
+Build with step 3 of section 7 (D2, D3). Until then C20 to C31 work through
+the picker and a dialog.

@@ -2,6 +2,7 @@
 #include "Widgets.h" // shell::onPhone
 
 #include "AppData.h"         // the free helpers only
+#include <QLocale>
 #include "TaskDetailPanel.h" // runTaskDetail's preferred container (v28.6)
 
 #include <QHBoxLayout>
@@ -105,7 +106,22 @@ void seedTaskDetailPieces(TaskDetailForm& form, const AppData& data,
                           const QString& taskId)
 {
     const Task* task = data.taskById(taskId);
-    if (!task || task->isPiece())
+    if (!task)
+        return;
+
+    // RT-8: where this task has reserved time. Formatted here, by the
+    // helper that already holds the AppData - the form never sees one.
+    QStringList reservedLines;
+    for (const AppData::ReservedDay& day : data.reservedDaysOf(taskId))
+        reservedLines << QObject::tr("%1, %2, %3 to %4")
+                             .arg(day.span.title,
+                                  QLocale().toString(
+                                      day.date, QStringLiteral("ddd MMM d")),
+                                  reserved::clock(day.span.startMinutes),
+                                  reserved::clock(day.span.endMinutes));
+    form.seedReservedDays(reservedLines);
+
+    if (task->isPiece())
         return; // no section at all for a piece — one level only
 
     QVector<TaskDetailForm::Piece> pieces;

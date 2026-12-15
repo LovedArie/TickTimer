@@ -782,3 +782,64 @@ timing, resource timing); web.dev (fcp, core web vitals thresholds, viewport
 units); v8.dev wasm-code-caching; developer.chrome.com workbox precaching;
 meta.discourse.org "Back button in iOS PWA"; github.com/HimbeersaftLP/
 ios-safari-remote-debug-kit; github.com/liriliri/eruda.
+
+---
+
+## 9. Reserved time, and tasks linked to a stretch of time (added 2026-12-14)
+
+*Asked by the owner for `design-addendum-reserved-time.md`: how do calendar
+apps let a person mark work hours, and attach tasks to them? Read from vendor
+help pages, release notes and store listings. **No app was run.** The shift
+apps' tap-by-tap steps come from store listings only.*
+
+| App | Where you add the hours | How they are drawn | Do they stop other planning? | Tasks attached to them |
+|---|---|---|---|---|
+| Google Calendar: working hours | Settings, one weekly table | not an event | no: the person booking is warned, nothing is declined | none |
+| Google Calendar: Focus time, Out of office | the empty-slot pop-up, by a type switch (Event, Task, Focus time, Out of office) | an event of its own kind | yes for meetings: declined automatically | since 2025-11, time can be blocked for ONE task |
+| Outlook | Settings, work hours and location | shading on the grid: hours outside work are darker | no | none |
+| Reclaim | Settings: Working, Personal and Meeting hours, several ranges a day | not drawn as an event | only for the app's own scheduler | the scheduler places tasks inside the matching hours |
+| Motion | Settings: named schedules, one assigned per task | not drawn as an event | only for the scheduler, and it goes outside them for a hard deadline | as Reclaim |
+| Akiflow: Time Slots | click the calendar, choose Slot | a container block | no | several: drag tasks in; hover shows done against pending. Users ask for a total, since a 2-hour slot can hold 4 hours of tasks with no warning |
+| Morgen: Frames | drag on the calendar, choose Frame; name, colour, recurrence | a background frame | only for its planner | the planner fills a frame with matching tasks |
+| Sunsama | no container | each task is its own calendar block | no | one task per block; a multi-task slot is an open user request |
+| Shift apps (Supershift, MyShift, Shifter) | define a shift once ("Early 06:15 to 13:30"), then tap days to stamp it, or apply a rotation | a coloured label on the day | not planners | notes on a day, no tasks |
+
+**What the category agrees on.**
+
+1. **Regular hours are entered once as a weekly rule; a one-off is made where
+   the day is drawn.** Settings holds the weekly table in four of the apps.
+   The apps that draw the hours on the calendar (Google's event kinds,
+   Akiflow, Morgen) all start from the empty-slot gesture and a type switch.
+2. **A shift is a named, reusable thing.** Every shift app has a template
+   with a name and hours, applied by one tap. None makes the person type
+   06:15 and 13:30 a second time.
+3. **Hours are drawn behind the day, not as one more block.** Outlook shades,
+   Morgen frames. Akiflow is the exception, and its slot is meant to be worked
+   in, not kept clear.
+4. **The hours bind the app, and the person may overrule them.** Working
+   hours warn; schedulers stay inside them and Motion leaves them for a
+   deadline. Only Google's Out of office and Focus time refuse, and what they
+   refuse is other people's meetings, never the owner's own entry.
+5. **A container shows a count, and should show a total.** Akiflow shows done
+   against pending. The missing total is its users' standing complaint.
+
+**What this says about the addendum.** Points 1, 3 and 5 match RT-5 and RT-8.
+Point 2 is new: a reuse chip (UI_SPEC C22). Point 4 argued against the first draft of RT-3, which refused the
+person's hand. The owner ruled for point 4 on 2026-12-14: the hand is let
+through and only the app's own suggestions are kept out (RT-3, UI_SPEC C28).
+
+**Sources.** support.google.com/calendar/answer/7638168 (working hours and
+location); support.google.com/a/users/answer/9282964 (focus time);
+developers.google.com/workspace/calendar/api/guides/calendar-status;
+workspaceupdates.googleblog.com 2025-11 "block time for tasks";
+techrepublic.com "Google Calendar update built-in task scheduling";
+learn.microsoft.com "Outlook calendar displays working hours as grey";
+jmu.edu 2023-08-16 "Microsoft 365 Work Location and Hours";
+help.reclaim.ai 3600766 (scheduling hours); updates.reclaim.ai "flexible
+working hours, personal hours"; usemotion.com help "auto-scheduling how-to
+guide"; product.akiflow.com help 3089241 (Time Slots); akiflow.canny.io
+"Time Slots: show total tasks time in slots"; morgen.so/guides/
+how-to-use-frames; help.sunsama.com/docs/timeboxing;
+roadmap.sunsama.com "Time slots"; supershift.app; App Store listings
+1104165041 (Supershift), 1591563448 (MyShift), 1523513035 (Shifter),
+6759132263 (Shift Work Planner).

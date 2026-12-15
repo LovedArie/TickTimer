@@ -33,6 +33,7 @@
 #include "DayLayout.h" // daylay::mergeSpans - one definition of "busy"
 #include "Event.h"
 #include "MissedBlocks.h"
+#include "ReservedTime.h" // reserved::spansOn - hours never offered
 
 #include <QDate>
 #include <QDateTime>
@@ -115,6 +116,13 @@ struct Context
     // Free-slot offers per search. Three is enough to feel like a choice and
     // few enough to read at a glance.
     int maxFreeSlotOptions = 3;
+
+    // Hours that are spoken for (design-addendum-reserved-time.md, RT-4).
+    // The search never offers them. Passed IN, like the events, so freeOn
+    // stays a pure function of its arguments; a caller with an AppData
+    // writes `ctx.reserved = data.reservedTimes()`. Empty = nothing is
+    // reserved, which is what every caller before format 17 meant.
+    QVector<ReservedTime> reserved;
 };
 
 // ===========================================================================
@@ -136,13 +144,17 @@ inline int snapDown(int minutes)
     return (minutes / plan::kSlotMinutes) * plan::kSlotMinutes;
 }
 
-// The longest single block AppData will accept (kMaxSlotsPerEvent = 4 slots
-// = 2 hours). Discovered by reading the invariant rather than by having a
-// proposal rejected at commit time: an offer the aggregate root would refuse
-// is worse than no offer, because the user has already decided to accept it.
+// The longest single piece this search PROPOSES: two hours.
+//
+// A choice about what the app offers, not a limit the domain enforces
+// (design-addendum-reserved-time.md, EM-2). This comment used to say "the
+// longest single block AppData will accept", citing plan::kMaxSlotsPerEvent.
+// AppData never had that check - one dialog did - so the constant moved here,
+// to the only code that means it.
+inline constexpr int kMaxPieceMinutes = 120;
 inline int maxPieceMinutes()
 {
-    return plan::kMaxSlotsPerEvent * plan::kSlotMinutes;
+    return kMaxPieceMinutes;
 }
 
 // The last day the search may consider.
@@ -195,6 +207,14 @@ inline QVector<Piece> freeOn(QDate day, const QVector<Event>& events,
             continue;
         const int s = qMax(e.plannedStartMinutes, winStart);
         const int t = qMin(e.plannedEndMinutes, winEnd);
+        if (s < t)
+            busy.append({s, t});
+    }
+    // Reserved spans join the same list before the merge, so one that
+    // overlaps a block is simply absorbed.
+    for (const auto& span : reserved::spansOn(ctx.reserved, day)) {
+        const int s = qMax(span.first, winStart);
+        const int t = qMin(span.second, winEnd);
         if (s < t)
             busy.append({s, t});
     }

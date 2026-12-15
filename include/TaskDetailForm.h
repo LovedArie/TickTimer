@@ -69,6 +69,10 @@ public:
     void seedRepeatUntil(QDate until);
 
     void seedPieces(const QVector<Piece>& pieces);
+    // RT-8: the days of reserved time this task is linked to, one line each
+    // ("Work, Sat Dec 19, 06:15 to 13:30"). Read-only here; the link is
+    // made and removed on the calendar. Nothing is shown for an empty list.
+    void seedReservedDays(const QStringList& lines);
 
     // Shown only when this form is displaying a PIECE: "‹ parent title"
     // above the fields. Clicking emits navigateRequested(parentId) — what

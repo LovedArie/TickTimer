@@ -160,6 +160,11 @@ inline QString problemWith(const Schedule& s)
         return QObject::tr("The end date is before the first date.");
     if (s.endMinutes <= s.startMinutes)
         return QObject::tr("The end time must be after the start time.");
+    // EM-1: the same floor daylay::problemWith applies to one block. Without
+    // it here a rule for 10-minute blocks would save, and then make nothing.
+    if (s.endMinutes - s.startMinutes < plan::kMinBlockMinutes)
+        return QObject::tr("A block is at least %1 minutes long.")
+            .arg(plan::kMinBlockMinutes);
     if (s.startMinutes < plan::kDayStartMinutes
         || s.endMinutes > plan::kDayEndMinutes)
         return QObject::tr("The planner's day runs %1 to midnight.")

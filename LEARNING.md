@@ -429,3 +429,21 @@ stored callable must use; what type erasure costs and buys compared with a
 template; `QPointer` versus `std::weak_ptr` and why the Qt one fits a
 `QObject`; and how the three doors (chevron, Android key, web `popstate`)
 calling one `back()` is the Controller pattern (GRASP) applied to input.
+
+## `inline` functions in headers, and the One Definition Rule
+
+Queued 2026-12-14 from the reserved-time slice. `ReservedTime.h`,
+`DayLayout.h` and `Recurrence.h` are whole features written in headers.
+Worth a sit-down: what a translation unit is, why two `.cpp` files that
+include the same non-inline function definition fail at link time and not
+at compile time, what `inline` really promises the linker (one definition,
+many copies allowed, all identical), and why `inline constexpr` on a
+constant does the same job for data.
+
+## A value that adapts, versus a base class that shares
+
+Queued 2026-12-14. `ReservedTime::rule()` builds a temporary `Schedule` so
+one recurrence walk serves two structs. Worth a sit-down: the lifetime of
+that temporary (to the end of the full expression), why returning it by
+value costs little (move semantics and copy elision), and when a shared
+base struct would have been the better trade.

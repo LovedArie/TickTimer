@@ -5,6 +5,9 @@
 #include "AppData.h"
 #include "Stats.h"
 #include "TrackerService.h"
+#include "TimeRangeEdit.h"
+
+#include <QApplication>
 
 #include <QGridLayout>
 #include <QScrollArea>
@@ -172,6 +175,30 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     m_plannedLine = new QLabel(this);
     m_plannedLine->setObjectName("sub");
     m_plannedLine->setWordWrap(true);
+
+    // ---- exact times (design-addendum-reserved-time.md, EM-5) -------------
+    // Written on editingFinished, not on every change: a QTimeEdit reports
+    // each keystroke, and resizing the block at "0", "06", "06:1" would
+    // refuse or move it three times on the way to 06:15.
+    auto* timeCaption = new QLabel(tr("Time"), this);
+    timeCaption->setObjectName("sub");
+    m_time = new TimeRangeEdit(this);
+    m_time->setFieldNames(QStringLiteral("eventStartTime"),
+                          QStringLiteral("eventEndTime"));
+    connect(m_time, &TimeRangeEdit::editingFinished,
+            this, &EventDialog::applyTypedTimes);
+    m_timeWhy = new QLabel(this);
+    m_timeWhy->setObjectName(QStringLiteral("eventTimeWhy"));
+    m_timeWhy->setWordWrap(true);
+    m_timeWhy->setStyleSheet(
+        QStringLiteral("color:%1;").arg(theme::danger().name()));
+    m_timeWhy->hide();
+    m_reservedLine = new QLabel(this);
+    m_reservedLine->setObjectName(QStringLiteral("eventReservedLine"));
+    m_reservedLine->setStyleSheet(
+        QStringLiteral("color:%1;").arg(theme::inkSoft().name()));
+    m_reservedLine->setWordWrap(true);
+    m_reservedLine->hide();
 
     // Reschedule — the four nudge buttons from the prototype. Each is
     // wired to the same slot with a different delta; the domain's isFree()
@@ -348,6 +375,10 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
 
     layout->addLayout(headRow);
     layout->addWidget(m_plannedLine);
+    layout->addWidget(m_reservedLine);
+    layout->addWidget(timeCaption);
+    layout->addWidget(m_time);
+    layout->addWidget(m_timeWhy);
     layout->addWidget(m_titleEdit);
     layout->addLayout(taskRow);
     layout->addWidget(moveCaption);
@@ -554,13 +585,24 @@ void EventDialog::refresh()
         m_unlinkBtn->setEnabled(!e->activityId.isEmpty() || !e->title.isEmpty());
     }
 
-    const int slotCount = (e->plannedEndMinutes - e->plannedStartMinutes)
-                      / plan::kSlotMinutes;
+    // Minutes, not rows (EM-3): a 7h15 block used to read "7h".
+    const int length = e->plannedEndMinutes - e->plannedStartMinutes;
     m_plannedLine->setText(QStringLiteral("%1 · planned %2 – %3 (%4)")
                                .arg(c ? c->name : QString(),
                                     timeLabel(e->plannedStartMinutes),
                                     timeLabel(e->plannedEndMinutes),
-                                    durationLabel(slotCount)));
+                                    durationLabel(length)));
+    // The fields follow the block, silently, unless one is being typed in:
+    // a changed() from elsewhere must not pull the digits from under the
+    // caret (the same rule the label box keeps).
+    if (!m_time->isAncestorOf(QApplication::focusWidget()))
+        m_time->setRange(e->plannedStartMinutes, e->plannedEndMinutes);
+    // C28: a block inside reserved time says so, in one line. It informs;
+    // nothing here is refused (RT-3).
+    const QString inside = m_data->reservedNotice(
+        e->date, e->plannedStartMinutes, e->plannedEndMinutes);
+    m_reservedLine->setText(inside);
+    m_reservedLine->setVisible(!inside.isEmpty());
 
     // Enable each nudge only if the landing spot is free — the UI makes
     // illegal moves unreachable; the domain makes them impossible.
@@ -570,7 +612,7 @@ void EventDialog::refresh()
             e->plannedStartMinutes + deltas[i] * plan::kSlotMinutes;
         m_moveButtons[i]->setEnabled(m_data->isFree(
             e->date, newStart,
-            newStart + slotCount * plan::kSlotMinutes, e->id));
+            newStart + length, e->id));
     }
 
     stats::Totals t = stats::eventTotals(*e);
@@ -677,6 +719,33 @@ void EventDialog::moveBySlots(int deltaSlots)
                                      + deltaSlots * plan::kSlotMinutes);
     // No manual UI update: moveEvent emits changed(), changed() calls
     // refresh(). One path for updates, always.
+}
+
+void EventDialog::applyTypedTimes()
+{
+    const Event* e = m_data->eventById(m_eventId);
+    if (!e)
+        return;
+    const int start = m_time->startMinutes();
+    const int end   = m_time->endMinutes();
+    if (start == e->plannedStartMinutes && end == e->plannedEndMinutes) {
+        m_timeWhy->hide();
+        return;
+    }
+    // The domain's own sentence, asked before the door so it can be quoted.
+    // resizeEvent would refuse the same span; it only says "false".
+    const QString why = m_data->whyNoRoomFor(e->date, start, end, m_eventId);
+    if (!why.isEmpty() || !m_data->resizeEvent(m_eventId, start, end)) {
+        m_timeWhy->setText(why.isEmpty() ? tr("That time cannot be used.")
+                                         : why);
+        m_timeWhy->show();
+        // Snap the fields back to what the block really is.
+        if (const Event* still = m_data->eventById(m_eventId))
+            m_time->setRange(still->plannedStartMinutes,
+                             still->plannedEndMinutes);
+        return;
+    }
+    m_timeWhy->hide(); // resizeEvent emitted changed(); refresh() did the rest
 }
 
 void EventDialog::saveNote()

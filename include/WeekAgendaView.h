@@ -50,6 +50,10 @@ signals:
     // A finger-carried block refused where it landed - the sentence, for the
     // page to show, because a tooltip would sit under the finger.
     void touchDropRefused(const QString& why);
+    // Reserved shading tapped in one of the columns; tagged with that
+    // column's date, like emptySlotClicked.
+    void reservedClicked(QDate date, const QString& reservedId,
+                         int minuteTapped);
     void eventContextMenuRequested(const QString& eventId,
                                    const QPoint& globalPos);
 

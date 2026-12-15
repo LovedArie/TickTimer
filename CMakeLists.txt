@@ -91,6 +91,7 @@ set(DOMAIN_SOURCES
     # test_domain stops linking, which is the architecture test.
     include/Schedule.h
     include/Recurrence.h
+    include/ReservedTime.h
     # v31.2 - the three-way merge, pure and domain-only
     include/Merge.h
     # v31.3 - concurrency and column packing, pure and domain-only
@@ -184,6 +185,12 @@ set(UI_SOURCES
     # 31.2.0 (B8) - the wheel must not edit a control it merely hovers over
     include/WheelGuard.h
     src/WheelGuard.cpp
+    # EM-5 - one "from when to when" control for every dialog that asks it
+    include/TimeRangeEdit.h
+    src/TimeRangeEdit.cpp
+    # Reserved time: the form, and the sheet a tap on the shading opens
+    include/ReservedTimeDialog.h
+    src/ReservedTimeDialog.cpp
     include/ProbeOverlay.h
     src/ProbeOverlay.cpp
     # v30.6 — how the app SPEAKS, as an interface plus one implementation

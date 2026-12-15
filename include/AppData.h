@@ -33,6 +33,7 @@
 #include "Schedule.h"
 #include "SpecialDay.h"
 #include "Mood.h"
+#include "ReservedTime.h" // reserved:: - hours that are spoken for
 #include "Task.h"
 #include "TaskCoverage.h" // coverage:: — the needs-a-block pure brain
 
@@ -271,6 +272,69 @@ public:
     bool isFree(QDate date, int startMin, int endMin,
                 const QString& ignoreEventId = QString()) const;
 
+    // ---- reserved time (design-addendum-reserved-time.md) ------------------
+    // Hours that are spoken for: "Work, Monday to Friday, 06:15 to 13:30".
+    // Its own collection, NOT a kind of Event - see ReservedTime.h for the
+    // count of readers that decided it. Nothing is generated per day; every
+    // question below is answered from the rules at the moment it is asked.
+    //
+    // It binds the APP and not the HAND (RT-3). So hasRoomFor above did not
+    // change and no door refuses a block here. Nothing may assume a reserved
+    // span is empty.
+    const QVector<ReservedTime>& reservedTimes() const { return m_reserved; }
+    const ReservedTime* reservedTimeById(const QString& id) const;
+
+    // The day's reserved times, one entry per rule, earliest first (what the
+    // calendar shades), and the same hours merged (what arithmetic adds to
+    // a busy list).
+    QVector<reserved::Span>  reservedOn(QDate date) const;
+    QVector<QPair<int, int>> reservedSpansOn(QDate date) const;
+
+    // Which reserved time does [startMin, endMin) touch on `date`? An empty
+    // Span (reservedId empty) when none.
+    reserved::Span reservedAt(QDate date, int startMin, int endMin) const;
+
+    // "Nothing is there AND it is not reserved" - the question the app asks
+    // before it OFFERS a time (the "+" hint, the free-run walk). A new name,
+    // not isFree re-pointed: isFree still means only "no block is there".
+    bool isUnclaimed(QDate date, int startMin, int endMin,
+                     const QString& ignoreEventId = QString()) const;
+
+    // The two sentences. The notice informs the person whose own block
+    // lands in reserved time ("Inside Work, 06:15 to 13:30"); the refusal
+    // is what the app's own proposals get ("06:15 to 13:30 is reserved for
+    // Work."). Both empty when the span touches no reserved time.
+    QString reservedNotice(QDate date, int startMin, int endMin) const;
+    QString whyReserved(QDate date, int startMin, int endMin) const;
+
+    // Create / edit / delete. whyCannotReserve is the sentence; the doors
+    // refuse exactly when it is not empty. `r.id` is assigned by add.
+    QString whyCannotReserve(const ReservedTime& r) const;
+    QString addReservedTime(const ReservedTime& r);   // "" when refused
+    bool    updateReservedTime(const ReservedTime& r); // matched by r.id
+    bool    removeReservedTime(const QString& id);
+    // "A day off": the date joins skipDates, and that day's links go with
+    // it. False when the rule puts no hours on that date.
+    bool    freeReservedDay(const QString& id, QDate date);
+    // The Undo bar's door: put this row back exactly as it was, replacing
+    // the row with its id or re-adding it. Links to tasks that no longer
+    // exist are dropped on the way in.
+    bool    restoreReservedTime(const ReservedTime& r);
+
+    // A task linked to ONE DAY of a reserved time (RT-8). Needs a real
+    // task and a date the rule occurs on. It plans time and tracks none:
+    // it never ticks the task.
+    bool linkTaskToReserved(const QString& reservedId, QDate date,
+                            const QString& taskId);
+    bool unlinkTaskFromReserved(const QString& reservedId, QDate date,
+                                const QString& taskId);
+    QVector<const Task*> tasksLinkedTo(const QString& reservedId,
+                                       QDate date) const;
+    // Every day this task is linked to, as that day's Span plus its date.
+    // Pairs whose rule no longer occurs on the date are left out.
+    struct ReservedDay { QDate date; reserved::Span span; };
+    QVector<ReservedDay> reservedDaysOf(const QString& taskId) const;
+
     // ---- event identity, resolved (block-labels addendum) ------------------
     // Every screen that paints or names a block asks THESE two questions
     // instead of re-deriving Event -> Activity -> Category itself. One
@@ -370,7 +434,7 @@ public:
     // Change an event's planned SPAN (start and/or end). Routes through the
     // same hasRoomFor guard as creation — in-bounds, and within the
     // concurrency cap against
-    // OTHER events (this one excluded by id) — plus a one-slot minimum. It
+    // OTHER events (this one excluded by id) — plus the shared 15-minute floor. It
     // REFUSES an illegal span (returns false) rather than clamping: the
     // widget clamps for a friendly live preview, the domain is the single
     // door that makes an illegal span impossible to store, whoever asks.
@@ -702,6 +766,8 @@ public:
     // silent door does not already say. Not a general setter; the app
     // mutates through addSchedule / updateSchedule / removeSchedule.
     void setSchedulesFromLoad(QVector<Schedule> schedules);
+    // Format 17: reserved times land through the same kind of silent door.
+    void setReservedTimesFromLoad(QVector<ReservedTime> reserved);
 
     // THE derived list every surface renders (glance panel now, week view
     // in part 3) — one query so no two screens can disagree about what
@@ -865,6 +931,7 @@ private:
     QVector<Task>       m_tasks;
     QVector<Folder>     m_folders;
     QVector<Schedule>   m_schedules;
+    QVector<ReservedTime> m_reserved;
     QVector<SpecialDay> m_specialDays;
     QVector<Mood>       m_moods; // one per date, kept sorted by recordMood
 

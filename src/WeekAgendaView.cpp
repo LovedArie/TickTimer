@@ -125,6 +125,10 @@ WeekAgendaView::WeekAgendaView(const AppData* data,
         });
         connect(col, &AgendaWidget::eventClicked,
                 this, &WeekAgendaView::eventClicked); // id is enough, pass it on
+        connect(col, &AgendaWidget::reservedClicked, this,
+                [this, d](const QString& reservedId, int minute) {
+            emit reservedClicked(m_weekStart.addDays(d), reservedId, minute);
+        });
         connect(col, &AgendaWidget::eventResized,
                 this, &WeekAgendaView::eventResized); // resize a block in any day
 

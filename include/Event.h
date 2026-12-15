@@ -4,12 +4,16 @@
 // given day. This is your INTENTION. Its Segments are what REALLY happened.
 // Keeping both, separately, is the whole point of the app (design-doc §3.2).
 //
-// PLANNING GRANULARITY — a doc-vs-prototype correction:
+// PLANNING GRANULARITY - a doc-vs-prototype correction, corrected again.
 // The design doc (§3.1) said hourly slots, 6 AM–11 PM. The validated
-// prototype actually uses 30-MINUTE slots from 6 AM to MIDNIGHT, and that is
-// the UX we shipped to ourselves — so the code follows the prototype and the
-// design doc gets updated. (Lesson: when doc and validated reality disagree,
-// reality wins and the doc is fixed, never quietly ignored.)
+// prototype uses 30-MINUTE rows from 6 AM to MIDNIGHT, and that is what the
+// calendar draws.
+//
+// What the rows are NOT, since design-addendum-reserved-time.md (EM-1): a
+// rule about which times exist. This header used to say a block's times were
+// "slot-aligned". No code ever enforced that, and the schedule editor has
+// accepted 06:15 since v31. The grid is where the lines are drawn and where
+// a tap lands; a block may start and end on any minute.
 //
 // WHY plannedStartMinutes/plannedEndMinutes are ints (minutes after midnight)
 // and not QTime, as the design doc sketched: QTime cannot represent 24:00,
@@ -35,17 +39,29 @@
 #include <QStringList>
 #include <QVector>
 
-// The planning grid is a DOMAIN rule (design-doc §3.1), not a UI detail:
-// "you plan in 30-minute slots between 6 AM and midnight" would be true even
-// if the app were a command-line tool. So the constants live here.
+// The planning DAY is a domain rule (design-doc §3.1): "you plan between
+// 6 AM and midnight, in blocks of at least a quarter of an hour" would be
+// true of a command-line version. So the constants live here. The 30-minute
+// ROW is the calendar's unit - the lines, the tap target, the size of an
+// offer - and it lives here too only because every grid must agree on it.
 namespace plan
 {
-inline constexpr int kSlotMinutes      = 30;                 // one slot
+inline constexpr int kSlotMinutes      = 30;                 // one drawn row
 inline constexpr int kDayStartMinutes  = 6 * 60;             // 06:00
 inline constexpr int kDayEndMinutes    = 24 * 60;            // midnight
 inline constexpr int kSlotsPerDay      = (kDayEndMinutes - kDayStartMinutes)
                                          / kSlotMinutes;     // 36
-inline constexpr int kMaxSlotsPerEvent = 4;                  // up to 2 h
+
+// The shortest block the domain accepts (EM-1). Enforced in
+// daylay::problemWith and recur::problemWith, so a hand, a rule and a merge
+// are all told the same thing.
+inline constexpr int kMinBlockMinutes  = 15;
+// What a DRAG lands on (EM-4). Finer than the rows, so a 06:15 block keeps
+// its quarter hour when it is carried; the time fields are the exact door.
+inline constexpr int kSnapMinutes      = 15;
+// (kMaxSlotsPerEvent, "up to 2 h", lived here until EM-2. One dialog read
+// it and no door enforced it; a proposed piece's own limit is now
+// reschedule::kMaxPieceMinutes.)
 
 // HOW MANY BLOCKS MAY COVER ONE INSTANT (v31.3). Three.
 //
@@ -124,7 +140,7 @@ struct Event
 {
     QString id;
     QDate   date;                    // which day this plan belongs to
-    int     plannedStartMinutes = 0; // minutes after midnight, slot-aligned
+    int     plannedStartMinutes = 0; // minutes after midnight, any minute
     int     plannedEndMinutes   = 0; // exclusive; 1440 == midnight
 
     // WHAT the block is (block-labels addendum). An Event has exactly one

@@ -15,6 +15,8 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTimeEdit>
+
+#include "TimeRangeEdit.h"
 #include <QVBoxLayout>
 
 namespace
@@ -30,12 +32,9 @@ QLabel* caption(const QString& text, QWidget* parent)
     return l;
 }
 
-// Minutes-after-midnight is the domain's unit (Event, Schedule); QTime is the
-// widget's. The conversion lives in exactly these two functions so it cannot
-// be spelled differently in two places — off-by-an-hour bugs live in
-// duplicated unit conversions.
-QTime toClock(int minutes) { return QTime(minutes / 60, minutes % 60); }
-int fromClock(QTime t) { return t.isValid() ? t.hour() * 60 + t.minute() : 0; }
+// (The minutes <-> QTime conversion that lived here moved into TimeRangeEdit,
+// EM-5. This copy read 00:00 in the END field as minute 0, so a rule could
+// never end at midnight.)
 
 // The reminder choices, as a table rather than five hand-written addItem
 // calls plus a switch to read them back. The value rides in the item's data,
@@ -149,22 +148,12 @@ ScheduleEditDialog::ScheduleEditDialog(const Schedule& seed, QWidget* parent)
     // ---- time of day ------------------------------------------------------
     layout->addSpacing(4);
     layout->addWidget(caption(tr("TIME"), this));
-    auto* timeRow = new QHBoxLayout;
-    timeRow->setSpacing(8);
-    m_startTime = new QTimeEdit(this);
-    m_startTime->setObjectName(QStringLiteral("scheduleStartTime"));
-    m_startTime->setDisplayFormat(QStringLiteral("HH:mm"));
-    m_startTime->setTime(toClock(seed.startMinutes ? seed.startMinutes
-                                                   : 9 * 60));
-    m_endTime = new QTimeEdit(this);
-    m_endTime->setObjectName(QStringLiteral("scheduleEndTime"));
-    m_endTime->setDisplayFormat(QStringLiteral("HH:mm"));
-    m_endTime->setTime(toClock(seed.endMinutes ? seed.endMinutes : 10 * 60));
-    timeRow->addWidget(m_startTime);
-    timeRow->addWidget(new QLabel(QStringLiteral("–"), this));
-    timeRow->addWidget(m_endTime);
-    timeRow->addStretch(1);
-    layout->addLayout(timeRow);
+    m_time = new TimeRangeEdit(this);
+    m_time->setFieldNames(QStringLiteral("scheduleStartTime"),
+                          QStringLiteral("scheduleEndTime"));
+    m_time->setRange(seed.startMinutes ? seed.startMinutes : 9 * 60,
+                     seed.endMinutes ? seed.endMinutes : 10 * 60);
+    layout->addWidget(m_time);
 
     // ---- how long the rule runs -------------------------------------------
     layout->addSpacing(4);
@@ -238,8 +227,8 @@ Schedule ScheduleEditDialog::chosen() const
     Schedule out = m_seed; // carries id, activityId, title and skipDates
     out.repeat          = Task::Repeat(m_repeat->currentIndex());
     out.startDate       = m_startDate->date();
-    out.startMinutes    = fromClock(m_startTime->time());
-    out.endMinutes      = fromClock(m_endTime->time());
+    out.startMinutes    = m_time->startMinutes();
+    out.endMinutes      = m_time->endMinutes();
     out.endDate         = m_noEnd->isChecked() ? QDate() : m_endDate->date();
     out.reminderMinutes = m_reminder->currentData().toInt();
 

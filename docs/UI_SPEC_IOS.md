@@ -164,3 +164,15 @@ depend on it.
 - That option B meets the I1 numbers: expected, because Safari draws web
   elements on the graphics chip, but unproven until a first screen is built
   and measured in step 5.
+
+## 10. Reserved time (added 2026-12-14)
+
+Shared rules: `UI_SPEC.md` section 8 (C20 to C31).
+
+| Id | Requirement | Phase |
+|---|---|---|
+| **I17** | Hold an empty slot: the picker opens with the Block / Reserved switch (C20) | P1 |
+| **I18** | Tap the shading: the surface (C24) is a sheet with a half-way stop (I6). In today's shell it is a fitted full-screen dialog with the chevron | P2 for the sheet (option B); P1 for the dialog |
+| **I19** | In a week column the shading shows its tint and the count only, as on Android (A25) | P1 |
+| **I20** | Linking from the task: Find time, then tap the shading. No drag to link | P1 |
+| **I21** | Opening the surface pushes its history entry inside the same tap, so the back swipe closes it | P1 |

@@ -85,8 +85,7 @@ private:
     QList<class QCheckBox*> m_days;
     class QWidget*    m_daysRow   = nullptr; // hidden unless REPEATS = Weekly
     class QDateEdit*  m_startDate = nullptr;
-    class QTimeEdit*  m_startTime = nullptr;
-    class QTimeEdit*  m_endTime   = nullptr;
+    class TimeRangeEdit* m_time   = nullptr; // EM-5: owns the midnight rule
     class QCheckBox*  m_noEnd     = nullptr;
     class QDateEdit*  m_endDate   = nullptr;
     class QComboBox*  m_reminder  = nullptr;

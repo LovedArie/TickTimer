@@ -7,6 +7,7 @@
 #include "Stats.h"
 #include "TrackerService.h"
 
+#include <QHelpEvent>
 #include <QMouseEvent>
 #include <QTimer>
 #include <QApplication>
@@ -309,6 +310,14 @@ QPair<int, int> AgendaWidget::windowCovering(const AppData* data, QDate date,
                              / plan::kSlotMinutes) * plan::kSlotMinutes;
         end = qMax(end, qMin(ceilEnd, plan::kDayEndMinutes));
     }
+    // Reserved time stretches the window the same way (RT-5): hours the
+    // app refuses to offer must be hours you can see, for the same reason.
+    for (const auto& span : data->reservedSpansOn(date)) {
+        start = qMin(start, snap(span.first));
+        const int ceilEnd = ((span.second + plan::kSlotMinutes - 1)
+                             / plan::kSlotMinutes) * plan::kSlotMinutes;
+        end = qMax(end, qMin(ceilEnd, plan::kDayEndMinutes));
+    }
     return {start, end};
 }
 
@@ -403,9 +412,17 @@ QRect AgendaWidget::spanRect(int startMin, int endMin,
     // v31.3 added the horizontal half of that same promise: when blocks stack,
     // the column arithmetic has to live here too, or the rect you click is not
     // the rect you saw.
-    const int startSlot =
-        (startMin - plan::kDayStartMinutes) / plan::kSlotMinutes;
-    const int slotCount = (endMin - startMin) / plan::kSlotMinutes;
+    //
+    // EM-3: each edge comes from its MINUTE. This used to count whole rows
+    // with integer division, which threw the remainder away: 06:15 to 13:30
+    // was drawn as 06:00 to 13:00. For a block on the row lines the two
+    // formulas give the same pixels.
+    const int top    = yForMinute(startMin);
+    int       height = yForMinute(endMin) - top;
+    // A block shorter than one row keeps enough height to read and to tap.
+    // Only those: a 30-minute block is drawn exactly as it always was.
+    if (endMin - startMin < plan::kSlotMinutes)
+        height = qMax(height, shell::onPhone() ? 32 : 22);
 
     const int band = width() - m_gutter - 4;
     const int cols = qMax(1, columnCount);
@@ -420,8 +437,7 @@ QRect AgendaWidget::spanRect(int startMin, int endMin,
     // objects and not as one wide one with a line drawn on it.
     const int gap = (cols > 1) ? 2 : 0;
 
-    return QRect(left, slotTop(startSlot) + 2,
-                 right - left - gap, slotCount * slotHeight() - 4);
+    return QRect(left, top + 2, right - left - gap, height - 4);
 }
 
 daylay::Slotting AgendaWidget::slottingFor(const Event& e) const
@@ -438,13 +454,23 @@ QRect AgendaWidget::eventRect(const Event& e) const
 
 int AgendaWidget::minutesAtY(int y) const
 {
-    // Snap to the NEAREST slot line so dragging feels magnetic to the grid.
-    // Slot indices stay DOMAIN indices (0 == 6 AM) — the window only shifts
-    // which of them y == kTopPad lands on.
-    int slot = firstShownSlot() + qRound(double(y - kTopPad) / slotHeight());
-    slot = qBound(firstShownSlot(), slot,
-                  firstShownSlot() + shownSlotCount());
-    return plan::kDayStartMinutes + slot * plan::kSlotMinutes;
+    // Snap to the NEAREST quarter hour (plan::kSnapMinutes, EM-4) so a drag
+    // feels magnetic. It was the nearest row line, 30 minutes, until a block
+    // could start at 06:15 - and then carrying that block lost its :15.
+    const auto window = shownWindow();
+    const double minutes = double(y - kTopPad) * plan::kSlotMinutes
+                           / slotHeight();
+    const int snapped = window.first
+                        + qRound(minutes / plan::kSnapMinutes)
+                              * plan::kSnapMinutes;
+    return qBound(window.first, snapped, window.second);
+}
+
+int AgendaWidget::yForMinute(int minute) const
+{
+    return kTopPad
+           + (minute - shownWindow().first) * slotHeight()
+                 / plan::kSlotMinutes;
 }
 
 AgendaWidget::Edge AgendaWidget::edgeAt(const QPoint& pos, QString* eventId) const
@@ -479,6 +505,14 @@ int AgendaWidget::slotAt(const QPoint& pos) const
         return -1;
     const int slot = firstShownSlot() + (pos.y() - kTopPad) / slotHeight();
     return (slot < firstShownSlot() + shownSlotCount()) ? slot : -1;
+}
+
+void AgendaWidget::setReservedIsTarget(bool on)
+{
+    if (m_reservedIsTarget == on)
+        return;
+    m_reservedIsTarget = on;
+    update();
 }
 
 void AgendaWidget::setHighlightRuns(QVector<QPair<int, int>> runs)
@@ -540,6 +574,74 @@ void AgendaWidget::paintEvent(QPaintEvent* event)
         }
     }
 
+    // 1b) Reserved time (RT-5): a flat neutral tint across the column,
+    //     BEHIND the blocks and taking no column, so three blocks still fit
+    //     side by side on top of it. A flat fill and not a pattern brush:
+    //     this widget is paint-bound on the iPhone and a pattern is the slow
+    //     road (design-addendum-agenda-paint.md). Painted from the rules at
+    //     every paint - there is no stored row that could be stale.
+    const QVector<reserved::Span> reservedSpans = m_data->reservedOn(m_date);
+    for (const reserved::Span& rs : reservedSpans) {
+        const int top    = yForMinute(qMax(rs.startMinutes, shownWindow().first));
+        const int bottom = yForMinute(qMin(rs.endMinutes, shownWindow().second));
+        const QRect band(m_gutter, top, width() - m_gutter, bottom - top);
+        if (band.height() <= 0 || !band.intersects(dirty))
+            continue;
+        QColor tint = theme::inkSoft();
+        tint.setAlpha(30);
+        p.fillRect(band, tint);
+        p.setPen(QPen(theme::inkSoft(), 1));
+        p.drawLine(band.left(), band.top(), band.right(), band.top());
+        if (m_reservedIsTarget) {
+            p.setPen(QPen(theme::focus(), 1.5, Qt::DashLine));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(band.adjusted(1, 1, -2, -2));
+        }
+
+        // The words. A phone's week column is too narrow for a name, so it
+        // carries the tint and the count only (UI_SPEC_ANDROID section 8).
+        const QVector<const Task*> linked =
+            m_data->tasksLinkedTo(rs.reservedId, m_date);
+        int done = 0;
+        for (const Task* t : linked)
+            done += t->done ? 1 : 0;
+        const bool narrow = (m_gutter == 0 && shell::onPhone());
+        QString head = narrow ? QString() : rs.title;
+        if (!linked.isEmpty()) {
+            const QString count = tr("%1 of %2").arg(done).arg(linked.size());
+            head = head.isEmpty() ? count
+                                  : head + QStringLiteral("  \u00B7  ") + count;
+        }
+        const QFontMetrics fm(small);
+        const int line = fm.height() + 1;
+        QRect text = band.adjusted(8, 3, -6, 0);
+        p.setFont(small);
+        p.setPen(theme::inkSoft());
+        if (!head.isEmpty() && text.height() >= line) {
+            p.drawText(QRect(text.left(), text.top(), text.width(), line),
+                       Qt::AlignLeft | Qt::AlignVCenter,
+                       fm.elidedText(head, Qt::ElideRight, text.width()));
+            text.setTop(text.top() + line);
+        }
+        // Its linked tasks under the name, a done one struck through - a
+        // glyph-free tick, because a codepoint nobody has seen on the
+        // phone is how the repeat chip drew a box for a year.
+        if (!narrow) {
+            QFont struck = small;
+            struck.setStrikeOut(true);
+            for (const Task* t : linked) {
+                if (text.height() < line)
+                    break;
+                p.setFont(t->done ? struck : small);
+                p.drawText(QRect(text.left(), text.top(), text.width(), line),
+                           Qt::AlignLeft | Qt::AlignVCenter,
+                           fm.elidedText(t->title, Qt::ElideRight,
+                                         text.width()));
+                text.setTop(text.top() + line);
+            }
+        }
+    }
+
     // 2) The invitation to plan, from EITHER source. One resolved slot and one
     //    paint path, so a mouse hover and a phone's armed slot can never drift
     //    apart visually. Armed is drawn stronger and says what to do next,
@@ -551,7 +653,13 @@ void AgendaWidget::paintEvent(QPaintEvent* event)
         // occupied time invites a refusal.
         const int hintStart =
             plan::kDayStartMinutes + hintSlot * plan::kSlotMinutes;
-        if (m_data->isFree(m_date, hintStart, hintStart + plan::kSlotMinutes)) {
+        // isUnclaimed, not isFree (RT-3): "+ plan" is the APP offering a
+        // time, and the app does not offer reserved hours.
+        if (m_data->isUnclaimed(m_date, hintStart,
+                                hintStart + plan::kSlotMinutes)
+            || (!m_pickingForId.isEmpty()
+                && m_data->isFree(m_date, hintStart,
+                                  hintStart + plan::kSlotMinutes))) {
             // ARMED is about the state, not about the absence of hover:
             // Android synthesises a mouse move at the touch point, so
             // m_hoverSlot is set on a phone too and "no hover" would never be
@@ -770,12 +878,11 @@ void AgendaWidget::paintEvent(QPaintEvent* event)
         // Painting the raw title would print the headline twice.
         const QString body = m_data->eventBody(*e);
         const bool hasComments = !body.isEmpty() && body != label;
-        const int slotCount = (e->plannedEndMinutes - e->plannedStartMinutes)
-                          / plan::kSlotMinutes;
         QString timeLine = QStringLiteral("%1 – %2 · %3")
                                .arg(timeLabel(e->plannedStartMinutes),
                                     timeLabel(e->plannedEndMinutes),
-                                    durationLabel(slotCount));
+                                    durationLabel(e->plannedEndMinutes
+                                                  - e->plannedStartMinutes));
         // Recurrence rides the anatomy line (v19.10): the ⟳ chip is the
         // same vocabulary the task rows already speak, so a glance reads
         // both kinds of repetition identically.
@@ -948,9 +1055,7 @@ void AgendaWidget::paintEvent(QPaintEvent* event)
         if (m_date == now.date() && nowMin >= window.first
             && nowMin < window.second) {
             // The same conversion slotTop() makes, at minute resolution.
-            const int y = kTopPad
-                        + (nowMin - window.first) * slotHeight()
-                              / plan::kSlotMinutes;
+            const int y = yForMinute(nowMin);
             p.fillRect(QRect(m_gutter, y - 1, width() - m_gutter, 2),
                        theme::danger());
             p.setPen(Qt::NoPen);
@@ -1112,6 +1217,16 @@ void AgendaWidget::mousePressEvent(QMouseEvent* event)
     if (slot < 0)
         return;
     const int startMin = plan::kDayStartMinutes + slot * plan::kSlotMinutes;
+    // Reserved shading, where no block is under the pointer, opens the
+    // reserved time's own surface and never plans by accident (RT-5). The
+    // exception is a block being MOVED by tap: that is the person's own
+    // hand, which reserved time lets through (RT-3).
+    const reserved::Span rs =
+        m_data->reservedAt(m_date, startMin, startMin + plan::kSlotMinutes);
+    if (!rs.reservedId.isEmpty() && m_pickingForId.isEmpty()) {
+        emit reservedClicked(rs.reservedId, startMin);
+        return;
+    }
     if (m_data->isFree(m_date, startMin, startMin + plan::kSlotMinutes))
         emit emptySlotClicked(slot);
 }
@@ -1171,7 +1286,7 @@ void AgendaWidget::mouseMoveEvent(QMouseEvent* event)
                     maxEnd = e->plannedStartMinutes;
             }
             m_previewEnd =
-                qBound(m_previewStart + plan::kSlotMinutes, snapped, maxEnd);
+                qBound(m_previewStart + plan::kMinBlockMinutes, snapped, maxEnd);
         } else if (m_resizeEdge == Edge::Top) {
             // Fixed edge = end; the start follows the mouse, clamped to the
             // PREVIOUS event (or day start) and one-slot minimum.
@@ -1184,7 +1299,7 @@ void AgendaWidget::mouseMoveEvent(QMouseEvent* event)
                     minStart = e->plannedEndMinutes;
             }
             m_previewStart =
-                qBound(minStart, snapped, m_previewEnd - plan::kSlotMinutes);
+                qBound(minStart, snapped, m_previewEnd - plan::kMinBlockMinutes);
         }
         update();
         return;
@@ -1203,6 +1318,7 @@ void AgendaWidget::mouseMoveEvent(QMouseEvent* event)
 
     // ---- 3) Otherwise: the existing body / free-slot hover feedback --------
     bool overEvent = false;
+    bool overReserved = false;
     for (const Event* e : m_data->eventsOn(m_date))
         if (eventRect(*e).contains(event->pos()))
             overEvent = true;
@@ -1210,14 +1326,26 @@ void AgendaWidget::mouseMoveEvent(QMouseEvent* event)
     int hover = slotAt(event->pos());
     if (hover >= 0 && !overEvent) {
         const int startMin = plan::kDayStartMinutes + hover * plan::kSlotMinutes;
-        if (!m_data->isFree(m_date, startMin, startMin + plan::kSlotMinutes))
-            hover = -1; // occupied — no "+ plan" invitation
+        const bool placingByTap = !m_pickingForId.isEmpty();
+        overReserved = !placingByTap
+            && !m_data->reservedAt(m_date, startMin,
+                                   startMin + plan::kSlotMinutes)
+                    .reservedId.isEmpty();
+        const bool offered = placingByTap
+            ? m_data->isFree(m_date, startMin, startMin + plan::kSlotMinutes)
+            : m_data->isUnclaimed(m_date, startMin,
+                                  startMin + plan::kSlotMinutes);
+        if (!offered)
+            hover = -1; // occupied or reserved - no "+ plan" invitation
     } else {
         hover = -1;
     }
 
-    setCursor(overEvent || hover >= 0 ? Qt::PointingHandCursor
-                                      : Qt::ArrowCursor);
+    // Reserved shading is clickable (it opens its own surface), so it gets
+    // the hand too - without the "+ plan" hint that would promise a block.
+    setCursor(overEvent || overReserved || hover >= 0
+                  ? Qt::PointingHandCursor
+                  : Qt::ArrowCursor);
     if (hover != m_hoverSlot) {
         m_hoverSlot = hover;
         update();
@@ -1231,6 +1359,7 @@ void AgendaWidget::cancelPendingTouch()
     if (m_blockHold)
         m_blockHold->stop(); // a press that became a scroll lifts nothing
     m_pendingSlot = -1;
+    m_pendingReservedId.clear();
     m_pressWasArmed = false;
     m_pendingEventId.clear();
     m_secondTap = false;     // and a second tap that scrolled is no double-tap
@@ -1333,6 +1462,17 @@ void AgendaWidget::touchPressed(const QPoint& pos)
         return;
     const int startMin =
         plan::kDayStartMinutes + touchedSlot * plan::kSlotMinutes;
+    // A finger on reserved shading: one tap, decided on release like every
+    // tap here, opens the reserved time's surface. No hold and no arming -
+    // there is nothing to plan by accident. While a block is being moved by
+    // tap the shading is an ordinary target (the hand is let through).
+    const reserved::Span rs =
+        m_data->reservedAt(m_date, startMin, startMin + plan::kSlotMinutes);
+    if (!rs.reservedId.isEmpty() && m_pickingForId.isEmpty()) {
+        m_pendingReservedId  = rs.reservedId;
+        m_pendingReservedMin = startMin;
+        return;
+    }
     if (!m_data->isFree(m_date, startMin, startMin + plan::kSlotMinutes))
         return;
     m_pendingSlot = touchedSlot;
@@ -1354,7 +1494,8 @@ bool AgendaWidget::touchMoved(const QPoint& pos, const QPoint& globalPos)
         return true;
     }
     // Past the platform's drag threshold this is a scroll, not a tap.
-    if ((m_pendingSlot >= 0 || !m_pendingEventId.isEmpty())
+    if ((m_pendingSlot >= 0 || !m_pendingEventId.isEmpty()
+         || !m_pendingReservedId.isEmpty())
         && (pos - m_touchPressPos).manhattanLength()
                >= QApplication::startDragDistance()) {
         cancelPendingTouch();
@@ -1373,7 +1514,8 @@ bool AgendaWidget::touchReleased(const QPoint& pos, const QPoint& globalPos)
 
     // A finger that lifts at the end of a SCROLL is not a tap, even when none
     // of its movement reached this widget - the scroller may have eaten it.
-    if ((!m_pendingEventId.isEmpty() || m_pendingSlot >= 0)
+    if ((!m_pendingEventId.isEmpty() || m_pendingSlot >= 0
+         || !m_pendingReservedId.isEmpty())
         && pageIsScrolling()) {
         cancelPendingTouch();
         disarm();
@@ -1408,6 +1550,16 @@ bool AgendaWidget::touchReleased(const QPoint& pos, const QPoint& globalPos)
             });
         }
         m_singleTap->start();
+        return true;
+    }
+
+    // ---- a tap on RESERVED shading ----------------------------------------
+    if (!m_pendingReservedId.isEmpty()) {
+        const QString id  = m_pendingReservedId;
+        const int     min = m_pendingReservedMin;
+        cancelPendingTouch();
+        disarm();
+        emit reservedClicked(id, min);
         return true;
     }
 
@@ -1635,6 +1787,32 @@ bool AgendaWidget::event(QEvent* e)
     // instant it began, which is what the owner's half-second hold did on the
     // phone. Scrolls are recognised there by travel, by TouchCancel, and by
     // asking the scroller (pageIsScrolling).
+    // Hovering reserved shading names it (UI_SPEC_DESKTOP section 8). Asked
+    // here and not through setToolTip(): the answer depends on WHERE in the
+    // widget the pointer is, and a block under it keeps the say.
+    if (e->type() == QEvent::ToolTip) {
+        const QPoint pos = static_cast<QHelpEvent*>(e)->pos();
+        bool overBlock = false;
+        for (const Event* ev : m_data->eventsOn(m_date))
+            overBlock = overBlock || eventRect(*ev).contains(pos);
+        const int slot = slotAt(pos);
+        if (!overBlock && slot >= 0) {
+            const int startMin =
+                plan::kDayStartMinutes + slot * plan::kSlotMinutes;
+            const reserved::Span rs = m_data->reservedAt(
+                m_date, startMin, startMin + plan::kSlotMinutes);
+            if (!rs.reservedId.isEmpty()) {
+                QToolTip::showText(
+                    static_cast<QHelpEvent*>(e)->globalPos(),
+                    tr("Reserved: %1, %2 to %3")
+                        .arg(rs.title, reserved::clock(rs.startMinutes),
+                             reserved::clock(rs.endMinutes)),
+                    this);
+                return true;
+            }
+        }
+    }
+
     if (e->type() == QEvent::UngrabMouse) {
         if (!testAttribute(Qt::WA_AcceptTouchEvents)) {
             cancelPendingTouch();

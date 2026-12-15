@@ -138,6 +138,12 @@ inline QString problemWith(const QVector<const Event*>& dayEvents,
 {
     if (startMin >= endMin)
         return QObject::tr("A block has to end after it starts.");
+    // EM-1: the floor every door shares. It used to be a private check in
+    // resizeEvent alone, so the picker and a rule could make what a resize
+    // could not.
+    if (endMin - startMin < plan::kMinBlockMinutes)
+        return QObject::tr("A block is at least %1 minutes long.")
+            .arg(plan::kMinBlockMinutes);
     if (startMin < plan::kDayStartMinutes || endMin > plan::kDayEndMinutes)
         return QObject::tr("The day runs from %1 to midnight.")
             .arg(plan::kDayStartMinutes / 60);

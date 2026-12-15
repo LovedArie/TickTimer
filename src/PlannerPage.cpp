@@ -15,6 +15,8 @@
 #include "GlancePanel.h"
 #include "NeedsBlockCard.h"
 #include "PickActivityDialog.h"
+#include "ReservedTimeDialog.h" // the reserved form and the sheet
+#include "DayLayout.h"          // daylay::mergeSpans, for freeRunsFor
 #include "Prefs.h"         // the dismissal clock, read at fire time
 #include "ReviewWidgets.h"
 #include "TaskDetailDialog.h"
@@ -454,6 +456,8 @@ PlannerPage::PlannerPage(AppData* data, TrackerService* tracker,
             this, &PlannerPage::planAt);
     connect(m_weekAgenda, &WeekAgendaView::eventClicked,
             this, &PlannerPage::onEventClicked);
+    connect(m_weekAgenda, &WeekAgendaView::reservedClicked,
+            this, &PlannerPage::onReservedClicked);
     connect(m_weekAgenda, &WeekAgendaView::eventResized,
             this, &PlannerPage::onEventResized);
     // Move and swap by drag (31.2.0): the week view resolves which day a drop
@@ -514,6 +518,10 @@ PlannerPage::PlannerPage(AppData* data, TrackerService* tracker,
             this, &PlannerPage::onEmptySlotClicked);
     connect(m_agenda, &AgendaWidget::eventClicked,
             this, &PlannerPage::onEventClicked);
+    connect(m_agenda, &AgendaWidget::reservedClicked, this,
+            [this](const QString& reservedId, int minute) {
+        onReservedClicked(m_date, reservedId, minute);
+    });
     connect(m_agenda, &AgendaWidget::eventResized,
             this, &PlannerPage::onEventResized);
     m_agenda->setBlockDragEnabled(true); // move and swap by drag (31.2.0)
@@ -861,6 +869,7 @@ void PlannerPage::planAt(QDate date, int slotIndex)
     // before it closes.
     auto* dialog = new PickActivityDialog(m_data, date, slotIndex, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setOffersReserved(true); // C20: Block / Reserved
     connect(dialog, &QDialog::accepted, this, [this, dialog, date]() {
         const int start = dialog->chosenStartMinutes();
         const int end   = dialog->chosenEndMinutes();
@@ -879,11 +888,112 @@ void PlannerPage::planAt(QDate date, int slotIndex)
         case PickActivityDialog::Kind::AdHoc:
             m_data->addAdHocEvent(date, start, end, dialog->enteredTitle());
             break;
+        case PickActivityDialog::Kind::Reserved: {
+            // The switch at the top was flipped: the same slot, the other
+            // form. Seeded with the day and the hours the picker held.
+            ReservedTime seed;
+            seed.startDate    = date;
+            seed.startMinutes = start;
+            seed.endMinutes   = end;
+            openReservedForm(seed);
+            break;
+        }
         case PickActivityDialog::Kind::None:
             break; // accepted with no choice can't happen, but be exhaustive
         }
     });
     dialog->open();
+}
+
+// ---- reserved time (design-addendum-reserved-time.md RT-5, RT-8) -----------
+
+void PlannerPage::onReservedClicked(QDate date, const QString& reservedId,
+                                    int minuteTapped)
+{
+    // "Find time" is placing a task: the shading is its second kind of
+    // target, and the tap links the task to THIS day of the reserved time.
+    if (!m_placingTaskId.isEmpty()) {
+        if (m_data->taskById(m_placingTaskId))
+            m_data->linkTaskToReserved(reservedId, date, m_placingTaskId);
+        cancelPlacing();
+        return;
+    }
+
+    // open(), never exec() (UX-3). The sheet owns itself; every lambda
+    // below copies what it needs BY VALUE, because this function has
+    // returned long before any of them runs.
+    auto* sheet = new ReservedSheet(m_data, reservedId, date, minuteTapped,
+                                    this);
+    sheet->setAttribute(Qt::WA_DeleteOnClose);
+    connect(sheet, &ReservedSheet::planHereRequested, this,
+            [this, date, minuteTapped]() {
+        // The hand's way in (RT-3): the ordinary picker, on the tapped time.
+        planAt(date, (minuteTapped - plan::kDayStartMinutes)
+                         / plan::kSlotMinutes);
+    });
+    connect(sheet, &ReservedSheet::editRequested, this, [this, reservedId]() {
+        if (const ReservedTime* r = m_data->reservedTimeById(reservedId))
+            openReservedForm(*r);
+    });
+    connect(sheet, &ReservedSheet::freeDayRequested, this,
+            [this, reservedId, date]() { freeReservedDay(reservedId, date); });
+    connect(sheet, &ReservedSheet::deleteRequested, this,
+            [this, reservedId]() { deleteReservedTime(reservedId); });
+    sheet->open();
+}
+
+void PlannerPage::openReservedForm(const ReservedTime& seed)
+{
+    auto* form = new ReservedTimeDialog(seed, m_data->reservedTimes(), this);
+    form->setAttribute(Qt::WA_DeleteOnClose);
+    connect(form, &QDialog::accepted, this, [this, form]() {
+        // The form already asked reserved::problemWith; the doors ask it
+        // again, because the door is the rule and the form is only glass.
+        const ReservedTime r = form->chosen();
+        if (r.id.isEmpty())
+            m_data->addReservedTime(r);
+        else
+            m_data->updateReservedTime(r);
+    });
+    form->open();
+}
+
+void PlannerPage::freeReservedDay(const QString& reservedId, QDate date)
+{
+    const ReservedTime* r = m_data->reservedTimeById(reservedId);
+    if (!r)
+        return;
+    const ReservedTime before = *r; // a COPY: the row is about to change
+    if (!m_data->freeReservedDay(reservedId, date))
+        return;
+    offerReservedUndo(tr("%1 freed on %2")
+                          .arg(before.title,
+                               date.toString(QStringLiteral("ddd d MMM"))),
+                      before);
+}
+
+void PlannerPage::deleteReservedTime(const QString& reservedId)
+{
+    const ReservedTime* r = m_data->reservedTimeById(reservedId);
+    if (!r)
+        return;
+    const ReservedTime before = *r; // copied BEFORE the erase frees it
+    if (!m_data->removeReservedTime(reservedId))
+        return;
+    offerReservedUndo(tr("Reserved time \"%1\" deleted").arg(before.title),
+                      before);
+}
+
+void PlannerPage::offerReservedUndo(const QString& what,
+                                    const ReservedTime& before)
+{
+    // Same shape as offerUndo: the bar belongs to the shell and can outlive
+    // this page, so the callback holds a QPointer and the row BY VALUE.
+    const QPointer<PlannerPage> page(this);
+    emit undoBarRequested(what, [page, before]() {
+        if (page)
+            page->m_data->restoreReservedTime(before);
+    });
 }
 
 void PlannerPage::openBlock(const QString& eventId)
@@ -971,9 +1081,15 @@ void PlannerPage::onEventMoveRequested(const QString& id, QDate date,
         undo.toStart   = startMin;
     }
     m_dragUndo = undo;
-    offerUndo(tr("\"%1\" moved to %2, %3")
-                  .arg(label, date.toString(QStringLiteral("ddd d MMM")),
-                       timeLabel(startMin)));
+    QString said = tr("\"%1\" moved to %2, %3")
+                       .arg(label, date.toString(QStringLiteral("ddd d MMM")),
+                            timeLabel(startMin));
+    // The hand is let through into reserved time, and told so (C28).
+    const QString notice = m_data->reservedNotice(
+        date, startMin, startMin + plan::kMinBlockMinutes);
+    if (!notice.isEmpty())
+        said += QStringLiteral("  \u00B7  ") + notice;
+    offerUndo(said);
 }
 
 void PlannerPage::onEventSwapRequested(const QString& id,
@@ -1142,9 +1258,8 @@ void PlannerPage::refreshMoving()
            "there, or another block to swap places. Use ‹ › for another "
            "day.%5")
             .arg(m_data->eventLabel(*moving).toHtmlEscaped(),
-                 durationLabel((moving->plannedEndMinutes
-                                - moving->plannedStartMinutes)
-                               / plan::kSlotMinutes),
+                 durationLabel(moving->plannedEndMinutes
+                               - moving->plannedStartMinutes),
                  moving->date.toString(QStringLiteral("ddd d MMM")),
                  timeLabel(moving->plannedStartMinutes),
                  m_movingWhy.isEmpty()
@@ -1405,12 +1520,21 @@ QVector<QPair<int, int>> PlannerPage::freeRunsFor(QDate date,
     // day's events on demand — the isFree question asked in bulk. Derived
     // every call, never cached; a handful of events per day makes that
     // free, and stale geometry is exactly what caching would invite.
+    //
+    // Reserved hours are busy here too (RT-4): this walk is the app
+    // OFFERING time. Blocks and reserved spans go into one list and are
+    // merged, so a block inside a shift changes nothing.
+    QVector<QPair<int, int>> busy = m_data->reservedSpansOn(date);
+    for (const Event* e : m_data->eventsOn(date))
+        busy.append({e->plannedStartMinutes, e->plannedEndMinutes});
+    busy = daylay::mergeSpans(std::move(busy));
+
     QVector<QPair<int, int>> runs;
     int cursor = plan::kDayStartMinutes;
-    for (const Event* e : m_data->eventsOn(date)) { // sorted by start
-        if (e->plannedStartMinutes - cursor >= minMinutes)
-            runs.append({cursor, e->plannedStartMinutes});
-        cursor = qMax(cursor, e->plannedEndMinutes);
+    for (const auto& span : busy) { // disjoint and ascending
+        if (span.first - cursor >= minMinutes)
+            runs.append({cursor, span.first});
+        cursor = qMax(cursor, span.second);
     }
     if (plan::kDayEndMinutes - cursor >= minMinutes)
         runs.append({cursor, plan::kDayEndMinutes});
@@ -1426,6 +1550,7 @@ void PlannerPage::refreshPlacing()
         m_placingTaskId.clear();
         m_placingBanner->hide();
         m_agenda->setHighlightRuns({});
+        m_agenda->setReservedIsTarget(false);
         return;
     }
 
@@ -1481,7 +1606,9 @@ void PlannerPage::refreshPlacing()
                                 ? tr("%1h%2 free")
                                       .arg(biggest / 60)
                                       .arg(biggest % 60
-                                               ? QStringLiteral("30")
+                                               ? QStringLiteral("%1").arg(
+                                                     biggest % 60, 2, 10,
+                                                     QLatin1Char('0'))
                                                : QString())
                                 : tr("full")));
         if (dayLate)
@@ -1502,4 +1629,5 @@ void PlannerPage::refreshPlacing()
     // don't glow. Recorded as a polish fence, not an accident.
     m_agenda->setHighlightRuns(m_mode == 0 ? freeRunsFor(m_date, 60)
                                            : QVector<QPair<int, int>>{});
+    m_agenda->setReservedIsTarget(true); // a tap on shading links (RT-8)
 }

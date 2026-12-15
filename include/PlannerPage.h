@@ -115,6 +115,10 @@ private slots:
     // intercepts HERE, which is why "Find time" works from both views for
     // the price of one interception.
     void planAt(QDate date, int slotIndex);
+    // Reserved shading was tapped (RT-5). While "Find time" is placing a
+    // task this LINKS it to that day (RT-8); otherwise it opens the sheet.
+    void onReservedClicked(QDate date, const QString& reservedId,
+                           int minuteTapped);
     void refresh();
 
     // ---- needs-a-block: the deciding end of every card signal -------------
@@ -231,6 +235,15 @@ private:
     int      m_dragSerial = 0;
     // Ask for the corner "... · Undo" bar describing m_dragUndo.
     void offerUndo(const QString& what);
+
+    // ---- reserved time ------------------------------------------------------
+    // The form, for a new reserved time (seed.id empty) or an edit.
+    void openReservedForm(const ReservedTime& seed);
+    // Free one day / delete the rule, each with the corner Undo bar. The
+    // undo is the row as it was, handed back to AppData::restoreReservedTime.
+    void freeReservedDay(const QString& reservedId, QDate date);
+    void deleteReservedTime(const QString& reservedId);
+    void offerReservedUndo(const QString& what, const ReservedTime& before);
 
     // ---- moving mode (31.2.0, move-and-swap §M.8) ---------------------------
     // A phone cannot drag: inside a scrolling page a drag receives its press

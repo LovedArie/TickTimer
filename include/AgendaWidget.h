@@ -168,6 +168,9 @@ public:
     // clicks still travel the ordinary emptySlotClicked path, so this
     // widget stays what it has always been: a reporter, not a decider.
     void setHighlightRuns(QVector<QPair<int, int>> runs);
+    // "Find time" is on: a tap on reserved shading will LINK the task to
+    // that day (RT-8), so the shading is outlined like the free runs are.
+    void setReservedIsTarget(bool on);
 
     // ---- moving a block by dragging it (31.2.0, move-and-swap §M.6-§M.7) ---
     // OFF by default, so an agenda nobody wired (the Compare dialog's) keeps
@@ -257,6 +260,10 @@ signals:
     // still inside signals:.) The app-wide zoom changed; this grid has
     // already re-measured itself.
     void zoomChanged();
+    // A click or tap on reserved shading where no block is (RT-5). It never
+    // plans by itself: the page answers with the reserved time's own
+    // surface. `minuteTapped` is the grid line under the pointer.
+    void reservedClicked(const QString& reservedId, int minuteTapped);
 
 protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
@@ -375,6 +382,9 @@ private:
     class QTimer* m_nowTimer = nullptr;
     QPoint  m_touchPressPos;
     int     m_pendingSlot = -1;    // empty slot awaiting a long press
+    bool    m_reservedIsTarget = false; // "Find time": shading is a link target
+    QString m_pendingReservedId;   // a finger down on reserved shading...
+    int     m_pendingReservedMin = 0; // ...and the grid line it was on
     int     m_armedSlot   = -1;    // tapped once; a second tap plans it
     bool    m_pressWasArmed = false; // this press landed on the armed slot
     bool    m_forceTouch    = false; // test seam; see setTouchGesturesForTesting
@@ -397,7 +407,11 @@ private:
     // geometry is exactly what caching would invite.
     daylay::Slotting slottingFor(const Event& e) const;
     int   slotAt(const QPoint& pos) const;          // paint AND hit-testing
-    int   minutesAtY(int y) const;                  // snap a y to a slot time
+    // A y, snapped to plan::kSnapMinutes (EM-4): what a drag lands on.
+    int   minutesAtY(int y) const;
+    // Minute -> y, exactly (EM-3). The one conversion blocks, the now-line
+    // and the reserved shading share; slotTop() is this at a row boundary.
+    int   yForMinute(int minute) const;
 
     // The window this widget actually shows TODAY: windowCovering() of the
     // preference and the current date. Derived on demand, never cached —

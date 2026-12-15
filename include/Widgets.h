@@ -206,9 +206,12 @@ inline QString minutesLabel(int minutes)
     return QStringLiteral("%1h %2m").arg(h).arg(m);
 }
 
-inline QString durationLabel(int slotCount)
+// A block's length, in MINUTES (EM-3). It took a count of half-hour rows
+// until a block could be 7h15 long; every caller divided by 30 first and
+// lost the quarter hour.
+inline QString durationLabel(int minutes)
 {
-    return minutesLabel(slotCount * 30);
+    return minutesLabel(minutes);
 }
 
 // Host a max-width panel at the top-left with breathing room to its

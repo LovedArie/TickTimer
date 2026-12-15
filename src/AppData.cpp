@@ -286,6 +286,232 @@ bool AppData::hasRoomFor(QDate date, int startMin, int endMin,
     return whyNoRoomFor(date, startMin, endMin, ignoreEventId).isEmpty();
 }
 
+// ---- reserved time ---------------------------------------------------------
+// Every query is a thin wrapper: AppData owns the rows, ReservedTime.h owns
+// the judgement (the same split as whyNoRoomFor / daylay::problemWith).
+
+const ReservedTime* AppData::reservedTimeById(const QString& id) const
+{
+    for (const ReservedTime& r : m_reserved)
+        if (r.id == id)
+            return &r;
+    return nullptr;
+}
+
+QVector<reserved::Span> AppData::reservedOn(QDate date) const
+{
+    return reserved::on(m_reserved, date);
+}
+
+QVector<QPair<int, int>> AppData::reservedSpansOn(QDate date) const
+{
+    return reserved::spansOn(m_reserved, date);
+}
+
+reserved::Span AppData::reservedAt(QDate date, int startMin, int endMin) const
+{
+    return reserved::touching(m_reserved, date, startMin, endMin);
+}
+
+bool AppData::isUnclaimed(QDate date, int startMin, int endMin,
+                          const QString& ignoreEventId) const
+{
+    return isFree(date, startMin, endMin, ignoreEventId)
+        && reservedAt(date, startMin, endMin).reservedId.isEmpty();
+}
+
+QString AppData::reservedNotice(QDate date, int startMin, int endMin) const
+{
+    return reserved::noticeFor(reservedAt(date, startMin, endMin));
+}
+
+QString AppData::whyReserved(QDate date, int startMin, int endMin) const
+{
+    return reserved::refusalFor(reservedAt(date, startMin, endMin));
+}
+
+QString AppData::whyCannotReserve(const ReservedTime& r) const
+{
+    return reserved::problemWith(r);
+}
+
+QString AppData::addReservedTime(const ReservedTime& r)
+{
+    if (!whyCannotReserve(r).isEmpty())
+        return {};
+    ReservedTime row = r;
+    row.id    = ids::newId();
+    row.title = r.title.trimmed();
+    row.taskLinks.clear(); // a new rule has no days to link yet
+    m_reserved.append(row);
+    notifyChanged();
+    return row.id;
+}
+
+bool AppData::updateReservedTime(const ReservedTime& r)
+{
+    if (!whyCannotReserve(r).isEmpty())
+        return false;
+    for (ReservedTime& row : m_reserved) {
+        if (row.id != r.id)
+            continue;
+        // The links are not the form's to edit: it never shows them, so a
+        // form that sent back an empty list would silently unlink a week
+        // of tasks. Kept as they are; a pair whose date the new rule no
+        // longer produces is ignored by every reader (reserved::linkHolds).
+        const QVector<ReservedLink> links = row.taskLinks;
+        row = r;
+        row.title     = r.title.trimmed();
+        row.taskLinks = links;
+        notifyChanged();
+        return true;
+    }
+    return false;
+}
+
+bool AppData::removeReservedTime(const QString& id)
+{
+    for (int i = 0; i < m_reserved.size(); ++i) {
+        if (m_reserved[i].id != id)
+            continue;
+        m_reserved.removeAt(i);
+        notifyChanged();
+        return true;
+    }
+    return false;
+}
+
+bool AppData::freeReservedDay(const QString& id, QDate date)
+{
+    for (ReservedTime& row : m_reserved) {
+        if (row.id != id)
+            continue;
+        if (!reserved::occursOn(row, date))
+            return false;
+        row.skipDates.append(date.toString(Qt::ISODate));
+        row.taskLinks.erase(
+            std::remove_if(row.taskLinks.begin(), row.taskLinks.end(),
+                           [date](const ReservedLink& l) {
+                               return l.date == date;
+                           }),
+            row.taskLinks.end());
+        notifyChanged();
+        return true;
+    }
+    return false;
+}
+
+bool AppData::restoreReservedTime(const ReservedTime& r)
+{
+    if (r.id.isEmpty() || !whyCannotReserve(r).isEmpty())
+        return false;
+    ReservedTime row = r;
+    // Between the action and its undo a linked task may have been deleted.
+    // The row comes back; a link to nothing does not.
+    row.taskLinks.erase(
+        std::remove_if(row.taskLinks.begin(), row.taskLinks.end(),
+                       [this](const ReservedLink& l) {
+                           return taskById(l.taskId) == nullptr;
+                       }),
+        row.taskLinks.end());
+    bool replaced = false;
+    for (ReservedTime& existing : m_reserved) {
+        if (existing.id == row.id) {
+            existing = row;
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced)
+        m_reserved.append(row);
+    notifyChanged();
+    return true;
+}
+
+bool AppData::linkTaskToReserved(const QString& reservedId, QDate date,
+                                 const QString& taskId)
+{
+    if (!taskById(taskId))
+        return false;
+    for (ReservedTime& row : m_reserved) {
+        if (row.id != reservedId)
+            continue;
+        if (!reserved::occursOn(row, date))
+            return false;
+        for (const ReservedLink& l : row.taskLinks)
+            if (l.date == date && l.taskId == taskId)
+                return false; // already linked: nothing changed
+        row.taskLinks.append(ReservedLink{date, taskId});
+        notifyChanged();
+        return true;
+    }
+    return false;
+}
+
+bool AppData::unlinkTaskFromReserved(const QString& reservedId, QDate date,
+                                     const QString& taskId)
+{
+    for (ReservedTime& row : m_reserved) {
+        if (row.id != reservedId)
+            continue;
+        const int before = row.taskLinks.size();
+        row.taskLinks.erase(
+            std::remove_if(row.taskLinks.begin(), row.taskLinks.end(),
+                           [&](const ReservedLink& l) {
+                               return l.date == date && l.taskId == taskId;
+                           }),
+            row.taskLinks.end());
+        if (row.taskLinks.size() == before)
+            return false;
+        notifyChanged();
+        return true;
+    }
+    return false;
+}
+
+QVector<const Task*> AppData::tasksLinkedTo(const QString& reservedId,
+                                            QDate date) const
+{
+    QVector<const Task*> out;
+    const ReservedTime* row = reservedTimeById(reservedId);
+    if (!row || !reserved::occursOn(*row, date))
+        return out;
+    for (const ReservedLink& l : row->taskLinks) {
+        if (l.date != date)
+            continue;
+        if (const Task* t = taskById(l.taskId))
+            out.append(t);
+    }
+    return out;
+}
+
+QVector<AppData::ReservedDay> AppData::reservedDaysOf(
+    const QString& taskId) const
+{
+    QVector<ReservedDay> out;
+    for (const ReservedTime& row : m_reserved) {
+        for (const ReservedLink& l : row.taskLinks) {
+            if (l.taskId != taskId || !reserved::linkHolds(row, l))
+                continue;
+            out.append(ReservedDay{
+                l.date, reserved::Span{row.id, row.title, row.startMinutes,
+                                       row.endMinutes}});
+        }
+    }
+    std::sort(out.begin(), out.end(),
+              [](const ReservedDay& a, const ReservedDay& b) {
+                  return a.date < b.date;
+              });
+    return out;
+}
+
+void AppData::setReservedTimesFromLoad(QVector<ReservedTime> reserved)
+{
+    m_reserved = std::move(reserved);
+    // No emit: the caller's resetFrom / replaceAll owns it, exactly like
+    // setSchedulesFromLoad.
+}
+
 bool AppData::isFree(QDate date, int startMin, int endMin,
                      const QString& ignoreEventId) const
 {
@@ -848,11 +1074,9 @@ bool AppData::resizeEvent(const QString& id, int newStartMin, int newEndMin)
     if (!e)
         return false;
 
-    // A block must stay at least one slot tall — you can't shrink an event
-    // into nothing. (hasRoomFor already rejects start >= end, but this is the
-    // stricter, meaningful floor for a resize.)
-    if (newEndMin - newStartMin < plan::kSlotMinutes)
-        return false;
+    // The floor - a block is at least plan::kMinBlockMinutes long - used to
+    // be a private check here. It is in daylay::problemWith now (EM-1), so
+    // hasRoomFor below applies it to every door, not to this one alone.
 
     // The SAME guard creation and moving use: in-bounds, ordered, and not
     // overlapping any OTHER event (this one excluded by id). One rule, one
@@ -1441,6 +1665,13 @@ QVector<const Task*> AppData::tasksNeedingBlock(
             continue;
         futureBlocks[e.taskId].append(e.date);
     }
+    // RT-8: a day of reserved time the task is linked to counts as time set
+    // aside, beside its blocks. The pure function is unchanged; only what
+    // is gathered for it grew.
+    for (const ReservedTime& r : m_reserved)
+        for (const ReservedLink& l : r.taskLinks)
+            if (l.date >= today && reserved::linkHolds(r, l))
+                futureBlocks[l.taskId].append(l.date);
 
     QVector<const Task*> out;
     for (const Task& t : m_tasks) {
@@ -1480,6 +1711,8 @@ coverage::Reason AppData::taskUncoveredReason(const QString& id,
     for (const Event& e : m_events)
         if (e.taskId == id && e.date.isValid())
             dates.append(e.date);
+    for (const ReservedDay& day : reservedDaysOf(id))
+        dates.append(day.date);
 
     return coverage::uncoveredReason(*task, dates, today);
 }
@@ -1970,6 +2203,15 @@ bool AppData::removeTask(const QString& id)
         if (e.title.isEmpty())     // don't clobber a label the user typed
             e.title = rescued;     // the block now names itself
     }
+
+    // A link to a reserved day never outlives its task (RT-8).
+    for (ReservedTime& r : m_reserved)
+        r.taskLinks.erase(
+            std::remove_if(r.taskLinks.begin(), r.taskLinks.end(),
+                           [&](const ReservedLink& l) {
+                               return rescuedTitles.contains(l.taskId);
+                           }),
+            r.taskLinks.end());
 
     notifyChanged();
     return true;

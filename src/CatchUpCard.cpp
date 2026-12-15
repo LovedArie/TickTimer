@@ -504,6 +504,7 @@ QWidget* CatchUpCard::makeRow(const Event& block, const QDateTime& now)
     ctx.dayStartMinutes = window.first;
     ctx.dayEndMinutes   = window.second;
     ctx.horizonDays     = prefs::catchUpHorizonDays();
+    ctx.reserved        = m_data->reservedTimes(); // never offered (RT-4)
 
     const QVector<reschedule::Option> options =
         reschedule::propose(block, verdict, m_data->events(), ctx);

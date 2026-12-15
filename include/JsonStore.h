@@ -83,7 +83,7 @@ public:
     // planner and destroyed 5 schedules and 73 Event.scheduleId links without
     // one error message. A tolerant reader must not also be a confident
     // writer.
-    static constexpr int kFormatVersion = 16;
+    static constexpr int kFormatVersion = 17;
 
     // What a load actually found. This was a bool, and the bool was a trap:
     // `false` meant BOTH "no file yet" and "could not read it", and the one

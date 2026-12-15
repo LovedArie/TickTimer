@@ -136,6 +136,70 @@ static Folder folderFromJson(const QJsonObject& o)
     return folder;
 }
 
+// ---- ReservedTime (v17) ----------------------------------------------------
+// The when-fields are spelled exactly as a Schedule spells them, on purpose:
+// one vocabulary for "a rule about a stretch of a day". taskLinks is an
+// array of {date, taskId} objects (RT-8).
+static QJsonObject toJson(const ReservedTime& r)
+{
+    QJsonArray skips;
+    for (const QString& d : r.skipDates)
+        skips.append(d);
+    QJsonArray weekdaysArray;
+    for (int d : r.weekdays)
+        weekdaysArray.append(d);
+    QJsonArray links;
+    for (const ReservedLink& l : r.taskLinks)
+        links.append(QJsonObject{
+            {"date",   l.date.toString(Qt::ISODate)},
+            {"taskId", l.taskId},
+        });
+    return QJsonObject{
+        {"id",           r.id},
+        {"title",        r.title},
+        {"startDate",    r.startDate.toString(Qt::ISODate)},
+        {"endDate",      r.endDate.toString(Qt::ISODate)},
+        {"startMinutes", r.startMinutes},
+        {"endMinutes",   r.endMinutes},
+        {"repeat",       repeatToString(r.repeat)},
+        {"weekdays",     weekdaysArray},
+        {"skipDates",    skips},
+        {"taskLinks",    links},
+    };
+}
+
+static ReservedTime reservedFromJson(const QJsonObject& o)
+{
+    ReservedTime r;
+    r.id           = o["id"].toString();
+    r.title        = o["title"].toString();
+    r.startDate    = QDate::fromString(o["startDate"].toString(), Qt::ISODate);
+    r.endDate      = QDate::fromString(o["endDate"].toString(), Qt::ISODate);
+    r.startMinutes = o["startMinutes"].toInt();
+    r.endMinutes   = o["endMinutes"].toInt();
+    r.repeat       = repeatFromString(o["repeat"].toString());
+    for (const QJsonValue& v : o["skipDates"].toArray())
+        r.skipDates.append(v.toString());
+    for (const QJsonValue& v : o["weekdays"].toArray()) {
+        const int d = v.toInt();
+        if (d >= 1 && d <= 7 && !r.weekdays.contains(d))
+            r.weekdays.append(d);
+    }
+    std::sort(r.weekdays.begin(), r.weekdays.end());
+    // A file can say anything: a pair with no date or no task is dropped
+    // here. A pair naming a task that does not exist is harmless (readers
+    // resolve the id) and is left for the merge to keep row-identical.
+    for (const QJsonValue& v : o["taskLinks"].toArray()) {
+        const QJsonObject lo = v.toObject();
+        ReservedLink l;
+        l.date   = QDate::fromString(lo["date"].toString(), Qt::ISODate);
+        l.taskId = lo["taskId"].toString();
+        if (l.date.isValid() && !l.taskId.isEmpty())
+            r.taskLinks.append(l);
+    }
+    return r;
+}
+
 // ---- Schedule (v15) --------------------------------------------------------
 // skipDates is a QStringList of ISO dates and goes out as a JSON array of
 // strings -- the first array-valued field in this file that is not a nested
@@ -720,6 +784,18 @@ bool JsonStore::applyJsonObject(AppData& data, const QJsonObject& root,
     }
     data.setSchedulesFromLoad(std::move(schedules));
 
+    // v17 -- reserved times. An absent key (every file up to 16) reads as
+    // an empty list; a row with no id cannot be merged or edited, so it is
+    // not kept. ALWAYS set, even when empty: a pull that removed the last
+    // reserved time must clear what this AppData held before.
+    QVector<ReservedTime> reservedTimes;
+    for (const QJsonValue& v : root["reservedTimes"].toArray()) {
+        ReservedTime r = reservedFromJson(v.toObject());
+        if (!r.id.isEmpty())
+            reservedTimes.append(r);
+    }
+    data.setReservedTimesFromLoad(std::move(reservedTimes));
+
     // Startup goes the silent way (nobody is listening yet); a live sync
     // pull goes the loud way so every screen rebuilds — see AppData.h.
     if (announceChange)
@@ -769,6 +845,10 @@ QJsonObject JsonStore::toJsonObject(const AppData& data)
     for (const Schedule& sched : data.schedules())
         schedules.append(toJson(sched));
 
+    QJsonArray reservedTimes;
+    for (const ReservedTime& r : data.reservedTimes())
+        reservedTimes.append(toJson(r));
+
     QJsonObject root{
         // The version number planted on day one, earning its keep: the
         // format grew a "tasks" array, so 1 becomes 2. The change is
@@ -778,6 +858,11 @@ QJsonObject JsonStore::toJsonObject(const AppData& data)
         // kFormatVersion, never a literal: the number written and the
         // number refused on read are one constant (JsonStore.h).
         {"version",     kFormatVersion},
+                             // v17: + the "reservedTimes" array (hours
+                             //      that are spoken for, with their linked
+                             //      tasks - ReservedTime.h). A format-16
+                             //      binary would drop it and save the loss,
+                             //      so this is a bump, not a quiet addition.
                              // v16: + Schedule.weekdays (a weekly rule names
                              //      its own days; startDate no longer decides
                              //      the weekday — see Schedule.h).
@@ -802,6 +887,7 @@ QJsonObject JsonStore::toJsonObject(const AppData& data)
         {"categories",  categories},
         {"activities",  activities},
         {"schedules",   schedules},   // v15
+        {"reservedTimes", reservedTimes}, // v17
         {"events",      events},
         {"tasks",       tasks},
         {"folders",     folders},

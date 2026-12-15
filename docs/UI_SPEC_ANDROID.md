@@ -123,3 +123,17 @@ pattern: C++ derives the facts, the OS holds the schedule.
 Whether Qt Widgets can take part in Android's predictive-back animation
 (A14), and how a Live Update is posted from a Qt app (A16), were not checked
 against the Qt documentation. Each is checked when its step is written up.
+
+## 8. Reserved time (added 2026-12-14)
+
+Shared rules: `UI_SPEC.md` section 8 (C20 to C31).
+
+| Id | Requirement | Phase |
+|---|---|---|
+| **A23** | Hold an empty slot: the picker opens with the Block / Reserved switch (C20). Tap the shading: the surface (C24) is a bottom sheet, like a block (A5) | P1 |
+| **A24** | In the two-track day (A1) the shading crosses both columns. The Actual column stays empty beside it: no red, no warning (A3) | P1 |
+| **A25** | In a week column, which is too narrow for a name, the shading shows its tint and the count (C26) only. The name is in the day view and in the sheet | P1 |
+| **A26** | Linking from the task: **Find time**, then tap the shading. The shading is lit like the free runs. There is no drag to link on a phone, because a drag belongs to the scroll | P1 |
+| **A27** | Every row and action in the sheet is at least 48 dp (A15) | P1 |
+
+Build with step 2 of section 6 (the block sheet).

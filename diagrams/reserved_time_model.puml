@@ -1,0 +1,89 @@
+@startuml reserved_time_model
+' ---------------------------------------------------------------------------
+' reserved_time_model - RT-1, RT-3, RT-4 and RT-8 of
+' design-addendum-reserved-time.md (built 2026-12-14).
+' A reserved time is its own collection, not a kind of Event. The readers on
+' the left never see it; the readers on the right ask for it by name.
+' ---------------------------------------------------------------------------
+!include _style.puml
+
+title Reserved time: its own collection, and who reads it
+
+class AppData {
+  events
+  schedules
+  reservedTimes
+  --
+  hasRoomFor() : the hand, unchanged
+  isUnclaimed() : free AND not reserved
+  reservedAt() / reservedSpansOn()
+  linkTaskToReserved()
+  restoreReservedTime() : the Undo door
+}
+
+class Event {
+  date, start, end
+  taskId
+  segments
+}
+
+class ReservedTime {
+  title
+  startDate, endDate
+  startMinutes, endMinutes
+  repeat, weekdays, skipDates
+  taskLinks : (date, taskId)
+  --
+  rule() : Schedule value
+}
+
+class "reserved::" as R << pure >> {
+  occursOn()
+  on() : one Span per rule
+  spansOn() : merged
+  problemWith()
+}
+
+class "recur::occurrences" as Walk << pure >>
+class Task
+
+AppData *-- "many" Event
+AppData *-- "many" ReservedTime
+ReservedTime ..> Walk : rule() is walked,\nnothing is stored per day
+R ..> ReservedTime
+ReservedTime o.. "0..*" Task : one DAY links a task;\nnever ticks it
+
+package "Never see a reserved time" {
+  class "missed::judge" as Missed
+  class Stats
+  class TrackerService
+  class BlockAlarmService
+  class "daylay::columns" as Columns
+}
+
+package "Ask for it by name" {
+  class "afford::affordability" as Afford
+  class "reschedule::freeOn" as FreeOn
+  class "PlannerPage::freeRunsFor" as Runs
+  class "verbs::apply" as Apply
+  class "coverage (linked days)" as Coverage
+}
+
+Missed ..> Event
+Stats ..> Event
+TrackerService ..> Event
+BlockAlarmService ..> Event
+Columns ..> Event
+
+Afford ..> R : spans are busy
+FreeOn ..> R : never offered
+Runs ..> R
+Apply ..> R : refused, with the sentence
+Coverage ..> ReservedTime : a linked day covers
+
+note bottom of ReservedTime
+  Binds the APP, not the HAND (RT-3).
+  Nothing may assume a reserved
+  span is empty.
+end note
+@enduml

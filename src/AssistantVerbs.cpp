@@ -129,6 +129,9 @@ bool placementIsOffered(const AppData& data, const Event& block,
     // one that produced it.
     reschedule::Context ctx = world.reschedule;
     ctx.now = world.now;
+    // Reserved hours are a domain fact, like the deadline below: read from
+    // the data here, never trusted from the caller's World.
+    ctx.reserved = data.reservedTimes();
     if (const Task* t = data.taskById(block.taskId))
         ctx.deadline = coverage::deadlineOf(*t, world.now.date());
 
@@ -242,6 +245,16 @@ Verdict validateMove(const AppData& data, const HandleMap& handles,
 
     if (!p.newDate.isValid() || p.newEndMinutes <= p.newStartMinutes)
         return { false, QObject::tr("That isn't a usable time.") };
+
+    // Reserved time (RT-3, RT-7). A proposal is the APP's suggestion even
+    // when a person taps to accept it, so it is held to the app's rule and
+    // not the hand's. The search below would not offer these hours either;
+    // this check comes first so the refusal can say WHY in one sentence.
+    // A tighter check at the tap, never a looser one.
+    const QString reservedWhy =
+        data.whyReserved(p.newDate, p.newStartMinutes, p.newEndMinutes);
+    if (!reservedWhy.isEmpty())
+        return { false, reservedWhy };
 
     // THE check (addendum §C): the model selects, it never invents. If the
     // search wouldn't offer this placement right now, it is refused —

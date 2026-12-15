@@ -3,6 +3,7 @@
 #include "Theme.h"
 #include "Widgets.h"
 #include "AppData.h"
+#include "TimeRangeEdit.h"
 
 #include <QHBoxLayout>
 #include <QScrollArea>
@@ -41,7 +42,9 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
     // is not discoverable and which the owner reported being trapped by.
     auto* titleRow = new QHBoxLayout;
     auto* title = new QLabel(
-        tr("What are you doing at %1?").arg(timeLabel(chosenStartMinutes())),
+        tr("What are you doing at %1?")
+            .arg(timeLabel(plan::kDayStartMinutes
+                           + m_slotIndex * plan::kSlotMinutes)),
         this);
     title->setObjectName("h2");
     auto* sub = new QLabel(
@@ -60,6 +63,57 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
     // choices. A scroll area SEVERS the promise instead: the row keeps every
     // pill and simply scrolls when there is no room, which on a touchscreen is
     // a gesture people already have.
+    // ---- from when to when (EM-5) ----------------------------------------
+    const int slotStart = plan::kDayStartMinutes + m_slotIndex * plan::kSlotMinutes;
+    m_time = new TimeRangeEdit(this);
+    m_time->setFieldNames(QStringLiteral("pickStartTime"),
+                          QStringLiteral("pickEndTime"));
+    m_time->setRange(slotStart, slotStart + plan::kSlotMinutes);
+    connect(m_time, &TimeRangeEdit::rangeChanged,
+            this, &PickActivityDialog::refreshNotices);
+
+    // C28: said, never enforced. The person's hand is let through (RT-3).
+    m_reservedLine = new QLabel(this);
+    m_reservedLine->setObjectName(QStringLiteral("pickReservedLine"));
+    m_reservedLine->setWordWrap(true);
+    m_reservedLine->setStyleSheet(
+        QStringLiteral("color:%1;").arg(theme::inkSoft().name()));
+    m_reservedLine->hide();
+
+    // ---- C20: Block / Reserved --------------------------------------------
+    // Two segments. "Block" is this dialog. "Reserved" answers at once with
+    // Kind::Reserved and the caller opens the reserved-time form: the two
+    // forms ask different questions, and one dialog holding both would be
+    // the twenty-one-controls problem ScheduleEditDialog was split to avoid.
+    m_kindSwitch = new QWidget(this);
+    {
+        auto* row = new QHBoxLayout(m_kindSwitch);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(8);
+        auto* block = new QPushButton(tr("Block"), m_kindSwitch);
+        block->setObjectName("segment");
+        block->setCheckable(true);
+        block->setChecked(true);
+        // The chosen side cannot be un-chosen by clicking it again.
+        connect(block, &QPushButton::clicked, block,
+                [block]() { block->setChecked(true); });
+        auto* reserved = new QPushButton(tr("Reserved"), m_kindSwitch);
+        reserved->setObjectName("segment");
+        reserved->setProperty("pickKind", QStringLiteral("reserved"));
+        reserved->setCheckable(true);
+        reserved->setCursor(Qt::PointingHandCursor);
+        reserved->setToolTip(
+            tr("Hours that are spoken for, like a work shift"));
+        connect(reserved, &QPushButton::clicked, this, [this]() {
+            m_kind = Kind::Reserved;
+            accept();
+        });
+        row->addWidget(block);
+        row->addWidget(reserved);
+        row->addStretch(1);
+    }
+    m_kindSwitch->hide(); // setOffersReserved(true) shows it
+
     auto* pillRow = new QWidget(this);
     buildDurationPills(pillRow);
     auto* pillHost = new QScrollArea(this);
@@ -148,10 +202,20 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
     titleRow->addWidget(title, 1);
     titleRow->addWidget(closeBtn, 0, Qt::AlignTop);
     layout->addLayout(titleRow);
+    layout->addWidget(m_kindSwitch);
     layout->addWidget(sub);
+    layout->addWidget(m_time);
     layout->addWidget(pillHost);
+    layout->addWidget(m_reservedLine);
     layout->addLayout(titleFieldRow);
     layout->addWidget(m_list, /*stretch=*/1);
+
+    // Seed the END from the default pill (one hour, or less when the run
+    // below the slot is shorter), then light the pill that matches.
+    m_time->setRange(slotStart,
+                     qMin(slotStart + m_durationSlots * plan::kSlotMinutes,
+                          plan::kDayEndMinutes));
+    refreshNotices();
 }
 
 QString PickActivityDialog::enteredTitle() const
@@ -171,30 +235,53 @@ void PickActivityDialog::confirmAdHoc()
     accept();
 }
 
+void PickActivityDialog::setOffersReserved(bool on)
+{
+    m_kindSwitch->setVisible(on);
+}
+
 int PickActivityDialog::chosenStartMinutes() const
 {
-    return plan::kDayStartMinutes + m_slotIndex * plan::kSlotMinutes;
+    return m_time->startMinutes();
 }
 
 int PickActivityDialog::chosenEndMinutes() const
 {
-    return chosenStartMinutes() + m_durationSlots * plan::kSlotMinutes;
+    return m_time->endMinutes();
 }
 
 int PickActivityDialog::maxFreeSlots() const
 {
-    // Walk downward from the clicked slot while it stays free — that run,
-    // capped at 2 h, is how long the new block may be. The check delegates
-    // to AppData::isFree: the overlap rule exists in ONE place only.
+    // How many shortcut pills to offer: the unclaimed rows below the clicked
+    // one, at most four (30m to 2h). A SHORTCUT cap, not a limit on the
+    // block - the time fields above take any length (EM-2).
+    //
+    // isUnclaimed, not isFree (RT-3): the app's own suggestions keep out of
+    // reserved time, and a pill is a suggestion.
+    constexpr int kMaxPills = 4;
     int run = 0;
-    for (int i = m_slotIndex;
-         i < plan::kSlotsPerDay && run < plan::kMaxSlotsPerEvent; ++i) {
+    for (int i = m_slotIndex; i < plan::kSlotsPerDay && run < kMaxPills; ++i) {
         const int start = plan::kDayStartMinutes + i * plan::kSlotMinutes;
-        if (!m_data->isFree(m_date, start, start + plan::kSlotMinutes))
+        if (!m_data->isUnclaimed(m_date, start, start + plan::kSlotMinutes))
             break;
         ++run;
     }
     return qMax(1, run);
+}
+
+void PickActivityDialog::refreshNotices()
+{
+    // A pill is lit only while the fields say exactly what it would set.
+    const int start  = m_time->startMinutes();
+    const int length = m_time->endMinutes() - start;
+    for (int i = 0; i < m_pills.size(); ++i)
+        m_pills[i]->setChecked(length == (i + 1) * plan::kSlotMinutes);
+
+    // C28. One line, no colour, no question.
+    const QString inside =
+        m_data->reservedNotice(m_date, start, m_time->endMinutes());
+    m_reservedLine->setText(inside);
+    m_reservedLine->setVisible(!inside.isEmpty());
 }
 
 void PickActivityDialog::buildDurationPills(QWidget* host)
@@ -217,9 +304,13 @@ void PickActivityDialog::buildDurationPills(QWidget* host)
         // number. Capture by reference here would be a classic bug — all
         // pills would share the loop variable's final value.
         connect(pill, &QPushButton::clicked, this, [this, slotCount]() {
+            // A pill sets the END field; the start stays what was typed.
             m_durationSlots = slotCount;
-            for (int i = 0; i < m_pills.size(); ++i)
-                m_pills[i]->setChecked(i + 1 == slotCount);
+            const int start = m_time->startMinutes();
+            m_time->setRange(start,
+                             qMin(start + slotCount * plan::kSlotMinutes,
+                                  plan::kDayEndMinutes));
+            refreshNotices();
         });
         m_pills.append(pill);
         row->addWidget(pill);

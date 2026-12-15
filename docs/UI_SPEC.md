@@ -140,3 +140,64 @@ its phase is built. `CorePort` only grows.
   The app has a login gate today (`design-addendum-login.md`). Changing that
   is an accounts decision, not a UI one.
 - **Prices and paid tiers.** Out of scope.
+
+---
+
+## 8. Reserved time and linked tasks (added 2026-12-14)
+
+**Status: BUILT 2026-12-14 except C29 and the desktop extras, and not yet
+seen on a phone** (`design-addendum-reserved-time.md` section 6). The rules of the feature are in
+`design-addendum-reserved-time.md` (RT-1 to RT-8). This section says what it
+looks like. What other apps do is in `UX_RESEARCH.md` section 9; the "Seen
+in" column points there.
+
+The owner's two cases: "the user works, from 6:15 to 13:30", and "the user
+gets a call to come in, creates a quick task, and later links it to the
+shift."
+
+| Id | Rule | Seen in | Phase |
+|---|---|---|---|
+| **C20** | Reserved time is made **where the day is drawn**. The empty-slot gesture opens the picker; at its top is a two-way switch, **Block** and **Reserved** | Google's type switch, Akiflow, Morgen | P1 |
+| **C21** | The Reserved form asks four things, in this order: name, from and to, repeats (with weekday boxes), until. It opens on the tapped slot, one hour, "Does not repeat" | Morgen | P1 |
+| **C22** | **Reuse.** Under the name field there is one chip for each reserved time the app already knows ("Work 06:15 to 13:30"). One tap fills the name and the hours. The chips are read from the existing reserved times; nothing new is stored | shift apps' templates | P1 |
+| **C23** | Reserved time is drawn as **shading behind the blocks**, across the whole column, with its name at the top. It is never drawn as a block and never takes one of the three block columns | Outlook, Morgen | P1 |
+| **C24** | Tap the shading: one surface with the name, the hours, the linked tasks, and five actions: **Plan a block here**, **Link a task**, **Edit**, **Free this day**, **Delete**. A tap on the shading never plans a block by itself | Akiflow | P1 |
+| **C25** | **Free this day** and **Delete** ask no question. Each is answered by the corner Undo bar | the app's own rule | P1 |
+| **C26** | Linked tasks are a list with a checkbox each. Ticking one is the person's act; the app never ticks one because the hours passed. On the shading itself there is a count: "2 of 3" | Akiflow | P1 |
+| **C27** | When the linked tasks have estimates and their total is more than the reserved hours, the surface says so in one plain line ("9h of tasks in 7h15"). No colour, no refusal | Akiflow's open complaint | P1 |
+| **C28** | **The person's hand is never refused.** A block planned, dragged or typed into reserved time lands. The dialog that made it carries one plain line, "Inside Work, 06:15 to 13:30": no colour, no question. The app's own suggestions (the "+" hint, free runs, reschedule offers, the assistant) never appear there | Google working hours, Reclaim, Motion | P1 |
+| **C29** | Every reserved time is listed in one place: Settings, **Reserved times**: name, one summary line, Edit. It is the list, not the door (C20 is the door) | Google, Reclaim, Motion | P1 |
+| **C30** | One word in the UI: **Reserved**. Not "busy", "shift" or "unavailable" | | P1 |
+| **C31** | Reserved time sends no reminder and takes no part in the weekly focus goal (C7) | RT-1 | P1 |
+
+*The two cases, as taps.*
+
+| Case | Taps |
+|---|---|
+| Regular hours | hold 06:00 on Monday; Reserved; type "Work"; set 06:15 and 13:30; Weekly; tick Mon to Fri; Save |
+| Called in on Saturday | hold any slot on Saturday; Reserved; tap the chip "Work 06:15 to 13:30"; Save |
+| Link the quick task, later | tap Saturday's shading; Link a task; pick it |
+| A dentist at 09:00 during work | tap the shading at 09:00; Plan a block here; Save. The block sits on the shading |
+
+*Why a chip and not a stored template.* A template is a second thing to
+name, edit and delete. The reserved times that exist already say what the
+person's shifts look like.
+
+*C28 is the owner's ruling of 2026-12-14* (addendum RT-3): "let the user's
+own hand through inside reserved hours; only the app's own suggestions are
+kept out." It is also what the apps read do: the hours bind the app, and
+the person may overrule them.
+
+*What this asks of the core.* Added to `CorePort`, each with a do-nothing
+default body:
+
+| Need | Used by |
+|---|---|
+| the reserved spans on a date, with name and linked-task count | C23, C26 |
+| the distinct reserved times known (name, hours) | C22, C29 |
+| the tasks linked to one day; link; unlink | C24, C26 |
+| free one day; delete; undo for both | C25 |
+| which reserved time covers a span, if any | C24, C28 |
+
+*A diagram is owed when this is built:* `diagrams/ui_reserved_time.puml`
+(the picker with its switch, the shading, the surface).

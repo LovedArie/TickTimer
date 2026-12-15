@@ -36,7 +36,7 @@ The real state:
 
 | | count | |
 |---|---|---|
-| PlantUML `.puml` | **34** | canonical; all render, all have current `.png` + `.svg` |
+| PlantUML `.puml` | **35** | canonical; all render, all have current `.png` + `.svg` |
 | Mermaid `.mmd` still live | **15** | render fine, PNGs current — **tracked debt**, see below |
 | Mermaid superseded | 6 | converted in v26.8, archived under `legacy-mermaid/` |
 
@@ -68,6 +68,7 @@ not the vibe.
 | `activities_modelview_contrast` | component | Upcoming vs Activities pipelines, and why they refresh differently (v20.2) — *converted in v26.8* |
 | `snapshot_model_hierarchy` | class | the shared `TaskSnapshotModel` base (v20.3) |
 | `task_lifecycle` | state | Task / Activity life stages |
+| `reserved_time_model` | class | BUILT: `ReservedTime` is its own collection, not a kind of `Event`; the readers that never see it and the ones that ask for it by name (reserved-time addendum RT-1, RT-3, RT-4, RT-8) |
 | `shells_class` | class | PROPOSED: `MainWindow` becomes `Shell`, with `DesktopShell`, and `IosShell` / `AndroidShell` under `PhoneShell` (shells addendum SH-2) |
 | `shells_ownership` | component | PROPOSED: who owns `AppData` before and after the core leaves the window (shells addendum SH-3) |
 | `android_install` | activity | PROPOSED: check, build, sign, verify, install over USB (`design-addendum-android-install.md`) |
