@@ -4,6 +4,7 @@
 #include "AppData.h"         // the free helpers only
 #include <QLocale>
 #include "TaskDetailPanel.h" // runTaskDetail's preferred container (v28.6)
+#include "ResponsiveWatcher.h"
 
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -269,7 +270,7 @@ void openTaskDetailModal(AppData& data, const QString& taskId,
                          if (!next.isEmpty()) // empty = a plain save = done
                              openTaskDetailModal(data, next, windowParent);
                      });
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 } // namespace
 

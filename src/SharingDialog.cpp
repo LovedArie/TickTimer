@@ -2,6 +2,7 @@
 #include "Widgets.h" // shell::onPhone
 
 #include "CompareDialog.h"
+#include "ResponsiveWatcher.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -243,5 +244,5 @@ void SharingDialog::openCompare(const QString& user,
     auto* dialog = new CompareDialog(m_myData, m_tracker, m_myName, user,
                                      peerBlob, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }

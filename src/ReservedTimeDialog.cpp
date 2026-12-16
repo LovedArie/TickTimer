@@ -1,9 +1,11 @@
 #include "ReservedTimeDialog.h"
 
 #include "AppData.h"
+#include "ChoiceList.h"
 #include "Theme.h"
 #include "TimeRangeEdit.h"
 #include "Widgets.h" // shell::onPhone, minutesLabel
+#include "ResponsiveWatcher.h"
 
 #include <QCalendarWidget>
 #include <QCheckBox>
@@ -294,7 +296,7 @@ void ReservedForm::pickDate(bool until)
         }
         syncDates();
     });
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 ReservedTime ReservedForm::chosen() const
@@ -472,23 +474,39 @@ ReservedSheet::ReservedSheet(AppData* data, const QString& reservedId,
     // The block dialog's idea, on a line edit: a completer over open tasks,
     // each row carrying its id, so what is linked is a reference and never
     // the typed text.
-    m_linkBox = new QLineEdit(this);
-    m_linkBox->setObjectName(QStringLiteral("reservedLinkBox"));
-    m_linkBox->setPlaceholderText(tr("Link a task: type to search"));
-    m_openTasks = new QStandardItemModel(this);
-    auto* completer = new QCompleter(m_openTasks, this);
-    completer->setCaseSensitivity(Qt::CaseInsensitive);
-    completer->setFilterMode(Qt::MatchContains);
-    m_linkBox->setCompleter(completer);
-    connect(completer, qOverload<const QModelIndex&>(&QCompleter::activated),
-            this, [this](const QModelIndex& index) {
-        const QString taskId = index.data(Qt::UserRole).toString();
-        m_data->linkTaskToReserved(m_reservedId, m_date, taskId);
-        // Cleared on the next turn of the event loop: the completer writes
-        // the picked title into the box AFTER this slot returns.
-        QTimer::singleShot(0, m_linkBox, &QLineEdit::clear);
-    });
-    layout->addWidget(m_linkBox);
+    if (phone) {
+        // A41: suggestions are a window that opens while text is typed, and
+        // on Android that ends the app. The full list is the same question.
+        auto* link = new QPushButton(tr("Link a task"), this);
+        link->setObjectName(QStringLiteral("reservedLinkBtn"));
+        link->setMinimumHeight(48);
+        connect(link, &QPushButton::clicked, this, [this]() {
+            choices::openScreen(this, m_data, tr("Choose a task"),
+                                choices::Kinds::TasksOnly,
+                                [this](const QString& id, bool) {
+                m_data->linkTaskToReserved(m_reservedId, m_date, id);
+            });
+        });
+        layout->addWidget(link);
+    } else {
+        m_linkBox = new QLineEdit(this);
+        m_linkBox->setObjectName(QStringLiteral("reservedLinkBox"));
+        m_linkBox->setPlaceholderText(tr("Link a task: type to search"));
+        m_openTasks = new QStandardItemModel(this);
+        auto* completer = new QCompleter(m_openTasks, this);
+        completer->setCaseSensitivity(Qt::CaseInsensitive);
+        completer->setFilterMode(Qt::MatchContains);
+        m_linkBox->setCompleter(completer);
+        connect(completer, qOverload<const QModelIndex&>(&QCompleter::activated),
+                this, [this](const QModelIndex& index) {
+            const QString taskId = index.data(Qt::UserRole).toString();
+            m_data->linkTaskToReserved(m_reservedId, m_date, taskId);
+            // Cleared on the next turn of the event loop: the completer writes
+            // the picked title into the box AFTER this slot returns.
+            QTimer::singleShot(0, m_linkBox, &QLineEdit::clear);
+        });
+        layout->addWidget(m_linkBox);
+    }
 
     // ---- the actions ------------------------------------------------------
     // C48: the one thing most taps are for is the full-width button; the
@@ -602,6 +620,8 @@ void ReservedSheet::refresh()
     m_count->setVisible(!lines.isEmpty());
 
     // What may still be linked: open tasks not already on this day.
+    if (!m_openTasks)
+        return; // the phone's list screen reads the planner itself
     m_openTasks->clear();
     for (const Task& t : m_data->tasks()) {
         if (t.done || t.archived || linkedIds.contains(t.id))

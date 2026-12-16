@@ -5,7 +5,9 @@
 #include "Theme.h"    // theme::shade
 
 #include <QApplication> // topLevelWidgets, focusChanged
+#include <QComboBox>
 #include <QCoreApplication>
+#include <QDateTimeEdit>
 #include <QDeadlineTimer>
 #include <QDialog>
 #include <QElapsedTimer>
@@ -13,6 +15,7 @@
 #include <QInputMethod>
 #include <QKeyEvent>
 #include <QLayout>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
 #include <QScreen>
@@ -20,6 +23,7 @@
 #include <QScrollBar>
 #include <QStyle> // alignedRect — centring the "card" fit
 #include <QMetaObject>
+#include <QStyleOptionComboBox>
 #include <QTimer>
 #include <QVariant>
 #include <QWidget>
@@ -645,32 +649,118 @@ bool keyboardBusy()
                && keyboard.closed.elapsed() < kKeyboardSettleMs);
 }
 
+// Is a window that opens now a danger? Not on the web: it has no second thread
+// to deadlock with, and a surface must open inside the tap there, or the way
+// back is lost (UX-3).
+bool mustWaitForKeyboard()
+{
+    return shell::onPhone() && keyboardBusy()
+           && QGuiApplication::platformName() != QLatin1String("wasm");
+}
+
+// The arrow of a date field opens its calendar; the rest of it is for typing.
+// Asked of the style, as QDateTimeEdit itself asks.
+bool opensAWindow(QWidget* w, const QPoint& at)
+{
+    if (qobject_cast<QComboBox*>(w))
+        return true;
+    const auto* date = qobject_cast<QDateTimeEdit*>(w);
+    if (!date || !date->calendarPopup())
+        return false;
+    QStyleOptionComboBox option;
+    option.initFrom(w);
+    option.editable    = true;
+    option.subControls = QStyle::SC_All;
+    return w->style()->hitTestComplexControl(QStyle::CC_ComboBox, &option, at, w)
+           == QStyle::SC_ComboBoxArrow;
+}
+
+// A list or a calendar opens inside the control's own press, where no caller
+// can wait. So the press waits: it is taken away here and given again, with
+// its release, once the keyboard has closed (A41).
+class PressAfterKeyboard : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() != QEvent::MouseButtonPress || !watched->isWidgetType()
+            || !mustWaitForKeyboard())
+            return false;
+        auto* w = static_cast<QWidget*>(watched);
+        const QPointF at = static_cast<QMouseEvent*>(event)->position();
+        if (!w->isEnabled() || !opensAWindow(w, at.toPoint()))
+            return false;
+        if (m_waiting == w)
+            return true; // an impatient second tap
+        m_waiting = w;
+        responsive::afterKeyboard(w, [this, w, at]() {
+            m_waiting = nullptr;
+            const QPointF global = w->mapToGlobal(at); // it may have moved
+            QMouseEvent press(QEvent::MouseButtonPress, at, global,
+                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QPointer<QWidget> alive(w);
+            QCoreApplication::sendEvent(w, &press);
+            if (!alive)
+                return;
+            QMouseEvent release(QEvent::MouseButtonRelease, at, global,
+                                Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(w, &release);
+        });
+        return true;
+    }
+
+private:
+    QPointer<QWidget> m_waiting;
+};
+
 } // namespace
 
-void responsive::openAfterKeyboard(QDialog* dialog)
+void responsive::afterKeyboard(QObject* context,
+                               const std::function<void()>& then)
 {
-    // Not on the web: it has no second thread to deadlock with, and a surface
-    // must open inside the tap there, or the way back is lost (UX-3).
-    if (!shell::onPhone() || !keyboardBusy()
-        || QGuiApplication::platformName() == QLatin1String("wasm")) {
-        dialog->open();
+    if (!mustWaitForKeyboard()) {
+        then();
         return;
     }
     QGuiApplication::inputMethod()->hide();
-    auto* wait = new QTimer(dialog); // dies with the dialog, if that is first
+    auto* wait = new QTimer(context); // dies with the context, if that is first
     const QDeadlineTimer giveUp(kKeyboardGiveUpMs);
-    QObject::connect(wait, &QTimer::timeout, dialog, [dialog, wait, giveUp]() {
+    QObject::connect(wait, &QTimer::timeout, context, [wait, giveUp, then]() {
         if (keyboardBusy() && !giveUp.hasExpired())
             return;
         wait->stop();
         wait->deleteLater();
-        dialog->open();
+        const std::function<void()> run = then; // `then` may end this lambda
+        run();
     });
     wait->start(30);
 }
 
+void responsive::openAfterKeyboard(QDialog* dialog)
+{
+    // One tap, one dialog: a second tap during the wait made another of the
+    // same kind for the same owner, and it would open over the first.
+    static QPointer<QDialog> waiting;
+    if (waiting && waiting != dialog && mustWaitForKeyboard()
+        && waiting->metaObject() == dialog->metaObject()
+        && waiting->parent() == dialog->parent()
+        && waiting->objectName() == dialog->objectName()) {
+        dialog->deleteLater();
+        return;
+    }
+    waiting = dialog;
+    afterKeyboard(dialog, [dialog]() {
+        waiting = nullptr;
+        dialog->open();
+    });
+}
+
 void responsive::installCompactFocusKeeper(QObject* owner)
 {
+    qApp->installEventFilter(new PressAfterKeyboard(owner));
     QInputMethod* input = QGuiApplication::inputMethod();
     QObject::connect(input, &QInputMethod::visibleChanged, owner, [input]() {
         keyboard.open = input->isVisible();

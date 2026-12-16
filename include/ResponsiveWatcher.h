@@ -77,6 +77,7 @@
 
 #include "Responsive.h"
 
+#include <functional>
 #include <QEvent>
 #include <QObject>
 
@@ -246,6 +247,12 @@ void keepInView(QWidget* focused);
 // blocked waiting for Qt, and Qt aborts the app rather than deadlock. Anywhere
 // else this is open(), at once. Needs installCompactFocusKeeper().
 void openAfterKeyboard(QDialog* dialog);
+
+// The same wait for any other window: a menu, the capture sheet. `context` is
+// what `then` needs alive; if it is destroyed first, `then` never runs.
+// Lists and calendars (QComboBox, QDateEdit) need no call: the focus keeper
+// delays the tap that opens them.
+void afterKeyboard(QObject* context, const std::function<void()>& then);
 
 // PRECONDITION FOR NESTING, recorded now and deliberately not yet exercised:
 // a watcher's dispatch prunes at any descendant that carries kModeProperty,

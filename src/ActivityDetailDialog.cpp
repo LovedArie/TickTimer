@@ -17,6 +17,7 @@
 #include <QTimeEdit>
 
 #include "TimeRangeEdit.h"
+#include "ResponsiveWatcher.h"
 #include <QVBoxLayout>
 
 namespace
@@ -212,7 +213,7 @@ ScheduleEditDialog::ScheduleEditDialog(const Schedule& seed, QWidget* parent)
                                     QMessageBox::Ok,
                                     const_cast<ScheduleEditDialog*>(this));
         box->setAttribute(Qt::WA_DeleteOnClose);
-        box->open();
+        responsive::openAfterKeyboard(box);
     });
 }
 
@@ -454,7 +455,7 @@ void ActivityDetailDialog::editScheduleAt(int index)
             m_schedules.append(dialog->chosen()); // empty id == new
         rebuildScheduleRows();
     });
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 QString ActivityDetailDialog::chosenName() const { return m_name->text(); }
@@ -547,5 +548,5 @@ void runActivityDetail(AppData& data, const QString& activityId,
                          applyActivityDetailAnswers(data, activityId, *dialog,
                                                     QDate::currentDate());
                      });
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }

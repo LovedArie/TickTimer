@@ -603,7 +603,7 @@ QString Shell::dataFilePath() const
 void Shell::openCapture()
 {
     if (m_capture)
-        m_capture->popup();
+        responsive::afterKeyboard(m_capture, [this]() { m_capture->popup(); });
 }
 
 void Shell::setupNotifications()
@@ -949,7 +949,7 @@ void Shell::openSettings()
     });
     connect(dialog, &SettingsDialog::signOutRequested, this,
             &Shell::signOut);
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 void Shell::applyFeatures()
@@ -999,7 +999,7 @@ void Shell::openSyncDialog()
         return; // no session: the caller should not have offered it
     auto* dialog = new SyncDialog(m_port.pageContext().sync, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 void Shell::openSharingDialog()
@@ -1010,7 +1010,7 @@ void Shell::openSharingDialog()
     auto* dialog =
         new SharingDialog(ctx.share, ctx.data, ctx.tracker, m_port.username(), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 void Shell::promptSignIn()
@@ -1041,7 +1041,7 @@ void Shell::promptSignIn()
                                     dialog->deviceToken());
         goOnline(dialog->serverUrl(), dialog->authToken());
     });
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 void Shell::goOnline(const QString& serverUrl, const QString& token)

@@ -9,6 +9,7 @@
 #include "Stats.h"
 #include "Touch.h"
 #include "Widgets.h"
+#include "ResponsiveWatcher.h"
 
 #include <QBoxLayout>
 #include <QGridLayout>
@@ -232,7 +233,7 @@ CompareDialog::CompareDialog(AppData* mine, TrackerService* tracker,
                 // No moving mode here, so no Move button (C64).
                 QDialog* dialog = EventDialog::makeFor(
                     m_mine, m_tracker, eventId, /*offersMove=*/false, this);
-                dialog->open(); // not exec() (UX-3); it deletes itself
+                responsive::openAfterKeyboard(dialog); // not exec() (UX-3); it deletes itself
                 // Nothing afterwards: the dialog's changes went through
                 // AppData/TrackerService and come back via changed().
             });
@@ -281,7 +282,7 @@ void CompareDialog::planAt(QDate date, int slotIndex)
             break;
         }
     });
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 void CompareDialog::refresh()

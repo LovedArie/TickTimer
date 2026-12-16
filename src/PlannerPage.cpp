@@ -901,7 +901,7 @@ void PlannerPage::planAt(QDate date, int slotIndex)
             break; // accepted with no choice can't happen, but be exhaustive
         }
     });
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 // ---- reserved time (design-addendum-reserved-time.md RT-5, RT-8) -----------
@@ -938,7 +938,7 @@ void PlannerPage::onReservedClicked(QDate date, const QString& reservedId,
             [this, reservedId, date]() { freeReservedDay(reservedId, date); });
     connect(sheet, &ReservedSheet::deleteRequested, this,
             [this, reservedId]() { deleteReservedTime(reservedId); });
-    sheet->open();
+    responsive::openAfterKeyboard(sheet);
 }
 
 void PlannerPage::openReservedForm(const ReservedTime& seed)
@@ -954,7 +954,7 @@ void PlannerPage::openReservedForm(const ReservedTime& seed)
         else
             m_data->updateReservedTime(r);
     });
-    form->open();
+    responsive::openAfterKeyboard(form);
 }
 
 void PlannerPage::freeReservedDay(const QString& reservedId, QDate date)
@@ -1040,7 +1040,7 @@ void PlannerPage::onEventClicked(const QString& eventId)
     if (auto* sheet = qobject_cast<BlockSheet*>(dialog))
         connect(sheet, &BlockSheet::blockDeleted,
                 this, &PlannerPage::offerDeletedUndo);
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 void PlannerPage::onEventResized(const QString& id, int startMin, int endMin)
@@ -1539,7 +1539,7 @@ void PlannerPage::onNbEditDeadline(const QString& taskId)
         m_data->setTaskDueDate(taskId, dialog->chosenDate(),
                                dialog->chosenTime());
     });
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 void PlannerPage::onNbNotUrgent(const QString& taskId)

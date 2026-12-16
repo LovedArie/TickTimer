@@ -3,6 +3,7 @@
 #include "AppData.h"
 #include "TaskDetailDialog.h" // the shared free helpers (seed / apply)
 #include "TaskDetailForm.h"
+#include "ResponsiveWatcher.h"
 
 #include <QEvent>
 #include <QHBoxLayout>
@@ -328,7 +329,7 @@ void TaskDetailPanel::resolveUnsavedEdits(std::function<void(bool)> then)
                : pressed == QMessageBox::Discard ? UnsavedChoice::Discard
                                                  : UnsavedChoice::Stay);
     });
-    box->open();
+    responsive::openAfterKeyboard(box);
 }
 
 void TaskDetailPanel::updateSaveUi()

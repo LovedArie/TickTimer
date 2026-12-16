@@ -71,7 +71,6 @@ lines below.*
 - **B11** **The iPhone web app feels slow.** Measured in an emulated phone 2026-12-10 (`design-addendum-ios-performance.md`): it is paint-bound. IP-1 to IP-5 are built (ratio cap, HUD, stock kit, brotli and hashed names). Owed before the next deploy: run `build-wasm.bat` once on Windows, and update the live Caddyfile to the example. Still owed: the same readings on a real iPhone with `?probe`, into `QA_CHECKLIST.md`.
 - **B17** **iPhone chrome, what shared widgets still owe** (`design-addendum-ios-shell.md`): pause and tap-to-open on `TrackingPill` (I4); the planner's own "Today" row doubles the top bar title; the avatar menu rows are 23 px, under the 44 pt target.
 - **B19** **A plain `fillRect` under a smoothing painter takes Qt's slow road** (`design-addendum-agenda-paint.md` section 5). Fixed in `AgendaWidget`; `TaskCardDelegate` and the other custom-painted widgets have not been checked, and the task list is the slowest screen left (12 to 14 ms a frame). Also owed there: each calendar block's title is elided on every frame (4 % of a week frame).
-- **B20** **Other dialogs a text field leads to still use plain `open()`** (A40): task detail, schedule editor, special days, area and activity editors. Move them to `responsive::openAfterKeyboard()`.
 - **B9** **Changing a block's recurrence destroys a rule with no confirmation
   and no scope question.** Even by deliberate click, picking "Does not repeat"
   removes the whole Schedule instantly. This is the same missing question as

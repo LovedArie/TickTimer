@@ -5843,6 +5843,96 @@ private slots:
         QVERIFY2(open()->isVisible(), "no keyboard, so no wait");
     }
 
+    // A41: a list opens inside its own press, so the press is what waits.
+    void aListWaitsForTheKeyboardAndASecondTapOpensNothingMore()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+        responsive::installCompactFocusKeeper(qApp);
+
+        QWidget page;
+        QVBoxLayout column(&page);
+        QComboBox combo;
+        combo.addItems({"Low", "High"});
+        QDateEdit date;
+        date.setCalendarPopup(true);
+        column.addWidget(&combo);
+        column.addWidget(&date);
+        page.resize(300, 160);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+
+        emit QGuiApplication::inputMethod()->visibleChanged(); // just closed
+        QTest::mouseClick(&combo, Qt::LeftButton);
+        QVERIFY2(!combo.view()->isVisible(), "opened while the keyboard closed");
+        QTest::mouseClick(&combo, Qt::LeftButton);
+        QTRY_VERIFY_WITH_TIMEOUT(combo.view()->isVisible(), 2000);
+        combo.hidePopup();
+
+        const QPoint arrow(date.width() - 6, date.height() / 2);
+        emit QGuiApplication::inputMethod()->visibleChanged();
+        QTest::mouseClick(&date, Qt::LeftButton, {}, arrow);
+        QVERIFY(!QApplication::activePopupWidget());
+        QTRY_VERIFY_WITH_TIMEOUT(QApplication::activePopupWidget(), 2000);
+        QApplication::activePopupWidget()->close();
+
+        // Two taps on a button that opens a dialog: one dialog.
+        emit QGuiApplication::inputMethod()->visibleChanged();
+        for (int i = 0; i < 2; ++i) {
+            auto* dialog = new QDialog(&page);
+            dialog->setObjectName("twice");
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            responsive::openAfterKeyboard(dialog);
+            QVERIFY(!dialog->isVisible());
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(page.findChildren<QDialog*>("twice").size(), 1,
+                                  2000);
+        auto* only = page.findChild<QDialog*>("twice");
+        QTRY_VERIFY_WITH_TIMEOUT(only->isVisible(), 2000);
+        only->close();
+
+        // A desktop never waits (C67).
+        releaseShell("TICKTIMER_COMPACT");
+        emit QGuiApplication::inputMethod()->visibleChanged();
+        QTest::mouseClick(&combo, Qt::LeftButton);
+        QVERIFY(combo.view()->isVisible());
+        combo.hidePopup();
+        QTest::qWait(300); // the next test starts with the keyboard settled
+    }
+
+    // A41: no suggestions window while typing, so no field to type in.
+    void onThePhoneLinkATaskOpensTheListOfTasks()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString task = data.addTask("Read chapter 3", cat, QDate());
+        const QDate day(2026, 7, 13);
+        ReservedTime r;
+        r.title        = "Work shift";
+        r.startDate    = day;
+        r.startMinutes = 480;
+        r.endMinutes   = 960;
+        const QString rid = data.addReservedTime(r);
+        QVERIFY(!rid.isEmpty());
+
+        ReservedSheet sheet(&data, rid, day, 480);
+        sheet.show();
+        QVERIFY(!sheet.findChild<QLineEdit*>("reservedLinkBox"));
+        auto* link = sheet.findChild<QPushButton*>("reservedLinkBtn");
+        QVERIFY(link);
+        link->click();
+        auto* list = sheet.findChild<ChoiceList*>("pickAllList");
+        QVERIFY(list);
+        emit list->chosen(task, true);
+        QCOMPARE(data.reservedTimeById(rid)->taskLinks.size(), 1);
+    }
+
     void typingInThePlanSheetKeepsTheMatchesAboveTheKeyboard()
     {
         struct CompactMode {

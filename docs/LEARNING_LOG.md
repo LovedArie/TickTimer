@@ -950,3 +950,9 @@ proves the app's answer, not that the system ever asks. One line in
   and open the window from a timer. (`responsive::openAfterKeyboard`)
 - **The timer's parent is the dialog.** If the dialog is destroyed before it
   opens, the timer goes with it and the lambda never runs on a dead pointer.
+- **Holding back an event instead of a call.** A drop-down list opens inside
+  its own `mousePressEvent`, so there is no `open()` of ours to delay. An event
+  filter on the application sees the press first. It returns `true`, which
+  means "handled, do not deliver it", and sends a new press when the keyboard
+  has closed. A `QMouseEvent` on the stack is enough, because `sendEvent`
+  returns only when the event has been handled. (`PressAfterKeyboard`)

@@ -3530,7 +3530,9 @@ says closed and 250 ms more, then opens. It gives up waiting after a second.
 
 **PREVENT**
 `allWaitsForTheKeyboardToClose` pins the wait. The abort itself is only seen
-on a device. A new dialog that a text field can lead to uses this function.
+on a device. Every dialog uses this function, and a menu uses
+`afterKeyboard()`. A drop-down list or a date's calendar opens inside its own
+press, so `PressAfterKeyboard` holds that press back and gives it again (A41).
 
 ---
 

@@ -4,6 +4,7 @@
 #include "Theme.h"
 #include "Widgets.h"
 #include "Touch.h" // v30.7 — the 48dp minimum
+#include "ResponsiveWatcher.h"
 
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -305,7 +306,7 @@ void SpecialDaysPage::editDay(const SpecialDay& snapshot)
                             *chosen = picked;
                             paintSwatch();
                         });
-                picker->open();
+                responsive::openAfterKeyboard(picker);
             });
     auto* autoBtn = new QPushButton(tr("Back to automatic"), &dialog);
     autoBtn->setFlat(true);

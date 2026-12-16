@@ -536,7 +536,8 @@ been seen on a device yet.
 - [ ] The shading shows no "+ plan" hint; the slot after 13:30 does.
 - [ ] Tap the shading: the sheet opens. **Plan a block here** makes a block on the shading, and the picker said "Inside Work, 06:15 to 13:30".
 - [ ] Drag (desktop) or hold-and-move (phone) a block onto the shading: it lands, and the corner bar names the reserved time.
-- [ ] **Link a task** in the sheet: the task's name appears in the shading; tick it in the sheet and it is struck through.
+- [ ] In a task's details, tap the title so the keyboard opens, then tap **Priority**, then a date's arrow: each list opens and the app does not close (A41).
+- [ ] **Link a task** in the sheet: on the phone it is a button, and it opens the list of tasks (A41). Pick one: the task's name appears in the shading; tick it in the sheet and it is struck through.
 - [ ] "Find time" on a task, then tap the shading: the task is linked, no block is made, and the task leaves the needs-a-block strip.
 - [ ] **Free this day**, then Undo in the corner bar: the day and its linked task come back. The same for **Delete**.
 - [ ] Phone week view: the columns show the tint and the count, no clipped name.

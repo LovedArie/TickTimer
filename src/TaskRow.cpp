@@ -4,6 +4,7 @@
 #include "DueDateDialog.h"
 #include "TaskDetailDialog.h"
 #include "Widgets.h"
+#include "ResponsiveWatcher.h"
 
 #include <QCheckBox>
 #include <QHBoxLayout>
@@ -138,7 +139,7 @@ TaskRow::TaskRow(AppData* data, const Task& task, bool showCategoryDot,
             data->setTaskDueDate(taskId, dialog->chosenDate(),
                                  dialog->chosenTime());
         });
-        dialog->open();
+        responsive::openAfterKeyboard(dialog);
     });
 
     // Archive appears the moment a task is DONE (item 4): "get this victory

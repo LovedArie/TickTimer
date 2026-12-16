@@ -175,7 +175,7 @@ ActivitiesPage::ActivitiesPage(AppData* data, QWidget* parent)
         ask->setInputMode(QInputDialog::TextInput);
         connect(ask, &QInputDialog::textValueSelected, this,
                 [this](const QString& name) { m_data->addFolder(name); });
-        ask->open();
+        responsive::openAfterKeyboard(ask);
     });
     railHead->addWidget(railTitle);
     railHead->addStretch(1);
@@ -269,7 +269,7 @@ ActivitiesPage::ActivitiesPage(AppData* data, QWidget* parent)
                     m_newCategoryColor = picked;
                     paintSwatch(picked);
                 });
-        picker->open();
+        responsive::openAfterKeyboard(picker);
     });
     auto* addCatBtn = new QPushButton(tr("Add"), railPanel);
     addCatBtn->setObjectName("primary");
@@ -573,7 +573,7 @@ void ActivitiesPage::onRailContextMenu(const QPoint& pos)
                     [this, folderId](const QString& name) {
                         m_data->renameFolder(folderId, name);
                     });
-            ask->open();
+            responsive::openAfterKeyboard(ask);
         });
         // ---- retire the whole semester (v31) ------------------------------
         // The action a non-empty folder actually needs. Before this, the only
@@ -614,7 +614,8 @@ void ActivitiesPage::onRailContextMenu(const QPoint& pos)
         menuPtr->deleteLater(); // never shown, so never hidden: free it here
         return;
     }
-    menu.popup(m_rail->viewport()->mapToGlobal(pos));
+    const QPoint at = m_rail->viewport()->mapToGlobal(pos);
+    responsive::afterKeyboard(menuPtr, [menuPtr, at]() { menuPtr->popup(at); });
 }
 
 void ActivitiesPage::buildDetailPane()
@@ -1067,7 +1068,8 @@ void ActivitiesPage::showTaskRowMenu(const QString& id, const QPoint& globalPos)
 
     const QStringList order = displayedTaskIds();
     addMoveActions(menu, order, id);
-    menu.popup(globalPos);
+    const QPoint at = globalPos;
+    responsive::afterKeyboard(menuPtr, [menuPtr, at]() { menuPtr->popup(at); });
 }
 
 void ActivitiesPage::showActivityRowMenu(const QString& id,
@@ -1085,7 +1087,8 @@ void ActivitiesPage::showActivityRowMenu(const QString& id,
             [this, id]() { runActivityDetail(*m_data, id, window()); });
     menu.addSeparator();
     addMoveActions(menu, displayedActivityIds(), id);
-    menu.popup(globalPos);
+    const QPoint at = globalPos;
+    responsive::afterKeyboard(menuPtr, [menuPtr, at]() { menuPtr->popup(at); });
 }
 
 // Move up / Move down, disabled at the ends. Shared so the two lists cannot
@@ -1269,7 +1272,7 @@ void ActivitiesPage::chooseDueDate(const QString& taskId)
         m_data->setTaskDueDate(taskId, dialog->chosenDate(),
                                dialog->chosenTime());
     });
-    dialog->open();
+    responsive::openAfterKeyboard(dialog);
 }
 
 QString ActivitiesPage::resolveCategoryHint(const QString& hint) const

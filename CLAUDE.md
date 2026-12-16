@@ -416,8 +416,11 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
 - **Opening a window while Android's keyboard closes aborts the app.** A new
   top-level needs Android's main thread for its surface; that thread is
   blocked in the input context, waiting for Qt. Qt logs "Failed to acquire
-  deadlock protector" and calls abort. A dialog reachable from a text field
-  opens with `responsive::openAfterKeyboard()`, not `open()` (A40).
+  deadlock protector" and calls abort. Every dialog opens with
+  `responsive::openAfterKeyboard()`, not `open()` (A40); a menu's `popup()`
+  goes through `afterKeyboard()`; a QComboBox or QDateEdit is delayed by the
+  focus keeper. Never use a `QCompleter` on a phone: its window opens while
+  text is typed (A41).
 - **`dropIndicatorPosition()` is state, not a query** — it is set by
   `QAbstractItemView::dragMoveEvent`, so an override that does not chain
   leaves it stale and every drop lands where the last one did. Compute the
