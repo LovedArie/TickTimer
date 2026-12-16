@@ -484,6 +484,10 @@ calendar yet.'"
   and Back then closes nothing: no event filter sees the key, because it is
   never delivered. `returnFocusToPopup()` (`ResponsiveWatcher.cpp`) listens to
   `focusWindowChanged` and hands the focus back.
+- **A window opened while Android's keyboard closes ends the app.** Each side
+  waits for the other: Qt for a surface, Android's main thread for an answer
+  about the text. Qt sees it and aborts. `responsive::openAfterKeyboard()`
+  (`ResponsiveWatcher.cpp`) waits for the keyboard first.
 - **U+27F3 (⟳) is not in Android's default font**, and the repeat chip drew
   it for eleven versions — a tofu box in front of "Weekly" on the task
   delegates, `TaskRow`, the due strip, the quick-add preview and (from v31)

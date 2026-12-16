@@ -80,6 +80,7 @@
 #include <QEvent>
 #include <QObject>
 
+class QDialog;
 class QWidget;
 
 // The notification. Carries the width that decided it as well as the mode,
@@ -238,6 +239,13 @@ extern const char* const kKeepWithProperty;
 // The keeper's own step, for a surface whose content moves while the field
 // keeps the focus: the keeper hears the focus and the room, not the content.
 void keepInView(QWidget* focused);
+
+// Opens a dialog, but on a phone whose keyboard is up or has only just closed,
+// first closes the keyboard and waits for it (UI_SPEC_ANDROID A40). A new
+// window needs Android's main thread; while the keyboard closes that thread is
+// blocked waiting for Qt, and Qt aborts the app rather than deadlock. Anywhere
+// else this is open(), at once. Needs installCompactFocusKeeper().
+void openAfterKeyboard(QDialog* dialog);
 
 // PRECONDITION FOR NESTING, recorded now and deliberately not yet exercised:
 // a watcher's dispatch prunes at any descendant that carries kModeProperty,

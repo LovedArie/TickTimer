@@ -6,8 +6,11 @@
 
 #include <QApplication> // topLevelWidgets, focusChanged
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QInputMethod>
 #include <QKeyEvent>
 #include <QLayout>
 #include <QPainter>
@@ -17,6 +20,7 @@
 #include <QScrollBar>
 #include <QStyle> // alignedRect — centring the "card" fit
 #include <QMetaObject>
+#include <QTimer>
 #include <QVariant>
 #include <QWidget>
 #include <QWindow> // the platform window's flags, not the widget's
@@ -622,8 +626,58 @@ void responsive::installCompactDialogFitter(QObject* owner)
     }
 }
 
+namespace {
+
+// What the keyboard's own signal last said, not what isVisible() says now: the
+// system marks it hidden before its last calls into Qt have been answered.
+struct KeyboardState {
+    bool          open = false;
+    QElapsedTimer closed; // invalid until it has closed once
+} keyboard;
+
+constexpr int kKeyboardSettleMs = 250;  // its last calls, after "hidden"
+constexpr int kKeyboardGiveUpMs = 1000; // "hidden" never came: open anyway
+
+bool keyboardBusy()
+{
+    return keyboard.open || QGuiApplication::inputMethod()->isVisible()
+           || (keyboard.closed.isValid()
+               && keyboard.closed.elapsed() < kKeyboardSettleMs);
+}
+
+} // namespace
+
+void responsive::openAfterKeyboard(QDialog* dialog)
+{
+    // Not on the web: it has no second thread to deadlock with, and a surface
+    // must open inside the tap there, or the way back is lost (UX-3).
+    if (!shell::onPhone() || !keyboardBusy()
+        || QGuiApplication::platformName() == QLatin1String("wasm")) {
+        dialog->open();
+        return;
+    }
+    QGuiApplication::inputMethod()->hide();
+    auto* wait = new QTimer(dialog); // dies with the dialog, if that is first
+    const QDeadlineTimer giveUp(kKeyboardGiveUpMs);
+    QObject::connect(wait, &QTimer::timeout, dialog, [dialog, wait, giveUp]() {
+        if (keyboardBusy() && !giveUp.hasExpired())
+            return;
+        wait->stop();
+        wait->deleteLater();
+        dialog->open();
+    });
+    wait->start(30);
+}
+
 void responsive::installCompactFocusKeeper(QObject* owner)
 {
+    QInputMethod* input = QGuiApplication::inputMethod();
+    QObject::connect(input, &QInputMethod::visibleChanged, owner, [input]() {
+        keyboard.open = input->isVisible();
+        if (!keyboard.open)
+            keyboard.closed.start();
+    });
+
     // Two moments put a focused field out of sight, and they arrive in either
     // order on a phone: the tap that gives it focus, and the keyboard that
     // opens because of that tap and takes the bottom of the screen away.

@@ -4,6 +4,7 @@
 #include "TapGuard.h"
 #include "Theme.h"
 #include "Widgets.h"
+#include "ResponsiveWatcher.h"
 
 #include <QApplication>
 #include <QDialog>
@@ -124,6 +125,10 @@ QDialog* choices::openScreen(
     // No compactFit is declared, so the phone's fitter gives it the whole
     // screen, and it registers with the way back like every other dialog.
     // open(), never exec() (UX-3); it deletes itself.
+    // It may be waiting for the keyboard (A40): a second tap adds no second one.
+    if (auto* waiting = !owner ? nullptr : owner->findChild<QDialog*>(
+            QStringLiteral("pickAllScreen"), Qt::FindDirectChildrenOnly))
+        return waiting;
     auto* screen = new QDialog(owner);
     screen->setObjectName(QStringLiteral("pickAllScreen"));
     screen->setAttribute(Qt::WA_DeleteOnClose);
@@ -157,7 +162,7 @@ QDialog* choices::openScreen(
                          picked(id, isTask);
                          screen->close();
                      });
-    screen->open();
+    responsive::openAfterKeyboard(screen);
     return screen;
 }
 

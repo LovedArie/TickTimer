@@ -2,6 +2,7 @@
 
 #include "Theme.h"
 #include "Widgets.h"
+#include "ResponsiveWatcher.h"
 
 #include <QCalendarWidget>
 #include <QDialog>
@@ -162,7 +163,7 @@ QDialog* sheets::askText(QWidget* owner, const QString& title,
     // a text field.)
     field->setFocus();
     field->selectAll();
-    sheet->open();
+    responsive::openAfterKeyboard(sheet);
     return sheet;
 }
 
@@ -232,7 +233,7 @@ QDialog* sheets::showActions(QWidget* owner, const QString& title,
     QObject::connect(cancel, &QPushButton::clicked, sheet, &QDialog::reject);
     column->addWidget(cancel);
 
-    sheet->open();
+    responsive::openAfterKeyboard(sheet);
     return sheet;
 }
 
@@ -295,7 +296,7 @@ QDialog* sheets::ask(QWidget* owner, const QString& sentence,
     });
     layout->addWidget(safe);
 
-    sheet->open();
+    responsive::openAfterKeyboard(sheet);
     return sheet;
 }
 
@@ -358,6 +359,6 @@ QDialog* sheets::pickDate(QWidget* owner, const QString& title,
     });
     layout->addWidget(pick);
 
-    sheet->open();
+    responsive::openAfterKeyboard(sheet);
     return sheet;
 }

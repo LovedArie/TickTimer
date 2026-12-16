@@ -408,6 +408,11 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
   sent to a window a modal one blocks, so Back closed nothing and no event
   filter saw it. `returnFocusToPopup()` in `ResponsiveWatcher.cpp` hands the
   focus back (UI_SPEC C75, A37).
+- **Opening a window while Android's keyboard closes aborts the app.** A new
+  top-level needs Android's main thread for its surface; that thread is
+  blocked in the input context, waiting for Qt. Qt logs "Failed to acquire
+  deadlock protector" and calls abort. A dialog reachable from a text field
+  opens with `responsive::openAfterKeyboard()`, not `open()` (A40).
 - **`dropIndicatorPosition()` is state, not a query** — it is set by
   `QAbstractItemView::dragMoveEvent`, so an override that does not chain
   leaves it stale and every drop lands where the last one did. Compute the

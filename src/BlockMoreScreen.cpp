@@ -9,6 +9,7 @@
 #include "TimeRangeEdit.h"
 #include "TrackerService.h"
 #include "Widgets.h"
+#include "ResponsiveWatcher.h"
 
 #include <QFrame>
 #include <QHBoxLayout>
@@ -488,5 +489,5 @@ void BlockMoreScreen::openAddTime()
         else
             why->show();
     });
-    sheet->open();
+    responsive::openAfterKeyboard(sheet);
 }

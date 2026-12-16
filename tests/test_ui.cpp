@@ -30,6 +30,7 @@
 #include "ActivitiesPage.h"
 #include "ReservedTimeDialog.h" // the reserved form and the sheet
 #include "TimeRangeEdit.h"      // EM-5: one from-to control
+#include <QInputMethod>
 #include <QTimeEdit>
 #include "ActivityDetailDialog.h" // v31 — the editor an Activity never had
 #include "CategoryTaskModel.h"
@@ -5814,6 +5815,34 @@ private slots:
 
     // UI_SPEC C47 - while a search is typed, its matches are above the
     // keyboard, not only the field.
+    // A40: a window opened while Android's keyboard closes aborts the app. The
+    // abort needs the device; what is pinned here is the wait.
+    void allWaitsForTheKeyboardToClose()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+        responsive::installCompactFocusKeeper(qApp);
+        AppData data;
+        data.addActivity("Reading", data.addCategory("School", QColor("#4C6FE0")));
+        QDialog owner;
+        owner.show();
+        const auto open = [&]() {
+            return choices::openScreen(&owner, &data, "All", choices::Kinds::All,
+                                       [](const QString&, bool) {});
+        };
+        // Offscreen has no keyboard: this is its signal saying "just closed".
+        emit QGuiApplication::inputMethod()->visibleChanged();
+        QDialog* screen = open();
+        QVERIFY2(!screen->isVisible(), "opened while the keyboard was closing");
+        QCOMPARE(open(), screen); // an impatient second tap
+        QTRY_VERIFY_WITH_TIMEOUT(screen->isVisible(), 2000);
+        screen->close();
+        QTRY_VERIFY(owner.findChildren<QDialog*>("pickAllScreen").isEmpty());
+        QVERIFY2(open()->isVisible(), "no keyboard, so no wait");
+    }
+
     void typingInThePlanSheetKeepsTheMatchesAboveTheKeyboard()
     {
         struct CompactMode {

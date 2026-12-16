@@ -3506,3 +3506,28 @@ gets the focus, it activates the pop-up again, queued.
 `aPopUpShadesThePageBehindItAndTakesTheShadeAway` gives the page's window the
 focus, checks that it had it, and checks that the sheet took it back.
 `QA_CHECKLIST.md` section 10 has the line for a finger.
+
+---
+
+### On the phone, the app closes when a pop-up is opened from a text field
+
+**SYMPTOM**
+Text is typed in the plan sheet, then All is tapped with the keyboard still
+open. The app closes and Android offers to clear its cache. `adb logcat -b
+crash` says "Failed to acquire deadlock protector for
+QAndroidPlatformOpenGLWindow::eglSurface()", and the line before it in the
+main log says "while already locked by QAndroidInputContext::runOnQtThread()".
+
+**CAUSE**
+The tap closes the keyboard, and Android's main thread asks Qt about the text
+and waits. In the same moment Qt opens the new window and needs that thread to
+give it a surface. Each waits for the other. Qt detects this and aborts. A
+short tap meets it every time, a slow one can miss it.
+
+**FIX**
+`responsive::openAfterKeyboard()` hides the keyboard, waits until its signal
+says closed and 250 ms more, then opens. It gives up waiting after a second.
+
+**PREVENT**
+`allWaitsForTheKeyboardToClose` pins the wait. The abort itself is only seen
+on a device. A new dialog that a text field can lead to uses this function.

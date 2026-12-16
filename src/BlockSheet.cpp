@@ -8,6 +8,7 @@
 #include "TimeRangeEdit.h"
 #include "TrackerService.h"
 #include "Widgets.h"
+#include "ResponsiveWatcher.h"
 
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -412,7 +413,7 @@ void BlockSheet::openMore()
     auto* rest = new BlockMoreScreen(m_data, m_tracker, m_eventId, this);
     rest->setObjectName(QStringLiteral("blockMoreScreen"));
     rest->setAttribute(Qt::WA_DeleteOnClose);
-    rest->open();
+    responsive::openAfterKeyboard(rest);
 }
 
 void BlockSheet::pressMain()

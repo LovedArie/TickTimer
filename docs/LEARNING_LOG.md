@@ -930,3 +930,17 @@ view. It scrolled the field only, and the chips are under it.
   computed against old sizes. The scroll bar's `rangeChanged` is emitted when
   the sizes are final, whichever step caused it.
   (`src/PickActivityDialog.cpp`)
+
+**A deadlock.** Tapping All with the keyboard open closed the app.
+
+- **Two threads, each waiting for the other.** The app has Qt's thread and
+  Android's main thread. While the keyboard closes, Android's thread asks Qt
+  a question and stops until it is answered. Qt was inside the tap, opening a
+  window, and that needs Android's thread. Neither can go on. Qt keeps a lock
+  to notice this, and calls `abort()` rather than freeze for ever.
+- **Going back to the event loop is how Qt answers.** The question sits in
+  Qt's event queue, and the queue is read only when the current function has
+  returned. So the cure is not to wait inside the function. It is to return,
+  and open the window from a timer. (`responsive::openAfterKeyboard`)
+- **The timer's parent is the dialog.** If the dialog is destroyed before it
+  opens, the timer goes with it and the lambda never runs on a dead pointer.
