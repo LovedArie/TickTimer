@@ -5843,6 +5843,54 @@ private slots:
         QVERIFY2(open()->isVisible(), "no keyboard, so no wait");
     }
 
+    // A42: a form that does not scroll slides, or its low fields are typed
+    // into behind the keyboard.
+    void aFormTallerThanTheRoomSlidesUpToTheFieldBeingTyped()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+        responsive::installCompactDialogFitter(qApp);
+        responsive::installCompactFocusKeeper(qApp);
+        QScreen* phone = QGuiApplication::primaryScreen();
+        struct RoomBack {
+            QScreen* s; QRect r;
+            ~RoomBack() { emit s->availableGeometryChanged(r); }
+        } roomBack{phone, phone->availableGeometry()};
+
+        QDialog form;
+        QVBoxLayout column(&form);
+        QLineEdit first, last;
+        column.addWidget(&first);
+        column.addSpacing(560);
+        column.addWidget(&last);
+        form.show();
+        form.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&form));
+        const QRect whole(0, 30, 360, 776), above(0, 30, 360, 430);
+        emit phone->availableGeometryChanged(whole);
+        QTest::qWait(20);
+        QCOMPARE(form.y(), whole.top());
+
+        last.setFocus();
+        emit phone->availableGeometryChanged(above); // the keyboard
+        QTest::qWait(20);
+        const int bottom = last.mapToGlobal(QPoint(0, last.height())).y();
+        QVERIFY2(bottom <= above.bottom() && bottom > above.top(),
+                 qPrintable(QString::number(bottom)));
+
+        first.setFocus(); // the keyboard stays, the form comes back down
+        QTest::qWait(20);
+        QCOMPARE(form.y(), above.top());
+
+        last.setFocus();
+        QTest::qWait(20);
+        emit phone->availableGeometryChanged(whole); // the keyboard is gone
+        QTest::qWait(20);
+        QCOMPARE(form.y(), whole.top());
+    }
+
     // A41: a list opens inside its own press, so the press is what waits.
     void aListWaitsForTheKeyboardAndASecondTapOpensNothingMore()
     {

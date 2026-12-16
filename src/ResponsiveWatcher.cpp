@@ -568,6 +568,39 @@ protected:
 // innermost first. The loop walks the PARENT chain, so an outer area is asked
 // to reveal the inner area rather than the field — which is exactly what
 // ensureWidgetVisible() needs, since it measures against its own content.
+namespace {
+
+// The room as the screen's signal last gave it; a test gives one that no
+// offscreen screen will ever report. Null until the first change.
+QRect lastRoom;
+
+// A42. A form that fills the screen and does not scroll is cut off by the
+// keyboard, and only its window can move. Asked again at every focus and room
+// change, and worked out from the window's top each time, so it never drifts.
+void slideToShow(QWidget* focused)
+{
+    auto* dialog = qobject_cast<QDialog*>(focused->window());
+    if (!dialog || !shell::onPhone())
+        return;
+    const QString fit = dialog->property("compactFit").toString();
+    if (!fit.isEmpty() && fit != QLatin1String("screen"))
+        return; // a sheet or a card has a place of its own
+    const QScreen* screen = QGuiApplication::primaryScreen();
+    const QRect room = !lastRoom.isNull() || !screen
+                           ? lastRoom : screen->availableGeometry();
+    const int over = dialog->height() - room.height();
+    if (over <= 0)
+        return; // it fits, and the fitter put it at the top
+    constexpr int kGap = 12; // air between the field and the keys
+    const int bottom =
+        focused->mapTo(dialog, QPoint(0, focused->height())).y() + kGap;
+    const int y = room.top() - qBound(0, bottom - room.height(), over);
+    if (dialog->y() != y)
+        dialog->move(dialog->x(), y);
+}
+
+} // namespace
+
 void responsive::keepInView(QWidget* focused)
 {
     if (!focused || !focused->isVisible())
@@ -597,6 +630,7 @@ void responsive::keepInView(QWidget* focused)
             target = area;
         }
     }
+    slideToShow(focused); // last: the areas above may have moved it
 }
 
 void responsive::installCompactDialogFitter(QObject* owner)
@@ -790,7 +824,8 @@ void responsive::installCompactFocusKeeper(QObject* owner)
 
     if (QScreen* screen = QGuiApplication::primaryScreen()) {
         QObject::connect(screen, &QScreen::availableGeometryChanged, owner,
-                         [later](const QRect&) {
+                         [later](const QRect& room) {
+                             lastRoom = room;
                              later(QApplication::focusWidget());
                          });
     }
