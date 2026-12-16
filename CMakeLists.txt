@@ -172,6 +172,7 @@ set(UI_SOURCES
     include/DueDateDialog.h
     include/EventDialog.h
     include/BlockSheet.h
+    include/BlockMoreScreen.h
     include/Sheets.h
     include/GlancePanel.h
     include/Shell.h
@@ -261,6 +262,7 @@ set(UI_SOURCES
     src/Shell.cpp
     src/RoundTile.cpp
     src/BlockSheet.cpp
+    src/BlockMoreScreen.cpp
     src/Sheets.cpp
     src/PickActivityDialog.cpp
     src/ChoiceList.cpp

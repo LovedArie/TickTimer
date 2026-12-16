@@ -128,17 +128,6 @@ private:
     QPushButton* m_last = nullptr;
 };
 
-// U+00D7, not the prettier U+2715: that one renders as an empty box on
-// Android, which is how SlidePanel's mark was found.
-QPushButton* closeMark(QDialog* dialog)
-{
-    auto* mark = new QPushButton(QString(QChar(0x00D7)), dialog);
-    mark->setFixedSize(32, 32);
-    mark->setCursor(Qt::PointingHandCursor);
-    mark->setToolTip(QObject::tr("Close"));
-    QObject::connect(mark, &QPushButton::clicked, dialog, &QDialog::reject);
-    return mark;
-}
 } // namespace
 
 PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
@@ -683,50 +672,12 @@ void PickActivityDialog::togglePicked(const QString& id, bool isTask)
 
 void PickActivityDialog::openFullList()
 {
-    // C42: its own screen. No compactFit is declared, so the phone's fitter
-    // gives it the whole screen, and it registers with the way back like
-    // every other dialog. open(), never exec() (UX-3); it deletes itself.
-    //
-    // Its parent is this sheet, so it can never outlive the sheet: closing
-    // the sheet destroys it, and the lambdas below with it.
-    auto* screen = new QDialog(this);
-    screen->setObjectName(QStringLiteral("pickAllScreen"));
-    screen->setAttribute(Qt::WA_DeleteOnClose);
-    screen->setWindowTitle(tr("All activities and tasks"));
-
-    auto* layout = new QVBoxLayout(screen);
-    layout->setContentsMargins(16, 14, 16, 14); // C34
-    layout->setSpacing(12);
-
-    // The close mark is made first, so it is the widget that holds the
-    // focus when the screen opens: a text field there would raise the
-    // keyboard before anything was asked (C47).
-    QPushButton* closeBtn = closeMark(screen);
-    auto* title = new QLabel(tr("All activities and tasks"), screen);
-    title->setObjectName("h2");
-    auto* titleRow = new QHBoxLayout;
-    titleRow->addWidget(title, 1);
-    titleRow->addWidget(closeBtn, 0, Qt::AlignTop);
-    layout->addLayout(titleRow);
-
-    auto* search = new QLineEdit(screen);
-    search->setObjectName(QStringLiteral("pickAllSearch"));
-    search->setPlaceholderText(tr("Search"));
-    search->setClearButtonEnabled(true);
-    layout->addWidget(search);
-
-    auto* list = new ChoiceList(m_data, screen);
-    list->setObjectName(QStringLiteral("pickAllList"));
-    layout->addWidget(list, 1);
-    connect(search, &QLineEdit::textChanged, list, &ChoiceList::setFilter);
-
     // A row selects and returns (C42). Nothing is planned here.
-    connect(list, &ChoiceList::chosen, this,
-            [this, screen](const QString& id, bool isTask) {
-                m_pickedId     = id;
-                m_pickedIsTask = isTask;
-                buildChips(); // it becomes the first chip, selected
-                screen->close();
-            });
-    screen->open();
+    choices::openScreen(this, m_data, tr("All activities and tasks"),
+                        choices::Kinds::All,
+                        [this](const QString& id, bool isTask) {
+                            m_pickedId     = id;
+                            m_pickedIsTask = isTask;
+                            buildChips(); // it becomes the first chip, selected
+                        });
 }

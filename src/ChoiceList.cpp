@@ -6,10 +6,16 @@
 #include "Widgets.h"
 
 #include <QApplication>
+#include <QDialog>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QStyledItemDelegate>
+#include <QVBoxLayout>
 
 namespace
 {
@@ -111,9 +117,55 @@ void choices::forEach(const AppData& data, const QString& needle,
             walk(c);
 }
 
-ChoiceList::ChoiceList(const AppData* data, QWidget* parent)
+QDialog* choices::openScreen(
+    QWidget* owner, const AppData* data, const QString& title, Kinds kinds,
+    const std::function<void(const QString&, bool)>& picked)
+{
+    // No compactFit is declared, so the phone's fitter gives it the whole
+    // screen, and it registers with the way back like every other dialog.
+    // open(), never exec() (UX-3); it deletes itself.
+    auto* screen = new QDialog(owner);
+    screen->setObjectName(QStringLiteral("pickAllScreen"));
+    screen->setAttribute(Qt::WA_DeleteOnClose);
+    screen->setWindowTitle(title);
+
+    auto* layout = new QVBoxLayout(screen);
+    layout->setContentsMargins(16, 14, 16, 14); // C34
+    layout->setSpacing(12);
+
+    QPushButton* closeBtn = closeMark(screen); // first: it takes the focus
+    auto* heading = new QLabel(title, screen);
+    heading->setObjectName("h2");
+    auto* titleRow = new QHBoxLayout;
+    titleRow->addWidget(heading, 1);
+    titleRow->addWidget(closeBtn, 0, Qt::AlignTop);
+    layout->addLayout(titleRow);
+
+    auto* search = new QLineEdit(screen);
+    search->setObjectName(QStringLiteral("pickAllSearch"));
+    search->setPlaceholderText(QObject::tr("Search"));
+    search->setClearButtonEnabled(true);
+    layout->addWidget(search);
+
+    auto* list = new ChoiceList(data, screen, kinds);
+    list->setObjectName(QStringLiteral("pickAllList"));
+    layout->addWidget(list, 1);
+    QObject::connect(search, &QLineEdit::textChanged,
+                     list, &ChoiceList::setFilter);
+    QObject::connect(list, &ChoiceList::chosen, screen,
+                     [screen, picked](const QString& id, bool isTask) {
+                         picked(id, isTask);
+                         screen->close();
+                     });
+    screen->open();
+    return screen;
+}
+
+ChoiceList::ChoiceList(const AppData* data, QWidget* parent,
+                       choices::Kinds kinds)
     : QListWidget(parent)
     , m_data(data)
+    , m_kinds(kinds)
 {
     setItemDelegate(new ChoiceDelegate(this));
     setSelectionMode(QAbstractItemView::SingleSelection);
@@ -168,6 +220,8 @@ void ChoiceList::rebuild()
     choices::forEach(
         *m_data, m_filter,
         [&](const Activity& a, const Category& c) {
+            if (m_kinds == choices::Kinds::TasksOnly)
+                return;
             header(c);
             auto* item = new QListWidgetItem(QIcon(colorDot(c.color)),
                                              a.name, this);
@@ -197,6 +251,8 @@ void ChoiceList::rebuild()
     if (count() == 0) {
         auto* empty = new QListWidgetItem(
             search ? tr("Nothing by that name.")
+            : m_kinds == choices::Kinds::TasksOnly
+                   ? tr("No open tasks.")
                    : tr("No activities yet — add some in the Life areas "
                         "tab first."),
             this);

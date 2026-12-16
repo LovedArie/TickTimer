@@ -83,6 +83,7 @@
 #include <QMenu>
 #include <QCalendarWidget>
 #include "Sheets.h"
+#include "BlockMoreScreen.h"
 #include "IosTabBar.h"
 #include "RoundTile.h"
 #include "ReviewWidgets.h"
@@ -5594,6 +5595,7 @@ private slots:
         EventDialog eventDlg(&data, &widthTracker, widthEv);
         BlockSheet blockSheet(&data, &widthTracker, widthEv);
         blockSheet.setOffersMove(true); // three buttons in the row, not two
+        BlockMoreScreen blockMore(&data, &widthTracker, widthEv);
         TaskDetailDialog taskDlg(QStringLiteral("Lab 4"), QString(),
                                  QDate(2026, 7, 20), QTime(), Task::Repeat::None,
                                  Task::Priority::Medium, 0, false);
@@ -5640,6 +5642,7 @@ private slots:
             {QStringLiteral("PickActivityDialog"), &pick},
             {QStringLiteral("EventDialog"), &eventDlg},
             {QStringLiteral("BlockSheet"), &blockSheet},
+            {QStringLiteral("BlockMoreScreen"), &blockMore},
             {QStringLiteral("TaskDetailDialog"), &taskDlg},
             {QStringLiteral("SettingsDialog"), &settingsDlg},
             {QStringLiteral("ActivityDetailDialog"), &activityDlg},
@@ -6377,7 +6380,7 @@ private slots:
         QCOMPARE(moving.result(), int(EventDialog::MoveOrSwap));
     }
 
-    // UI_SPEC C65 - "More" opens the rest, and only the rest.
+    // UI_SPEC C65, C71 - "More" opens the rest, and only the rest.
     void theBlockSheetsMoreRowOpensOnlyTheRest()
     {
         struct CompactMode {
@@ -6399,47 +6402,246 @@ private slots:
             sheet.findChild<QPushButton*>(QStringLiteral("blockMore"));
         QVERIFY(more);
         QVERIFY(more->height() >= 48);
-        QVERIFY(!sheet.findChild<EventDialog*>());
         QTest::mouseClick(more, Qt::LeftButton);
-        auto* rest = sheet.findChild<EventDialog*>(
-            QStringLiteral("blockMoreScreen"));
+        QPointer<BlockMoreScreen> rest = sheet.findChild<BlockMoreScreen*>();
         QVERIFY(rest);
+        QVERIFY(!sheet.findChild<EventDialog*>()); // not the desktop's dialog
         QVERIFY(QTest::qWaitForWindowExposed(rest));
         QVERIFY(sheet.isVisible()); // the sheet stays under it (A32)
         // It takes the whole screen: no fit of its own is declared.
         QVERIFY(!rest->property("compactFit").isValid());
 
-        // The rest is there...
-        auto* repeat =
-            rest->findChild<QComboBox*>(QStringLiteral("blockRepeatCombo"));
-        QVERIFY(repeat && repeat->isVisible());
-        bool distracted = false;
+        // The rows, 56 high (C60), and none of the old controls.
+        for (const char* name : {"moreRepeats", "moreTask", "moreAddTime"}) {
+            auto* row = rest->findChild<QPushButton*>(QLatin1String(name));
+            QVERIFY2(row, name);
+            QCOMPARE(row->height(), 56);
+        }
+        QVERIFY(rest->findChildren<QComboBox*>().isEmpty());
+        QVERIFY(rest->findChildren<QTimeEdit*>().isEmpty());
+        QVERIFY(rest->findChildren<QPlainTextEdit*>().isEmpty());
+        // What the sheet shows is not shown twice.
         for (QPushButton* b : rest->findChildren<QPushButton*>())
-            if (b->text() == QStringLiteral("Distracted") && b->isVisible())
-                distracted = true;
-        QVERIFY(distracted);
-        // ...and what the sheet shows is not shown twice: the hours, the
-        // note, Delete and Move.
-        QVERIFY(!rest->findChild<TimeRangeEdit*>()->isVisible());
-        for (QPlainTextEdit* box : rest->findChildren<QPlainTextEdit*>())
-            if (box->placeholderText().startsWith(QStringLiteral("A quick")))
-                QVERIFY(!box->isVisible());
-        for (QPushButton* b : rest->findChildren<QPushButton*>())
-            if (b->text() == QStringLiteral("Delete this block")
-                || b->objectName() == QStringLiteral("moveOrSwapBtn"))
-                QVERIFY(!b->isVisible());
-        rest->setOffersMove(true); // even when asked
-        QVERIFY(!rest->findChild<QPushButton*>(
-                     QStringLiteral("moveOrSwapBtn"))->isVisible());
+            for (const char* other : {"Focus", "Stop", "Delete", "Move"})
+                QVERIFY2(b->text() != QLatin1String(other), other);
 
-        // A change made there reaches the sheet: both read the planner.
-        repeat->setCurrentIndex(int(Task::Repeat::Weekly));
-        QVERIFY(!data.eventById(ev)->scheduleId.isEmpty());
         // Closing it returns to the sheet.
-        QPointer<EventDialog> gone(rest);
         rest->accept();
-        QTRY_VERIFY(!gone);
+        QTRY_VERIFY(!rest);
         QVERIFY(sheet.isVisible());
+    }
+
+    // UI_SPEC C72 - Repeats and Linked task.
+    void theMoreScreenSetsTheRepeatAndTheTaskAndKeepsTheBlock()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat  = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act  = data.addActivity("Study", cat);
+        const QString task = data.addTask("Lab 4", cat);
+        // Two days ahead: a block the rule is free to withdraw.
+        const QDate day = QDate::currentDate().addDays(2);
+        const QString ev = data.addEvent(day, 10 * 60, 11 * 60, act);
+        data.setEventNote(ev, QStringLiteral("Room 204"));
+        TrackerService tracker(&data);
+        BlockMoreScreen more(&data, &tracker, ev);
+        more.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&more));
+
+        const auto shown = [&](const char* name) -> QDialog* {
+            for (QDialog* d :
+                 more.findChildren<QDialog*>(QLatin1String(name)))
+                if (d->isVisible())
+                    return d;
+            return nullptr;
+        };
+        const auto press = [](QDialog* on, const QString& text) {
+            if (on)
+                for (QPushButton* b : on->findChildren<QPushButton*>())
+                    if (b->text() == text) {
+                        b->click();
+                        return true;
+                    }
+            return false;
+        };
+        const auto said = [&](const char* row) {
+            return more.findChild<QPushButton*>(QLatin1String(row))
+                ->accessibleName();
+        };
+        const auto blocksOn = [&](QDate d) { return data.eventsOn(d).size(); };
+
+        // The five choices; Weekly makes the rule.
+        QCOMPARE(said("moreRepeats"),
+                 QStringLiteral("Repeats, Does not repeat"));
+        more.findChild<QPushButton*>(QStringLiteral("moreRepeats"))->click();
+        QVERIFY(press(shown("actionSheet"), QStringLiteral("Weekly")));
+        QCOMPARE(said("moreRepeats"), QStringLiteral("Repeats, Weekly"));
+        QCOMPARE(blocksOn(day.addDays(7)), 1);
+
+        // Weekly to Daily re-makes the rule's blocks. This one is open: it
+        // stays the same block, with its note, and it is not doubled.
+        more.applyRepeat(Task::Repeat::Daily);
+        QVERIFY(more.isVisible());
+        QVERIFY(data.eventById(ev));
+        QCOMPARE(data.eventById(ev)->note, QStringLiteral("Room 204"));
+        QCOMPARE(blocksOn(day), 1);
+        QCOMPARE(blocksOn(day.addDays(1)), 1);
+        QCOMPARE(said("moreRepeats"), QStringLiteral("Repeats, Daily"));
+
+        // Stopping asks. Keep changes nothing.
+        more.applyRepeat(Task::Repeat::None);
+        QVERIFY(shown("messageSheet"));
+        QCOMPARE(blocksOn(day.addDays(1)), 1);
+        QTest::qWait(sheets::kDeafMs + 20);
+        QVERIFY(press(shown("messageSheet"),
+                      QStringLiteral("Keep repeating")));
+        QVERIFY(!data.eventById(ev)->scheduleId.isEmpty());
+        // Stop: the others go, this block stays and the screen with it.
+        more.applyRepeat(Task::Repeat::None);
+        QTest::qWait(sheets::kDeafMs + 20);
+        QVERIFY(press(shown("messageSheet"),
+                      QStringLiteral("Stop repeating")));
+        QVERIFY(more.isVisible());
+        QVERIFY(data.eventById(ev));
+        QVERIFY(data.eventById(ev)->scheduleId.isEmpty());
+        QCOMPARE(data.eventById(ev)->note, QStringLiteral("Room 204"));
+        QCOMPARE(blocksOn(day.addDays(1)), 0);
+        QVERIFY(data.schedules().isEmpty());
+
+        // Linked task: the list holds the open tasks and no activity.
+        QCOMPARE(said("moreTask"), QStringLiteral("Linked task, None"));
+        more.chooseTask();
+        QDialog* screen = shown("pickAllScreen");
+        QVERIFY(screen);
+        auto* list =
+            screen->findChild<QListWidget*>(QStringLiteral("pickAllList"));
+        QVERIFY(list);
+        QStringList rows;
+        for (int i = 0; i < list->count(); ++i)
+            if (list->item(i)->flags() & Qt::ItemIsEnabled)
+                rows << list->item(i)->text();
+        QCOMPARE(rows, QStringList{QStringLiteral("Lab 4")});
+        for (int i = 0; i < list->count(); ++i)
+            if (list->item(i)->text() == QStringLiteral("Lab 4"))
+                emit list->itemClicked(list->item(i));
+        QCOMPARE(data.eventById(ev)->taskId, task);
+        QCOMPARE(said("moreTask"), QStringLiteral("Linked task, Lab 4"));
+        // Linked: the row offers Unlink.
+        more.chooseTask();
+        QVERIFY(press(shown("actionSheet"), QStringLiteral("Unlink")));
+        QVERIFY(data.eventById(ev)->taskId.isEmpty());
+
+        // Not when the task is the block's only name.
+        const QString only = data.addTaskEvent(day, 15 * 60, 16 * 60, task);
+        BlockMoreScreen named(&data, &tracker, only);
+        named.show();
+        named.chooseTask();
+        auto* menu =
+            named.findChild<QDialog*>(QStringLiteral("actionSheet"));
+        QVERIFY(menu);
+        QVERIFY(!press(menu, QStringLiteral("Unlink")));
+    }
+
+    // UI_SPEC C74 - tracked time is added on a sheet and removed by a mark.
+    void theMoreScreenAddsAndRemovesTrackedTime()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QDate day(2026, 7, 2);
+        // The last hour of the day: its end is midnight.
+        const QString ev = data.addEvent(day, 23 * 60, 24 * 60, act);
+        QVERIFY(!ev.isEmpty());
+        TrackerService tracker(&data);
+        BlockMoreScreen more(&data, &tracker, ev);
+        more.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&more));
+
+        // The phone's sheet, put back on every way out: its min-height is
+        // what beats a plain setMinimumHeight().
+        struct PhoneSheet {
+            QString was = qApp->styleSheet();
+            PhoneSheet() { qApp->setStyleSheet(theme::appStyleSheet(true)); }
+            ~PhoneSheet() { qApp->setStyleSheet(was); }
+        } phoneSheet;
+        more.openAddTime();
+        QPointer<QDialog> sheet =
+            more.findChild<QDialog*>(QStringLiteral("addTimeSheet"));
+        QVERIFY(sheet);
+        QCOMPARE(sheet->property("compactFit").toString(),
+                 QStringLiteral("bottom"));
+        // The chosen chip is SEEN to be chosen: filled, the others white.
+        // Asking isChecked() passed while the phone showed three alike.
+        const auto chipsMatchTheirState = [&sheet]() {
+            int chips = 0, filled = 0;
+            for (QPushButton* b : sheet->findChildren<QPushButton*>()) {
+                if (!b->property("segmentKind").isValid())
+                    continue;
+                ++chips;
+                if (b->height() < 48) // C52: what a finger needs
+                    return false;
+                const QImage shot = b->grab().toImage();
+                const QColor seen =
+                    shot.pixelColor(shot.width() / 2, shot.height() / 8);
+                const QColor want =
+                    b->isChecked() ? theme::focus() : theme::surface();
+                if (seen.rgb() != want.rgb())
+                    return false;
+                filled += b->isChecked();
+            }
+            return chips == 3 && filled == 1;
+        };
+        QVERIFY(chipsMatchTheirState());
+
+        QPushButton* add = nullptr;
+        for (QPushButton* b : sheet->findChildren<QPushButton*>()) {
+            if (b->property("addTimeSave").toBool())
+                add = b;
+            if (b->property("segmentKind").isValid()
+                && b->text() == QStringLiteral("Break"))
+                b->click();
+        }
+        QVERIFY(add);
+        QVERIFY(chipsMatchTheirState()); // now it is Break
+        auto* hours = sheet->findChild<TimeRangeEdit*>();
+        QCOMPARE(hours->endMinutes(), 24 * 60); // the block's own hours
+
+        // An end before the start is refused, and said.
+        hours->setRange(23 * 60, 22 * 60);
+        add->click();
+        QVERIFY(data.eventById(ev)->segments.isEmpty());
+        QVERIFY(sheet && sheet->isVisible());
+        QVERIFY(!sheet->findChild<QLabel*>(QStringLiteral("addTimeWhy"))
+                     ->isHidden());
+
+        // Up to midnight is an hour, not minus twenty-three.
+        hours->setRange(23 * 60, 24 * 60);
+        add->click();
+        QVERIFY(!sheet || !sheet->isVisible());
+        QCOMPARE(data.eventById(ev)->segments.size(), 1);
+        const Segment seg = data.eventById(ev)->segments.first();
+        QCOMPARE(seg.kind, SegmentKind::Break);
+        QCOMPARE(seg.seconds(), qint64(3600));
+
+        // Its row has the mark that removes it.
+        QPushButton* remove = nullptr;
+        for (QPushButton* b : more.findChildren<QPushButton*>())
+            if (b->property("removeSegment").isValid())
+                remove = b;
+        QVERIFY(remove);
+        QVERIFY(remove->height() >= 48);
+        remove->click();
+        QVERIFY(data.eventById(ev)->segments.isEmpty());
+        QVERIFY(more.isVisible());
     }
 
     // UI_SPEC C66 - the big button follows the block.

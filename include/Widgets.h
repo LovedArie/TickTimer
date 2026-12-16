@@ -17,6 +17,7 @@
 #include <QPainter>
 #include <QHBoxLayout>
 #include <QPixmap>
+#include <QPushButton>
 #include <QVBoxLayout>
 
 // Declared here, DEFINED ~180 lines below next to its siblings. ToggleSwitch
@@ -376,6 +377,21 @@ protected:
         return QScrollArea::eventFilter(watched, event);
     }
 };
+
+// The close mark of a pop-up's header line (C52). Make it FIRST: a dialog
+// gives the focus to its first focusable child, and a text field there would
+// raise the phone's keyboard before anything was asked (C47).
+// U+00D7, not the prettier U+2715: that one renders as an empty box on
+// Android, which is how SlidePanel's mark was found.
+inline QPushButton* closeMark(QDialog* dialog)
+{
+    auto* mark = new QPushButton(QString(QChar(0x00D7)), dialog);
+    mark->setFixedSize(32, 32);
+    mark->setCursor(Qt::PointingHandCursor);
+    mark->setToolTip(QObject::tr("Close"));
+    QObject::connect(mark, &QPushButton::clicked, dialog, &QDialog::reject);
+    return mark;
+}
 
 // Paints a bottom sheet's rounded background (UI_SPEC.md C33).
 //

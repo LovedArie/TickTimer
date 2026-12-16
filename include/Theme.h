@@ -60,6 +60,20 @@ inline QColor deep(const QColor& c)
     return QColor::fromHslF(h, qMin(s, 0.55f), 0.30f);
 }
 
+// A chip of a short choice (UI_SPEC C55): a button with the property
+// "choice" set to true, filled green while it is the chosen one. It is not
+// in the application's sheet, so a surface that has chips must set this one.
+inline QString choiceChips()
+{
+    return QStringLiteral(
+        "QPushButton[choice=\"true\"] { background:#FFFFFF;"
+        "  border:1px solid %1; border-radius:9px; padding:4px 2px;"
+        "  color:%2; font-weight:600; }"
+        "QPushButton[choice=\"true\"]:checked { background:%3;"
+        "  border-color:%3; color:white; }")
+        .arg(line().name(), inkSoft().name(), focus().name());
+}
+
 // The stylesheet, optionally in its NARROW variant.
 //
 // `compact` used to do one job — take padding OFF the controls whose padding

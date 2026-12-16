@@ -375,12 +375,6 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     deleteBtn->setObjectName("danger");
     deleteBtn->setCursor(Qt::PointingHandCursor);
 
-    // C65: these are in the phone's sheet, so its "More" screen hides them.
-    m_inTheSheet = {timeCaption, m_time, m_timeWhy, m_reservedLine,
-                    moveCaption, m_note, deleteBtn};
-    for (QPushButton* nudge : m_moveButtons)
-        m_inTheSheet.append(nudge);
-
     layout->addLayout(headRow);
     layout->addWidget(m_plannedLine);
     layout->addWidget(m_reservedLine);
@@ -428,7 +422,9 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
            "or stop the rule, from the activity it belongs to. Deleting one "
            "of the blocks skips just that date."));
     connect(repeatCombo, &QComboBox::currentIndexChanged, this,
-            [this](int index) { applyRepeatChoice(Task::Repeat(index)); });
+            [this](int index) {
+                applyRepeat(m_data, m_eventId, Task::Repeat(index));
+            });
     repeatRow->addWidget(repeatCombo);
     repeatRow->addStretch(1);
     layout->addWidget(repeatCaption);
@@ -452,7 +448,6 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     connect(m_moveOrSwapBtn, &QPushButton::clicked, this,
             [this]() { done(MoveOrSwap); });
     layout->addWidget(m_moveOrSwapBtn, 0, Qt::AlignLeft);
-    m_inTheSheet.append(m_moveOrSwapBtn);
     layout->addWidget(deleteBtn, 0, Qt::AlignLeft);
 
     auto* scroll = new QScrollArea(this);
@@ -611,7 +606,7 @@ void EventDialog::refresh()
     const QString inside = m_data->reservedNotice(
         e->date, e->plannedStartMinutes, e->plannedEndMinutes);
     m_reservedLine->setText(inside);
-    m_reservedLine->setVisible(!inside.isEmpty() && !m_restOnly);
+    m_reservedLine->setVisible(!inside.isEmpty());
 
     // Enable each nudge only if the landing spot is free — the UI makes
     // illegal moves unreachable; the domain makes them impossible.
@@ -624,30 +619,8 @@ void EventDialog::refresh()
             newStart + length, e->id));
     }
 
-    stats::Totals t = stats::eventTotals(*e);
     const bool trackingThis = m_tracker->isTrackingEvent(m_eventId);
-    if (trackingThis) {
-        // The live, uncommitted second goes to the bucket matching the CURRENT
-        // state — three-way, not an `else` that would dump distracted time into
-        // break (the same trap eventTotals had).
-        const qint64 live = m_tracker->liveSeconds();
-        switch (m_tracker->state()) {
-        case TrackerService::State::Focusing:   t.focusSeconds      += live; break;
-        case TrackerService::State::OnBreak:    t.breakSeconds      += live; break;
-        case TrackerService::State::Distracted: t.distractedSeconds += live; break;
-        case TrackerService::State::Idle:       break; // not tracking; no add
-        }
-    }
-
-    m_pva->setValues(t.focusSeconds, t.breakSeconds, t.distractedSeconds,
-                     e->plannedSeconds());
-    m_legend->setText(
-        QStringLiteral("%1 focused · %2 on break · %3 distracted · %4 untracked")
-            .arg(stats::formatSeconds(t.focusSeconds),
-                 stats::formatSeconds(t.breakSeconds),
-                 stats::formatSeconds(t.distractedSeconds),
-                 stats::formatSeconds(
-                     qMax<qint64>(0, e->plannedSeconds() - t.total()))));
+    showProgress(*e, *m_tracker, m_pva, m_legend);
 
     const bool live = m_tracker->canTrackNow(m_eventId);
     if (!trackingThis) {
@@ -699,7 +672,7 @@ void EventDialog::refresh()
 
 void EventDialog::setOffersMove(bool on)
 {
-    m_moveOrSwapBtn->setVisible(on && !m_restOnly);
+    m_moveOrSwapBtn->setVisible(on);
 }
 
 QDialog* EventDialog::makeFor(AppData* data, TrackerService* tracker,
@@ -724,15 +697,32 @@ QDialog* EventDialog::makeFor(AppData* data, TrackerService* tracker,
     return dialog;
 }
 
-void EventDialog::showOnlyTheRest()
+void EventDialog::showProgress(const Event& e, const TrackerService& tracker,
+                               PvaBar* bar, QLabel* numbers)
 {
-    m_restOnly = true;
-    setWindowTitle(tr("More"));
-    // A hidden widget takes no room in its layout, so the screen closes up
-    // around what is left. They are hidden, not deleted: refresh() still
-    // writes to them, and writing to a hidden label costs nothing.
-    for (QWidget* w : std::as_const(m_inTheSheet))
-        w->hide();
+    stats::Totals t = stats::eventTotals(e);
+    if (tracker.isTrackingEvent(e.id)) {
+        // The live, uncommitted second goes to the bucket matching the CURRENT
+        // state — three-way, not an `else` that would dump distracted time into
+        // break (the same trap eventTotals had).
+        const qint64 live = tracker.liveSeconds();
+        switch (tracker.state()) {
+        case TrackerService::State::Focusing:   t.focusSeconds      += live; break;
+        case TrackerService::State::OnBreak:    t.breakSeconds      += live; break;
+        case TrackerService::State::Distracted: t.distractedSeconds += live; break;
+        case TrackerService::State::Idle:       break; // not tracking; no add
+        }
+    }
+
+    bar->setValues(t.focusSeconds, t.breakSeconds, t.distractedSeconds,
+                   e.plannedSeconds());
+    numbers->setText(
+        QStringLiteral("%1 focused · %2 on break · %3 distracted · %4 untracked")
+            .arg(stats::formatSeconds(t.focusSeconds),
+                 stats::formatSeconds(t.breakSeconds),
+                 stats::formatSeconds(t.distractedSeconds),
+                 stats::formatSeconds(
+                     qMax<qint64>(0, e.plannedSeconds() - t.total()))));
 }
 
 QString EventDialog::trackingClosedReason(const Event& e,
@@ -968,7 +958,7 @@ void EventDialog::rebuildSegmentList()
 }
 
 // ---------------------------------------------------------------------------
-// applyRepeatChoice — "repeat this block" as ONE domain action.
+// applyRepeat — "repeat this block" as ONE domain action.
 //
 // It lives here as a named method rather than inside the lambda above
 // because it makes three different decisions depending on what exists
@@ -984,16 +974,26 @@ void EventDialog::rebuildSegmentList()
 // The seed deliberately starts at THIS block's date, so the block you are
 // looking at becomes the first occurrence rather than a stray extra one.
 // ---------------------------------------------------------------------------
-void EventDialog::applyRepeatChoice(Task::Repeat repeat)
+void EventDialog::applyRepeat(AppData* data, const QString& eventId,
+                              Task::Repeat repeat)
 {
-    const Event* e = m_data->eventById(m_eventId);
+    const Event* e = data->eventById(eventId);
     if (!e)
         return;
     const QString existingId = e->scheduleId;
 
     if (repeat == Task::Repeat::None) {
-        if (!existingId.isEmpty())
-            m_data->removeSchedule(existingId, QDate::currentDate());
+        if (existingId.isEmpty())
+            return;
+        // removeSchedule withdraws every untouched block from today on, and
+        // the one being looked at can be one of them. "Does not repeat" is
+        // not "delete", so it is put back, inside one Batch: no screen ever
+        // sees the moment when it is missing and closes.
+        const Event before = *e; // a copy: the row may be erased below
+        AppData::Batch batch(*data);
+        data->removeSchedule(existingId, QDate::currentDate());
+        if (!data->eventById(eventId))
+            data->restoreEvent(before); // it drops the link to the old rule
         return;
     }
 
@@ -1007,7 +1007,7 @@ void EventDialog::applyRepeatChoice(Task::Repeat repeat)
     // replaces.
     sched.title        = e->title;
     if (sched.activityId.isEmpty() && sched.title.trimmed().isEmpty())
-        if (const Task* t = m_data->taskById(e->taskId))
+        if (const Task* t = data->taskById(e->taskId))
             sched.title = t->title;
     sched.startDate    = e->date;
     sched.startMinutes = e->plannedStartMinutes;
@@ -1015,7 +1015,7 @@ void EventDialog::applyRepeatChoice(Task::Repeat repeat)
     sched.repeat       = repeat;
 
     if (existingId.isEmpty()) {
-        const QString id = m_data->addSchedule(sched);
+        const QString id = data->addSchedule(sched);
         if (id.isEmpty())
             return; // the domain refused (nameless block); leave things be
         // Adopt this block as the rule's first occurrence instead of letting
@@ -1023,14 +1023,28 @@ void EventDialog::applyRepeatChoice(Task::Repeat repeat)
         // duplicate anyway, but then the block you were looking at would not
         // belong to the rule you just made, and stopping the rule later would
         // leave it behind.
-        m_data->adoptEventIntoSchedule(m_eventId, id);
-        m_data->syncSchedules(QDate::currentDate());
+        data->adoptEventIntoSchedule(eventId, id);
+        data->syncSchedules(QDate::currentDate());
         return;
     }
 
-    if (const Schedule* current = m_data->scheduleById(existingId)) {
+    if (const Schedule* current = data->scheduleById(existingId)) {
         Schedule edited = *current; // keep its end date and its skips
         edited.repeat = repeat;
-        m_data->updateSchedule(edited, QDate::currentDate());
+        // The same care as above: the edit withdraws the untouched blocks
+        // from today on and makes them again, with new ids and no note. The
+        // block being looked at keeps its place; its new twin goes.
+        const Event before = *e;
+        AppData::Batch batch(*data);
+        data->updateSchedule(edited, QDate::currentDate());
+        if (data->eventById(eventId))
+            return;
+        QString twin;
+        for (const Event* other : data->eventsOn(before.date))
+            if (other->scheduleId == existingId)
+                twin = other->id;
+        if (!twin.isEmpty())
+            data->removeEvent(twin);
+        data->restoreEvent(before);
     }
 }

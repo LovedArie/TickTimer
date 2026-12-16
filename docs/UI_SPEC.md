@@ -403,7 +403,7 @@ removed.
 | **C52** | **The header is one line.** What the pop-up is about on the left (a colour dot and a name, or a title), the close mark on the right. No instruction sentences. A sheet also has a small grey handle mark, centred above the header. The handle is a mark and nothing else: a sheet is closed by the close mark, the Back key or the chevron, never by a drag | P1 |
 | **C53** | **Spacing is C34's** on every pop-up: 16 at the sides, 12 between groups, 8 inside a group. No row stretches | P1 |
 | **C54** | **One full-width button at the bottom**, 48 high, for the one thing most taps are for. No Cancel on a phone (C46). The other actions are quiet buttons in one row above it. **One exception, by the owner: the Planned block**, where the big button is above the quiet ones (C61) | P1 |
-| **C55** | **Choices are chips, hours are tiles.** A choice among five or fewer is a row of chips, not a drop-down. An hour is a tile with the pad (C37 to C39). A date is a row that opens the calendar sheet (C58) | P1 |
+| **C55** | **Choices are chips, hours are tiles.** A choice among five or fewer is a row of chips, not a drop-down. The chosen chip is filled green with white text. An hour is a tile with the pad (C37 to C39). A date is a row that opens the calendar sheet (C58) | P1 |
 | **C56** | **A menu is an action sheet.** A long press opens a sheet over a dimmed page: the item's name, then one full-width row per action, 56 high, then **Cancel**. A row that deletes is red and is the last action. A tap on the dimmed page cancels. It has no close mark: Cancel is the way out. **On the calendar a long press does not open it** (C68) | P1 |
 | **C57** | **A question is a message sheet.** One sentence, the safe answer as the full-width button, the other answers quiet above it. It replaces the stock message box. **For its first 0.6 seconds its answers do nothing**, so a second quick tap meant for the surface before it cannot answer it (amended 2026-12-16) | P1 |
 | **C58** | **The calendar is one sheet**, used wherever a date is picked: the month, a quiet "No date" where no date is an answer, one full-width button | P1 |
@@ -476,7 +476,7 @@ look").
 | Id | Rule | Phase |
 |---|---|---|
 | **C71** | **It is a full-screen pop-up with the look of C60**: the header of C52 (the dot, the block's name, the close mark) which stays in place while the rest scrolls, then three white cards. It has no big button, because every change there is applied at once and there is nothing left to save | P1 |
-| **C72** | **The first card has two rows**, each 56 high with its value at the right. **Repeats** opens an action sheet of the five choices. "Does not repeat", on a block that repeats, asks first (C57), because it removes the later blocks. **Linked task** opens the full list of open tasks (C42, tasks only); when a task is linked it opens an action sheet instead, **Choose another task** and **Unlink**. Unlink is not offered when the task is the block's only name | P1 |
+| **C72** | **The first card has two rows**, each 56 high with its value at the right. **Repeats** opens an action sheet of the five choices. "Does not repeat", on a block that repeats, asks first (C57), because it removes the other blocks from today on that have no tracked time. **The block that is open always stays**, with its note, whatever is chosen. **Linked task** opens the full list of open tasks (C42, tasks only); when a task is linked it opens an action sheet instead, **Choose another task** and **Unlink**. Unlink is not offered when the task is the block's only name | P1 |
 | **C73** | **The second card is the plan against the actual**: the bar, the line of numbers under it, the state in one line, and two quiet buttons side by side, **Break** and **Distracted**. They are greyed when the block's time is not now. Focus and Stop are the sheet's big button and are not repeated | P1 |
 | **C74** | **The third card is the tracked time**: a row for each piece of it, 56 high, with a mark to remove it, and a last row, **Add tracked time**. That row opens a bottom sheet: three chips (Focus, Break, Distracted), the hour tiles (C37), set to the block's hours, and one button, **Add**. An end that is not after the start is refused in one red line | P1 |
 
@@ -488,8 +488,8 @@ second place to change one fact.
 *Why a screen of its own in the code.* The "More" screen was the desktop's
 dialog with everything the sheet shows hidden. A look for the phone in that class would
 put an "is this a phone" question beside every widget of the dialog a desktop
-uses. Rejected for that reason. The two share the one rule that is more than
-a call to the planner: what choosing a repeat does.
+uses. Rejected for that reason. The two share what is more than a call to
+the planner: what choosing a repeat does, and the numbers beside the bar.
 
 *Why a double tap, and not a long press.* On the calendar a hold of one
 second lifts a block so a finger can carry it, and a hold on a free slot
@@ -585,4 +585,5 @@ Quick capture is slice 5's (backlog F24) and takes the form there.
 | C66 | While a block is being tracked, a grey line above the button says Focusing, On a break or Distracted |
 | C56 | Only the action sheet dims the page. It is one window as large as the screen, clear at the top and dimmed, with the sheet at its bottom edge: a window that is itself the dimmed area is the only way a tap there can reach it. The other sheets do not dim |
 | C58 | The calendar sheet is built and tested, and nothing opens it yet. Due date and the reserve form take it in step 4 |
+| C72 | The open block staying is a correction to a desktop too, because the two share the rule. Until now "Does not repeat" deleted the very block it was chosen on, when that block was today or later and had no tracked time, and changing Weekly to Daily replaced it with a new one without its note |
 | C70 | In Compare a block is deleted after the question and there is no bar: the bar belongs to the window behind that screen. A desktop's dialog still deletes at once, with no bar (C67); its Undo is on the branch `worktree-occurrence-scope` |

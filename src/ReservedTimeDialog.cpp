@@ -215,20 +215,15 @@ ReservedForm::ReservedForm(const ReservedTime& seed,
 
     // This widget's own sheet. The property selectors keep it to the chips
     // and rows made here; the hours control brings its own.
-    setStyleSheet(QStringLiteral(
-        "QPushButton[choice=\"true\"] { background:#FFFFFF;"
-        "  border:1px solid %1; border-radius:9px; padding:4px 2px;"
-        "  color:%2; font-weight:600; }"
-        "QPushButton[choice=\"true\"]:checked { background:%3;"
-        "  border-color:%3; color:white; }"
+    setStyleSheet(theme::choiceChips() + QStringLiteral(
         "QPushButton[dateRow=\"true\"] { background:#FFFFFF;"
         "  border:1px solid %1; border-radius:9px; padding:4px 12px;"
         "  text-align:left; font-weight:600; }"
         "QPushButton#reservedUntilClear { padding:4px 0; text-align:center;"
         "  color:%2; }"
-        "QLabel#reservedWhy { color:%4; }")
+        "QLabel#reservedWhy { color:%3; }")
         .arg(theme::line().name(), theme::inkSoft().name(),
-             theme::focus().name(), theme::danger().name()));
+             theme::danger().name()));
 
     syncRepeat();
 }

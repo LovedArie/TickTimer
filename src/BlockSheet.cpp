@@ -1,6 +1,7 @@
 #include "BlockSheet.h"
 
 #include "AppData.h"
+#include "BlockMoreScreen.h"
 #include "EventDialog.h"
 #include "Sheets.h"
 #include "Theme.h"
@@ -408,10 +409,9 @@ void BlockSheet::openMore()
 {
     // C65: the rest, full screen, over this sheet. open(), never exec()
     // (UX-3). Its parent is this sheet, so it cannot outlive it.
-    auto* rest = new EventDialog(m_data, m_tracker, m_eventId, this);
+    auto* rest = new BlockMoreScreen(m_data, m_tracker, m_eventId, this);
     rest->setObjectName(QStringLiteral("blockMoreScreen"));
     rest->setAttribute(Qt::WA_DeleteOnClose);
-    rest->showOnlyTheRest();
     rest->open();
 }
 

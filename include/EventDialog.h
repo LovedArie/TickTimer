@@ -13,7 +13,7 @@
 // live your block, and the mini bar keeps growing on the agenda.
 // ---------------------------------------------------------------------------
 
-#include "Task.h" // Task::Repeat — applyRepeatChoice speaks the app-wide
+#include "Task.h" // Task::Repeat — applyRepeat speaks the app-wide
                   // recurrence vocabulary, not one of its own
 
 #include <QDialog>
@@ -57,10 +57,17 @@ public:
                             const QString& eventId, bool offersMove,
                             QWidget* parent);
 
-    // UI_SPEC C65: on a phone this dialog is the "More" screen behind the
-    // sheet. What the sheet already shows (the hours, the note, Delete,
-    // Move) is hidden here, so one fact is never edited in two places.
-    void showOnlyTheRest();
+    // "Repeat this block", as one action: make, edit or stop the rule behind
+    // it. Shared with the phone's "More" screen, so the two cannot answer
+    // differently. Stopping keeps the block itself.
+    static void applyRepeat(AppData* data, const QString& eventId,
+                            Task::Repeat repeat);
+
+    // The bar and the line of numbers under it, with the seconds of the
+    // running timer counted in. Shared with the "More" screen too.
+    static void showProgress(const struct Event& e,
+                             const TrackerService& tracker, PvaBar* bar,
+                             QLabel* numbers);
 
     // Why a block cannot be tracked now: "tracking opens at 9:00 AM", or
     // "this block has passed". Said once, for this dialog and the sheet.
@@ -80,11 +87,6 @@ private slots:
 
 private:
     void rebuildSegmentList(); // the tracked-time editor rows (item 2)
-    // v31 — "repeat this block" as one domain action: create, edit or stop
-    // the Schedule behind it. A named method rather than a lambda inside the
-    // connect, because it branches three ways on what already exists and a
-    // control panel should not hide that in a signal wiring.
-    void applyRepeatChoice(Task::Repeat repeat);
 
     AppData*        m_data;
     TrackerService* m_tracker;
@@ -121,9 +123,6 @@ private:
     QPushButton* m_distractedBtn = nullptr;
     QPushButton* m_stopBtn  = nullptr;
     QPushButton* m_moveOrSwapBtn = nullptr; // hidden unless a page offers it
-    // C65: what showOnlyTheRest() hides. Collected as it is built.
-    QVector<QWidget*> m_inTheSheet;
-    bool m_restOnly = false;
     QVector<QPushButton*> m_moveButtons; // ▲1h ▲30m 30m▼ 1h▼
     bool m_updatingUi = false; // guards against signal feedback loops
 };

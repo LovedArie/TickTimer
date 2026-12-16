@@ -6,8 +6,8 @@
 // Description, its hours, three quiet buttons, a "More" row and one big
 // button. It is what a tap on a block is usually for. Everything else the
 // desktop's dialog holds (repeats, the bar, the tracked-time editor, the
-// linked task) is one row away: "More" opens EventDialog full screen,
-// showing only the rest.
+// linked task) is one row away: "More" opens BlockMoreScreen,
+// full screen, with only the rest.
 //
 // Like EventDialog it is a THIN shell and holds no truth of its own: every
 // control forwards to AppData or TrackerService, and refresh() re-reads the

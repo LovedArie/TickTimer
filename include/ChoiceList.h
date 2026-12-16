@@ -24,6 +24,7 @@
 #include <functional>
 
 class AppData;
+class QDialog;
 struct Activity;
 struct Category;
 struct Task;
@@ -40,6 +41,18 @@ using TaskFn     = std::function<void(const Task&, const Category&)>;
 // that contain it; an empty needle keeps everything.
 void forEach(const AppData& data, const QString& needle,
              const ActivityFn& onActivity, const TaskFn& onTask);
+
+// What a list offers: everything a block can be, or the open tasks alone.
+enum class Kinds { All, TasksOnly };
+
+// The full list as a screen of its own (C42), with a search field. A row
+// calls `picked` and the screen closes; closing it any other way calls
+// nothing. It is a child of `owner`, so it cannot outlive it, and neither
+// can the callback. Already open when it is returned.
+QDialog* openScreen(QWidget* owner, const AppData* data, const QString& title,
+                    Kinds kinds,
+                    const std::function<void(const QString& id,
+                                             bool isTask)>& picked);
 } // namespace choices
 
 class ChoiceList : public QListWidget
@@ -50,7 +63,8 @@ public:
     // The grey text at the right of a task row ("task, due Dec 16").
     static constexpr int kTailRole = Qt::UserRole + 2;
 
-    explicit ChoiceList(const AppData* data, QWidget* parent = nullptr);
+    explicit ChoiceList(const AppData* data, QWidget* parent = nullptr,
+                        choices::Kinds kinds = choices::Kinds::All);
 
     // Keep only the rows whose name contains this text. Search results are
     // one flat list; an empty text brings the life areas' names back.
@@ -68,6 +82,7 @@ private:
     void onItemClicked(QListWidgetItem* item);
 
     const AppData* m_data;
+    const choices::Kinds m_kinds;
     QString m_filter;
     // C50. What the last touch on the list was. It starts true so a click
     // that no touch produced (a test, a keyboard) is believed.

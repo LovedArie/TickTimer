@@ -829,3 +829,52 @@ two layouts. `UI_SPEC.md` C61, C64, C66.
   the `new` keeps the owner readable in one place.
 - **The cost.** With the keyboard up, the big button scrolls with the rest
   instead of staying in view. Nobody starts a timer while typing a note.
+
+## The "More" screen gets the look (2026-12-16)
+
+**What was built.** The screen behind "More" is a surface of its own:
+`BlockMoreScreen`. A header that stays, and three white cards: what the
+block belongs to, the plan against the actual, the tracked time.
+`UI_SPEC.md` C71 to C74.
+
+**A bug found on the way.** "Does not repeat" deleted the block it was
+chosen on. Stopping a rule removes its future blocks that nothing has
+happened to, and the open block is often one of them. Changing Weekly to
+Daily did a quieter version: it replaced the open block with a new one,
+without its note. Both are corrected for the desktop too, because the two
+surfaces share the function. (`EventDialog::applyRepeat`)
+
+**What to look at.**
+
+- **A destructor that sends the signal.** The correction removes the block
+  and puts it back. If the screens heard about the moment between, they
+  would see no block and close. `AppData::Batch` is an object whose
+  constructor says "hold the signal" and whose destructor says "send it
+  once". It is declared before the first change and destroyed at the end of
+  the scope, on every way out, including the early `return`.
+- **A value several lambdas share.** The sheet that adds tracked time has
+  three chips and one Add button, and all four must agree on which kind is
+  chosen, after the function that made them has returned. A
+  `std::shared_ptr` counts its owners: each lambda holds a copy of the
+  pointer, and the last one destroyed frees the value. Qt's parent and child
+  rule does not apply here, because the value is not a `QObject`.
+  (`BlockMoreScreen::openAddTime`)
+- **A row that paints itself.** A label that does not wrap reports its whole
+  text as its smallest width, so a long task name would push the screen past
+  the phone's edge. `ValueRow` overrides `paintEvent` and cuts the value to
+  the room there is.
+- **Midnight is two things.** A block's end of 1440 minutes is midnight at
+  the end of its day. A clock can only say 00:00, which is the start of the
+  day. Turned into a moment without care, an hour of work became minus
+  twenty-three hours, and the planner refused it. (`momentOn`)
+- **Static members as shared rules.** `showProgress` and `applyRepeat` need
+  nothing from a dialog, so they are `static`: they have no `this`, and say
+  in their parameters everything they touch. That is what let a second
+  surface use them.
+- **A style rule is only as wide as the sheet it is in.** The three chips
+  carried the property that the fixed-hours form's chips carry, but the rule
+  that paints it was written inside that form. On the phone, all three
+  looked the same and nothing said which one was chosen. The tests passed,
+  because they asked `isChecked()`. The rule is now one function that both
+  surfaces call, and the test reads the painted colour.
+  (`theme::choiceChips`)

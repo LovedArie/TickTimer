@@ -605,6 +605,9 @@ On the phone. A test cannot judge any of these.
 - [ ] **Rename**: a small sheet with one field and the keyboard. Save: the block's text changes; the activity keeps its name.
 - [ ] **Move**: the sheet closes and the planner's move banner appears.
 - [ ] **Delete**: the sheet "Delete this block?" rises over this one. Keep returns to the Planned block. Delete removes the block, closes both, and the corner bar offers **Undo**. Two quick taps on Delete leave the question on the screen.
-- [ ] **More**: a full screen with Repeats, the bar, the tracking buttons, tracked time and the linked task. It has no hours, no note and no Delete. Back returns to the sheet.
+- [ ] **More**: a full screen with the block's name and a close mark at the top, which stay while the rest scrolls, then three white cards. Back returns to the sheet.
+- [ ] More, **Repeats**: a sheet with five choices. Weekly, then Daily: the screen stays open and the row says so. **Does not repeat** asks; after **Stop repeating** this block is still on the calendar and the later ones are gone.
+- [ ] More, **Linked task**: the list shows tasks only. Choose one; the row shows its name, cut with dots when it is long. Tap the row again: Choose another task, Unlink.
+- [ ] More, **Add tracked time**: a sheet with three chips (Focus is filled green, and the fill follows your tap), the hour tiles and Add. The new row appears, and its mark removes it.
 - [ ] On a block whose time is now: the big button says **Focus**. Tap it: it says **Stop**, with **Break** beside it. Tap Break: the small button says **Focus**. Tap Stop: one button again.
 - [ ] On a block later today: the big button is grey and a line says when tracking opens.
