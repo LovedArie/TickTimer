@@ -349,6 +349,15 @@ Pomodoro phase ending, and the morning check-in all arrive as real Android
 notifications — heads-up banner, sound, on the lock screen — **with the app
 closed and the phone asleep**. They survive a reboot and a re-install.
 
+**Built without Qt Multimedia, always** (2026-12-16). The notification sound is
+Android's own (`AndroidNotifier`), so the module never plays anything here. It
+still puts
+CAMERA, RECORD_AUDIO, BLUETOOTH and MODIFY_AUDIO_SETTINGS on the app, because
+Qt adds a module's permissions to the manifest by itself, and 9 MB of FFmpeg.
+`CMakeLists.txt` does not look for it on Android, even when the kit has it.
+Check before an APK goes out: `aapt2 dump permissions <apk>` names no camera
+and no microphone.
+
 **One permission prompt, on first launch.** Android has required apps to ask
 before notifying since Android 13. A couple of seconds after the app opens
 you will be asked once. Say yes; there is no second chance from inside the

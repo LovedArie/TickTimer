@@ -30,7 +30,11 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Test Network)
 # Sound is optional equipment (v19.8): with Qt Multimedia the app plays
 # real chimes from resources; without it, Windows' own winmm plays them;
 # failing both, it beeps. A missing module must cost sound, never builds.
-find_package(Qt6 QUIET COMPONENTS Multimedia)
+# Never on Android, even when the kit has it: the module's own list of
+# permissions puts CAMERA and RECORD_AUDIO on the app (docs/ANDROID.md).
+if(NOT ANDROID)
+    find_package(Qt6 QUIET COMPONENTS Multimedia)
+endif()
 
 # The sound tier as an INTERFACE library (v19.9.1 — the owner's Windows
 # build taught the lesson: Shell.cpp is compiled into THREE targets,
