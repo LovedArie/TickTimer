@@ -6492,6 +6492,24 @@ private slots:
         QCOMPARE(mainOf(live)->text(), QStringLiteral("Focus"));
         QVERIFY(mainOf(live)->isEnabled());
         QVERIFY(mainOf(live)->height() >= 48);
+        // C61: the hours, the big button, More, then the quiet row.
+        {
+            const auto topOf = [&live](QWidget* w) {
+                return w->mapTo(&live, QPoint(0, 0)).y();
+            };
+            QWidget* rename = nullptr;
+            for (QPushButton* b : live.findChildren<QPushButton*>())
+                if (b->property("blockAction").toString()
+                    == QLatin1String("rename"))
+                    rename = b;
+            QWidget* more = live.findChild<QPushButton*>(
+                QStringLiteral("blockMore"));
+            QVERIFY(rename && more);
+            QVERIFY(topOf(live.findChild<TimeRangeEdit*>())
+                    < topOf(mainOf(live)));
+            QVERIFY(topOf(mainOf(live)) < topOf(more));
+            QVERIFY(topOf(more) < topOf(rename));
+        }
         QVERIFY(secondOf(live)->isHidden());
         QVERIFY(stateOf(live)->isHidden());
 

@@ -144,15 +144,60 @@ BlockSheet::BlockSheet(AppData* data, TrackerService* tracker,
     hoursGroup->addWidget(m_why);
     column->addLayout(hoursGroup);
 
+    // ---- C66: the big button, and what it says when it cannot be pressed ----
+    // Under the hours, above the quiet buttons: the owner's order (C61).
+    m_stateLine = new QLabel(body);
+    m_stateLine->setObjectName(QStringLiteral("blockStateLine"));
+    m_stateLine->setWordWrap(true);
+    m_stateLine->setStyleSheet(
+        QStringLiteral("color:%1;").arg(theme::inkSoft().name()));
+    m_stateLine->hide();
+    column->addWidget(m_stateLine);
+
+    auto* bottom = new QHBoxLayout;
+    bottom->setSpacing(8);
+    m_secondBtn = new QPushButton(body);
+    m_secondBtn->setObjectName(QStringLiteral("quiet"));
+    m_secondBtn->setProperty("blockAction", QStringLiteral("second"));
+    m_secondBtn->setCursor(Qt::PointingHandCursor);
+    m_secondBtn->setMinimumHeight(kTarget);
+    m_secondBtn->hide();
+    m_mainBtn = new QPushButton(body);
+    m_mainBtn->setObjectName(QStringLiteral("blockMain"));
+    m_mainBtn->setCursor(Qt::PointingHandCursor);
+    m_mainBtn->setStyleSheet(QStringLiteral(
+        "QPushButton { background:%1; border:none; border-radius:9px;"
+        "  color:white; font-weight:700; min-height:%2px; }"
+        "QPushButton:disabled { background:#C9D6D1; color:white; }")
+        .arg(theme::focus().name()).arg(kTarget));
+    bottom->addWidget(m_secondBtn, 1);
+    bottom->addWidget(m_mainBtn, 2);
+    column->addLayout(bottom);
+
+    // ---- C65: More ----------------------------------------------------------
+    auto* moreBtn = new QPushButton(tr("More"), body);
+    moreBtn->setObjectName(QStringLiteral("blockMore"));
+    moreBtn->setCursor(Qt::PointingHandCursor);
+    // The height is in the style sheet, not in setMinimumHeight(): once a
+    // widget has a sheet of its own, the sheet's box decides its minimum,
+    // and a minimum set by hand is overwritten when the style is applied.
+    moreBtn->setStyleSheet(QStringLiteral(
+        "QPushButton { background:#FFFFFF; border:1px solid %1;"
+        "  border-radius:10px; color:%2; text-align:left; padding:0px 12px;"
+        "  min-height:%3px; }")
+        .arg(theme::line().name(), theme::ink().name()).arg(kTarget - 2));
+    connect(moreBtn, &QPushButton::clicked, this, &BlockSheet::openMore);
+    column->addWidget(moreBtn);
+
     // ---- C64: Rename, Move, Delete ------------------------------------------
-    m_actions = new QWidget(body);
+    auto* actions = new QWidget(body);
     {
-        auto* row = new QHBoxLayout(m_actions);
+        auto* row = new QHBoxLayout(actions);
         row->setContentsMargins(0, 0, 0, 0);
         row->setSpacing(8);
-        QPushButton* renameBtn = quietButton(tr("Rename"), "rename", m_actions);
-        m_moveBtn = quietButton(tr("Move"), "move", m_actions);
-        QPushButton* deleteBtn = quietButton(tr("Delete"), "delete", m_actions);
+        QPushButton* renameBtn = quietButton(tr("Rename"), "rename", actions);
+        m_moveBtn = quietButton(tr("Move"), "move", actions);
+        QPushButton* deleteBtn = quietButton(tr("Delete"), "delete", actions);
         deleteBtn->setStyleSheet(
             QStringLiteral("color:%1;").arg(theme::danger().name()));
         m_moveBtn->hide(); // until a page says it can honour it
@@ -178,22 +223,7 @@ BlockSheet::BlockSheet(AppData* data, TrackerService* tracker,
         connect(deleteBtn, &QPushButton::clicked,
                 this, &BlockSheet::askDelete);
     }
-    column->addWidget(m_actions);
-
-    // ---- C65: More ----------------------------------------------------------
-    auto* moreBtn = new QPushButton(tr("More"), body);
-    moreBtn->setObjectName(QStringLiteral("blockMore"));
-    moreBtn->setCursor(Qt::PointingHandCursor);
-    // The height is in the style sheet, not in setMinimumHeight(): once a
-    // widget has a sheet of its own, the sheet's box decides its minimum,
-    // and a minimum set by hand is overwritten when the style is applied.
-    moreBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background:#FFFFFF; border:1px solid %1;"
-        "  border-radius:10px; color:%2; text-align:left; padding:0px 12px;"
-        "  min-height:%3px; }")
-        .arg(theme::line().name(), theme::ink().name()).arg(kTarget - 2));
-    connect(moreBtn, &QPushButton::clicked, this, &BlockSheet::openMore);
-    column->addWidget(moreBtn);
+    column->addWidget(actions);
 
     auto* scroll = new FitScrollArea(this);
     scroll->setObjectName(QStringLiteral("blockScroll"));
@@ -208,34 +238,6 @@ BlockSheet::BlockSheet(AppData* data, TrackerService* tracker,
     makeTouchScrollable(scroll);
     layout->addWidget(scroll, 1);
 
-    // ---- C66: the big button, and what it says when it cannot be pressed ----
-    m_stateLine = new QLabel(this);
-    m_stateLine->setObjectName(QStringLiteral("blockStateLine"));
-    m_stateLine->setWordWrap(true);
-    m_stateLine->setStyleSheet(
-        QStringLiteral("color:%1;").arg(theme::inkSoft().name()));
-    m_stateLine->hide();
-    layout->addWidget(m_stateLine);
-
-    auto* bottom = new QHBoxLayout;
-    bottom->setSpacing(8);
-    m_secondBtn = new QPushButton(this);
-    m_secondBtn->setObjectName(QStringLiteral("quiet"));
-    m_secondBtn->setProperty("blockAction", QStringLiteral("second"));
-    m_secondBtn->setCursor(Qt::PointingHandCursor);
-    m_secondBtn->setMinimumHeight(kTarget);
-    m_secondBtn->hide();
-    m_mainBtn = new QPushButton(this);
-    m_mainBtn->setObjectName(QStringLiteral("blockMain"));
-    m_mainBtn->setCursor(Qt::PointingHandCursor);
-    m_mainBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background:%1; border:none; border-radius:9px;"
-        "  color:white; font-weight:700; min-height:%2px; }"
-        "QPushButton:disabled { background:#C9D6D1; color:white; }")
-        .arg(theme::focus().name()).arg(kTarget));
-    bottom->addWidget(m_secondBtn, 1);
-    bottom->addWidget(m_mainBtn, 2);
-    layout->addLayout(bottom);
     connect(m_mainBtn, &QPushButton::clicked, this, &BlockSheet::pressMain);
     connect(m_secondBtn, &QPushButton::clicked,
             this, &BlockSheet::pressSecond);

@@ -811,3 +811,21 @@ never asked how soon.
 - **A small value captured by copy.** `QElapsedTimer` is only the moment it
   was started. Each lambda keeps its own, so there is nothing to own or to
   free. (`sheets::ask`)
+
+## The big button changes places (2026-12-16)
+
+**What was built.** On the Planned block's sheet the big button is under the
+hours, and Rename, Move and Delete are the last row. The owner chose it from
+two layouts. `UI_SPEC.md` C61, C64, C66.
+
+**What to look at.**
+
+- **A layout's order is the order of the `addWidget` calls.** The move is
+  mostly blocks of the constructor in a new order. (`src/BlockSheet.cpp`)
+- **The parent had to change too.** The big button used to be a child of the
+  sheet, below the part that scrolls. It is now inside that part, so it is
+  built with `body` as its parent. A layout gives its widgets to the widget
+  the layout is on, so it would have been re-parented anyway; saying it at
+  the `new` keeps the owner readable in one place.
+- **The cost.** With the keyboard up, the big button scrolls with the rest
+  instead of staying in view. Nobody starts a timer while typing a note.

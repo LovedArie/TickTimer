@@ -596,7 +596,7 @@ On the phone. A test cannot judge any of these.
 
 - [ ] A sheet rises from the bottom, as tall as its content. It does not scroll. The calendar is visible above it.
 - [ ] Opening it does not raise the keyboard.
-- [ ] Top to bottom: the dot and the name, Description, the two hour tiles, the four step buttons, Rename / Move / Delete, More, the big button.
+- [ ] Top to bottom: the dot and the name, Description, the two hour tiles, the four step buttons, the big button, More, Rename / Move / Delete. With the keyboard up for Description, the middle scrolls and the big button can be reached.
 - [ ] Tap Description: the keyboard comes and the sheet stays above it. Type three words, close the sheet, open the block again: the words are there.
 - [ ] Type six lines in Description: the field stays two lines tall and the sheet does not grow. **Drag a finger up and down on the note: the note scrolls and the sheet stays still** (A34). If the sheet moves and the note does not, report it: the spec names this risk.
 - [ ] Tap **To**, then **+15**: the block on the calendar behind grows at once.

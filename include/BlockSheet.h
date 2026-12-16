@@ -70,7 +70,6 @@ private:
     QPlainTextEdit* m_description = nullptr; // C62
     TimeRangeEdit*  m_time = nullptr;      // C63
     QLabel* m_why = nullptr;               // why the planner said no
-    QWidget* m_actions = nullptr;          // Rename, Move, Delete
     QPushButton* m_moveBtn = nullptr;
     QLabel* m_stateLine = nullptr;         // C66
     QPushButton* m_secondBtn = nullptr;
