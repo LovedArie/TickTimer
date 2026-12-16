@@ -561,6 +561,7 @@ On the phone. A test cannot judge any of these.
 - [ ] On that screen tap a row: the sheet returns, and that row is the first chip, filled. Nothing is planned until **Plan it** (C42).
 - [ ] On that screen, Back, the chevron and the close mark each return to the sheet with nothing new filled.
 - [ ] Type a few letters: the chips become the matches. A filled chip stays first. Clear the field: the recent ones return.
+- [ ] Tap "What are you doing?": the keyboard comes, and the field **and its chips** are above it without scrolling. Type three letters, then clear them: the matches stay in view the whole time (C47, A38). The same on the full list's screen: rows are seen above the keyboard.
 - [ ] Does the sheet still scroll before the keyboard is open? It should not need to (the reason the card was removed).
 - [ ] Tap **Reserved**: the content changes in place, the sheet stays on the bottom edge, and the hours are the ones chosen on the Block side.
 - [ ] Tap **Weekly**: seven day buttons appear and the sheet grows. Tap **Once**: they go and the sheet shrinks.

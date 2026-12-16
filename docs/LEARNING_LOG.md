@@ -908,3 +908,25 @@ puts a slight shade over it. A sheet over a sheet shades the lower one too.
   application-wide filter never saw it. `focusWindowChanged` now hands the
   focus back. The call is queued, because it runs inside the very change it
   corrects. (`returnFocusToPopup`)
+
+## The matches stay above the keyboard (2026-12-16)
+
+**What was wrong.** In the plan sheet the keyboard hid the chips that answer
+what is typed. The sheet did shrink, and the app did scroll the field into
+view. It scrolled the field only, and the chips are under it.
+`UI_SPEC.md` C47.
+
+**What to look at.**
+
+- **A property as a message between two parts that do not know each other.**
+  The focus keeper works for every field in the app and knows no dialog. The
+  dialog says "keep this with me" by setting a dynamic property on the field.
+  A `QVariant` can carry a `QWidget*`, and `value<QWidget*>()` gives it back,
+  or null when nobody set one. It is a plain pointer and owns nothing; it is
+  safe because the field and the chips have the same parent and die together.
+  (`responsive::keepInView`)
+- **Ask the signal that comes last.** Typing rebuilds the chips, which changes
+  the layout, which changes the sheet. A scroll computed in the first step is
+  computed against old sizes. The scroll bar's `rangeChanged` is emitted when
+  the sizes are final, whichever step caused it.
+  (`src/PickActivityDialog.cpp`)

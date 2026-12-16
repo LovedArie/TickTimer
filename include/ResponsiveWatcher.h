@@ -229,6 +229,16 @@ void installCompactDialogFitter(QObject* owner);
 // much. Desktop is untouched: nothing happens unless shell::onPhone().
 void installCompactFocusKeeper(QObject* owner);
 
+// A field whose answers are UNDER it (a search and its matches) is of no use
+// alone. Setting this property on the field, to the widget that shows the
+// answers, makes the two one thing to keep in view (UI_SPEC C47). Both must be
+// inside the same scroll area. The value is a QWidget*.
+extern const char* const kKeepWithProperty;
+
+// The keeper's own step, for a surface whose content moves while the field
+// keeps the focus: the keeper hears the focus and the room, not the content.
+void keepInView(QWidget* focused);
+
 // PRECONDITION FOR NESTING, recorded now and deliberately not yet exercised:
 // a watcher's dispatch prunes at any descendant that carries kModeProperty,
 // so a nested watcher governs its own subtree and the outer one stops at its

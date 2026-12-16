@@ -6,6 +6,7 @@
 #include "ChipFlow.h"
 #include "ChoiceList.h"
 #include "ReservedTimeDialog.h" // ReservedForm: the Reserved side
+#include "ResponsiveWatcher.h"  // keepInView
 #include "TimeRangeEdit.h"
 
 #include <QFontMetrics>
@@ -16,6 +17,7 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSet>
 #include <QVBoxLayout>
 
@@ -339,6 +341,17 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
         scroll->viewport()->setAutoFillBackground(false);
         makeTouchScrollable(scroll);
         layout->addWidget(scroll, 1);
+
+        // C47: the chips answer what is typed, so they stay in view with the
+        // field. The range changes exactly when the keyboard takes room or
+        // the chips take another line, and after the layout has settled.
+        m_titleEdit->setProperty(responsive::kKeepWithProperty,
+                                 QVariant::fromValue(m_chips));
+        connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this,
+                [this]() {
+                    if (m_titleEdit->hasFocus())
+                        responsive::keepInView(m_titleEdit);
+                });
     } else {
         layout->addWidget(body, 1);
     }

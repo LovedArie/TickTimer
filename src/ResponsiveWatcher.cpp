@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStyle> // alignedRect — centring the "card" fit
 #include <QMetaObject>
 #include <QVariant>
@@ -22,6 +23,7 @@
 
 namespace responsive {
 const char* const kModeProperty = "responsiveMode";
+const char* const kKeepWithProperty = "keepInViewWith";
 } // namespace responsive
 
 // ---- the event --------------------------------------------------------------
@@ -552,25 +554,42 @@ protected:
     }
 };
 
+} // namespace
+
 // Scroll the focused widget into view inside every QScrollArea that holds it,
 // innermost first. The loop walks the PARENT chain, so an outer area is asked
 // to reveal the inner area rather than the field — which is exactly what
 // ensureWidgetVisible() needs, since it measures against its own content.
-void keepInView(QWidget* focused)
+void responsive::keepInView(QWidget* focused)
 {
     if (!focused || !focused->isVisible())
         return;
     QWidget* target = focused;
+    auto* with = focused->property(kKeepWithProperty).value<QWidget*>();
     for (QWidget* p = focused->parentWidget(); p; p = p->parentWidget()) {
         auto* area = qobject_cast<QScrollArea*>(p);
         if (area && area->widget() && area->widget()->isAncestorOf(target)) {
-            area->ensureWidgetVisible(target);
+            if (with && with->isVisible()
+                && area->widget()->isAncestorOf(with)) {
+                // Down until the answers' last line shows, but never past
+                // the field's own top: where both do not fit, the field and
+                // the first answers are what stays.
+                const auto yOf = [area](QWidget* w) {
+                    return w->mapTo(area->widget(), QPoint(0, 0)).y();
+                };
+                QScrollBar* bar = area->verticalScrollBar();
+                const int top    = yOf(target);
+                const int bottom = yOf(with) + with->height();
+                const int lowest = bottom - area->viewport()->height();
+                bar->setValue(qMin(top, qMax(bar->value(), lowest)));
+                with = nullptr; // an outer area is asked for this area
+            } else {
+                area->ensureWidgetVisible(target);
+            }
             target = area;
         }
     }
 }
-
-} // namespace
 
 void responsive::installCompactDialogFitter(QObject* owner)
 {
@@ -618,7 +637,8 @@ void responsive::installCompactFocusKeeper(QObject* owner)
             return;
         QPointer<QWidget> guarded(w);
         QMetaObject::invokeMethod(
-            owner, [guarded]() { keepInView(guarded); }, Qt::QueuedConnection);
+            owner, [guarded]() { responsive::keepInView(guarded); },
+            Qt::QueuedConnection);
     };
 
     QObject::connect(qApp, &QApplication::focusChanged, owner,

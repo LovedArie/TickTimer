@@ -5812,6 +5812,110 @@ private slots:
         sheet.close();
     }
 
+    // UI_SPEC C47 - while a search is typed, its matches are above the
+    // keyboard, not only the field.
+    void typingInThePlanSheetKeepsTheMatchesAboveTheKeyboard()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+        responsive::installCompactDialogFitter(qApp);
+        responsive::installCompactFocusKeeper(qApp);
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        for (int i = 0; i < 12; ++i)
+            data.addActivity(QStringLiteral("Course number %1").arg(i), cat);
+
+        struct PhoneSheet { // the phone's sizes: 48 high fields and buttons
+            QString was = qApp->styleSheet();
+            PhoneSheet() { qApp->setStyleSheet(theme::appStyleSheet(true)); }
+            ~PhoneSheet() { qApp->setStyleSheet(was); }
+        } phoneSheet;
+
+        // The keyboard is a smaller room, as Android and the web page say it.
+        // Offscreen has no keyboard, so the test says it.
+        QScreen* phone = QGuiApplication::primaryScreen();
+        const QRect real = phone->availableGeometry();
+        struct RoomBack {
+            QScreen* s; QRect r;
+            ~RoomBack() { emit s->availableGeometryChanged(r); }
+        } roomBack{phone, real};
+
+        PickActivityDialog pick(&data, QDate(2026, 7, 15), 2);
+        pick.setOffersReserved(true);
+        pick.show();
+        pick.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&pick));
+        QTest::qWait(20);
+        emit phone->availableGeometryChanged(QRect(0, 0, 360, 776));
+        QTest::qWait(20);
+
+        auto* scroll =
+            pick.findChild<QScrollArea*>(QStringLiteral("pickScroll"));
+        auto* strip = pick.findChild<QWidget*>(QStringLiteral("pickChips"));
+        QLineEdit* field = nullptr;
+        for (QLineEdit* e : pick.findChildren<QLineEdit*>())
+            if (e->parentWidget() == strip->parentWidget())
+                field = e;
+        QVERIFY(scroll && strip && field);
+        field->setFocus();
+        QVERIFY(field->hasFocus());
+
+        // How much of it is inside the part of the sheet that shows.
+        const auto seen = [scroll](QWidget* w) {
+            const QRect in(w->mapTo(scroll->viewport(), QPoint(0, 0)),
+                           w->size());
+            return in.intersected(scroll->viewport()->rect()).height();
+        };
+        const auto where = [&]() {
+            return QStringLiteral("view %1, field %2 of %3, chips %4 of %5")
+                .arg(scroll->viewport()->height())
+                .arg(seen(field)).arg(field->height())
+                .arg(seen(strip)).arg(strip->height());
+        };
+
+        // The keyboard comes: the Galaxy's, about 45% of the screen.
+        emit phone->availableGeometryChanged(QRect(0, 0, 360, 430));
+        QTest::qWait(20);
+        QVERIFY2(seen(field) == field->height()
+                     && seen(strip) == strip->height(), qPrintable(where()));
+
+        // One match is one line; two lines of matches are still in view.
+        QTest::keyClicks(field, QStringLiteral("number 11"));
+        emit phone->availableGeometryChanged(QRect(0, 0, 360, 430));
+        QTest::qWait(20);
+        QCOMPARE(strip->height(), 44);
+        field->clear();
+        QTest::keyClicks(field, QStringLiteral("number"));
+        emit phone->availableGeometryChanged(QRect(0, 0, 360, 430));
+        QTest::qWait(20);
+        QCOMPARE(strip->height(), 96);
+        QVERIFY2(seen(field) == field->height()
+                     && seen(strip) == strip->height(), qPrintable(where()));
+
+        // A smaller room than both: the field stays, and a line of matches.
+        emit phone->availableGeometryChanged(QRect(0, 0, 360, 330));
+        QTest::qWait(20);
+        QVERIFY2(seen(field) == field->height() && seen(strip) >= 44,
+                 qPrintable(where()));
+
+        // The full list's own screen: rows above the keyboard too.
+        pick.close();
+        QDialog* all = choices::openScreen(nullptr, &data,
+                                           QStringLiteral("All"),
+                                           choices::Kinds::All, {});
+        QVERIFY(QTest::qWaitForWindowExposed(all));
+        emit phone->availableGeometryChanged(QRect(0, 0, 360, 430));
+        QTest::qWait(20);
+        auto* list = all->findChild<QListWidget*>(QStringLiteral("pickAllList"));
+        QVERIFY2(all->height() == 430 && list->height() >= 4 * 56,
+                 qPrintable(QStringLiteral("screen %1, list %2")
+                                .arg(all->height()).arg(list->height())));
+        all->close();
+    }
+
     // UI_SPEC C41, C42, C49 - the phone's plan sheet offers chips, a tap
     // selects, and Plan it plans.
     void thePhonePickerOffersChipsAndATapSelectsWithoutPlanning()
