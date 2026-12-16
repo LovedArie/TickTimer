@@ -477,7 +477,7 @@ it with another block. The button names what it does.
 |---|---|
 | the handle, drawn once for every sheet | `BottomSheetPainter` |
 | the Planned block's sheet, as a surface of its own; the dialog a desktop has stays what it is and becomes the "More" screen on a phone | `BlockSheet`, `EventDialog` |
-| one place that decides which of the two a tap opens | `EventDialog::openFor` |
+| one place that decides which of the two a tap opens | `EventDialog::makeFor` |
 | a sheet that asks for one line of text | `Sheets.h` |
 | the sentence that says why a block cannot be tracked now, said once for both surfaces | `EventDialog::trackingClosedReason` |
 
@@ -494,3 +494,11 @@ it with another block. The button names what it does.
 | 7 | the full-screen look (C60): Settings first, then Task details, Activity details, Share and compare, Compare, the assistant's view, Login |
 
 Quick capture is slice 5's (backlog F24) and takes the form there.
+
+*Built differently from the rules above, and why.*
+
+| Rule | What was built |
+|---|---|
+| C65 | The "More" screen keeps the box that holds the text shown on the block, because typing in that box is also how a task is searched and linked. So that one text can be changed in two places: there, and by Rename |
+| C65 | "More" opens over the sheet, and closing it returns to the sheet. It is the desktop's dialog with four things hidden; it does not have the look of C60 yet (step 7) |
+| C66 | While a block is being tracked, a grey line above the button says Focusing, On a break or Distracted |

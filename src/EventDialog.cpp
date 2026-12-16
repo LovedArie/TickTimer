@@ -1,5 +1,7 @@
 #include "EventDialog.h"
 
+#include "BlockSheet.h"
+
 #include "Theme.h"
 #include "Widgets.h"
 #include "AppData.h"
@@ -373,6 +375,12 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     deleteBtn->setObjectName("danger");
     deleteBtn->setCursor(Qt::PointingHandCursor);
 
+    // C65: these are in the phone's sheet, so its "More" screen hides them.
+    m_inTheSheet = {timeCaption, m_time, m_timeWhy, m_reservedLine,
+                    moveCaption, m_note, deleteBtn};
+    for (QPushButton* nudge : m_moveButtons)
+        m_inTheSheet.append(nudge);
+
     layout->addLayout(headRow);
     layout->addWidget(m_plannedLine);
     layout->addWidget(m_reservedLine);
@@ -444,6 +452,7 @@ EventDialog::EventDialog(AppData* data, TrackerService* tracker,
     connect(m_moveOrSwapBtn, &QPushButton::clicked, this,
             [this]() { done(MoveOrSwap); });
     layout->addWidget(m_moveOrSwapBtn, 0, Qt::AlignLeft);
+    m_inTheSheet.append(m_moveOrSwapBtn);
     layout->addWidget(deleteBtn, 0, Qt::AlignLeft);
 
     auto* scroll = new QScrollArea(this);
@@ -602,7 +611,7 @@ void EventDialog::refresh()
     const QString inside = m_data->reservedNotice(
         e->date, e->plannedStartMinutes, e->plannedEndMinutes);
     m_reservedLine->setText(inside);
-    m_reservedLine->setVisible(!inside.isEmpty());
+    m_reservedLine->setVisible(!inside.isEmpty() && !m_restOnly);
 
     // Enable each nudge only if the landing spot is free — the UI makes
     // illegal moves unreachable; the domain makes them impossible.
@@ -647,25 +656,8 @@ void EventDialog::refresh()
             m_stateLabel->setText(tr("Idle — not tracking"));
         } else {
             // Say WHY the buttons are grey — a disabled control with no
-            // explanation reads as a bug. Future block: name the opening
-            // time. Past block: say it closed.
-            // THE TRACKER'S clock, not the wall clock: the verdict (live?)
-            // and its explanation (future or past?) must come from the
-            // SAME "now", or they can disagree — this line originally read
-            // currentDateTime() and the gated-buttons test failed the
-            // moment the real clock crossed the test block's 5 PM start:
-            // injected clock said "future", wall clock said "passed".
-            // Two clocks in one decision is a race; it fired within hours.
-            const QDateTime now = m_tracker->nowProvider();
-            const bool isFuture =
-                e->date > now.date()
-                || (e->date == now.date()
-                    && now.time().hour() * 60 + now.time().minute()
-                           < e->plannedStartMinutes);
-            m_stateLabel->setText(
-                isFuture ? tr("Not live yet — tracking opens at %1")
-                               .arg(timeLabel(e->plannedStartMinutes))
-                         : tr("This block has passed — tracking is closed"));
+            // explanation reads as a bug.
+            m_stateLabel->setText(trackingClosedReason(*e, *m_tracker));
         }
     } else if (m_tracker->state() == TrackerService::State::Focusing) {
         m_stateLabel->setObjectName("stateFocusing");
@@ -707,7 +699,61 @@ void EventDialog::refresh()
 
 void EventDialog::setOffersMove(bool on)
 {
-    m_moveOrSwapBtn->setVisible(on);
+    m_moveOrSwapBtn->setVisible(on && !m_restOnly);
+}
+
+QDialog* EventDialog::makeFor(AppData* data, TrackerService* tracker,
+                              const QString& eventId, bool offersMove,
+                              QWidget* parent)
+{
+    // Two different classes come out of here as one QDialog*. That works
+    // because everything the caller needs (open(), finished(int)) is
+    // declared in QDialog itself; the result code MoveOrSwap is the same
+    // number from both.
+    QDialog* dialog = nullptr;
+    if (shell::onPhone()) {
+        auto* sheet = new BlockSheet(data, tracker, eventId, parent);
+        sheet->setOffersMove(offersMove);
+        dialog = sheet;
+    } else {
+        auto* full = new EventDialog(data, tracker, eventId, parent);
+        full->setOffersMove(offersMove);
+        dialog = full;
+    }
+    dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec() (UX-3)
+    return dialog;
+}
+
+void EventDialog::showOnlyTheRest()
+{
+    m_restOnly = true;
+    setWindowTitle(tr("More"));
+    // A hidden widget takes no room in its layout, so the screen closes up
+    // around what is left. They are hidden, not deleted: refresh() still
+    // writes to them, and writing to a hidden label costs nothing.
+    for (QWidget* w : std::as_const(m_inTheSheet))
+        w->hide();
+}
+
+QString EventDialog::trackingClosedReason(const Event& e,
+                                          const TrackerService& tracker)
+{
+    // Future block: name the opening time. Past block: say it closed.
+    // THE TRACKER'S clock, not the wall clock: the verdict (live?) and its
+    // explanation (future or past?) must come from the SAME "now", or they
+    // can disagree — this once read currentDateTime() and the
+    // gated-buttons test failed the moment the real clock crossed the test
+    // block's 5 PM start: injected clock said "future", wall clock said
+    // "passed". Two clocks in one decision is a race; it fired within hours.
+    const QDateTime now = tracker.nowProvider();
+    const bool isFuture =
+        e.date > now.date()
+        || (e.date == now.date()
+            && now.time().hour() * 60 + now.time().minute()
+                   < e.plannedStartMinutes);
+    return isFuture ? tr("Not live yet — tracking opens at %1")
+                          .arg(timeLabel(e.plannedStartMinutes))
+                    : tr("This block has passed — tracking is closed");
 }
 
 void EventDialog::moveBySlots(int deltaSlots)

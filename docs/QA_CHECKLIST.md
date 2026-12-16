@@ -571,3 +571,28 @@ On the phone. A test cannot judge any of these.
 - [ ] Back, the chevron and the close mark each close the sheet and plan nothing.
 - [ ] Tap the shading: the same sheet shape, **Plan a block here** full width, three quiet buttons on one row.
 - [ ] Desktop: the pop-up is a dialog of its natural size, with the full list, and Cancel beside Save on the Reserved side.
+
+## 10. Every pop-up in the sheet style *(`UI_SPEC.md` section 10)*
+
+On the phone. A test cannot judge any of these.
+
+**Every sheet**
+
+- [ ] The plan sheet, the reserved sheet and the Planned block each have a small grey handle at the top centre, and nothing else moved.
+
+**The Planned block** (tap a block)
+
+- [ ] A sheet rises from the bottom, as tall as its content. It does not scroll. The calendar is visible above it.
+- [ ] Opening it does not raise the keyboard.
+- [ ] Top to bottom: the dot and the name, Description, the two hour tiles, the four step buttons, Rename / Move / Delete, More, the big button.
+- [ ] Tap Description: the keyboard comes and the sheet stays above it. Type three words, close the sheet, open the block again: the words are there.
+- [ ] Type six lines in Description: the field stays two lines tall and the sheet does not grow. **Drag a finger up and down on the note: the note scrolls and the sheet stays still** (A34). If the sheet moves and the note does not, report it: the spec names this risk.
+- [ ] Tap **To**, then **+15**: the block on the calendar behind grows at once.
+- [ ] Tap a tile, type an hour on the pad, **Done**: the block changes at Done, not at each digit.
+- [ ] Step **From** past **To**: the tiles go back and one red line says why.
+- [ ] **Rename**: a small sheet with one field and the keyboard. Save: the block's text changes; the activity keeps its name.
+- [ ] **Move**: the sheet closes and the planner's move banner appears.
+- [ ] **Delete**: the row becomes "Delete this block?" with Keep and Delete. Keep puts the three buttons back. Delete removes the block and closes the sheet.
+- [ ] **More**: a full screen with Repeats, the bar, the tracking buttons, tracked time and the linked task. It has no hours, no note and no Delete. Back returns to the sheet.
+- [ ] On a block whose time is now: the big button says **Focus**. Tap it: it says **Stop**, with **Break** beside it. Tap Break: the small button says **Focus**. Tap Stop: one button again.
+- [ ] On a block later today: the big button is grey and a line says when tracking opens.

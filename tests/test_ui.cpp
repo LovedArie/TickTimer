@@ -79,6 +79,7 @@
 #include "SlidePanel.h"
 #include "PickActivityDialog.h"
 #include "ChoiceList.h"
+#include "BlockSheet.h"
 #include "IosTabBar.h"
 #include "RoundTile.h"
 #include "ReviewWidgets.h"
@@ -5588,6 +5589,8 @@ private slots:
         const QString widthEv =
             data.addEvent(QDate(2026, 7, 15), 9 * 60, 10 * 60, widthAct);
         EventDialog eventDlg(&data, &widthTracker, widthEv);
+        BlockSheet blockSheet(&data, &widthTracker, widthEv);
+        blockSheet.setOffersMove(true); // three buttons in the row, not two
         TaskDetailDialog taskDlg(QStringLiteral("Lab 4"), QString(),
                                  QDate(2026, 7, 20), QTime(), Task::Repeat::None,
                                  Task::Priority::Medium, 0, false);
@@ -5633,6 +5636,7 @@ private slots:
             {QStringLiteral("QuickCaptureOverlay"), &capture},
             {QStringLiteral("PickActivityDialog"), &pick},
             {QStringLiteral("EventDialog"), &eventDlg},
+            {QStringLiteral("BlockSheet"), &blockSheet},
             {QStringLiteral("TaskDetailDialog"), &taskDlg},
             {QStringLiteral("SettingsDialog"), &settingsDlg},
             {QStringLiteral("ActivityDetailDialog"), &activityDlg},
@@ -6141,6 +6145,398 @@ private slots:
         QCOMPARE(chosen.count(), 1);
         QCOMPARE(chosen.first().at(1).toBool(), false);
         QVERIFY(!chosen.first().at(0).toString().isEmpty());
+    }
+
+    // UI_SPEC C61, C67 - one place decides what a tap on a block opens.
+    void aTapOnABlockOpensTheSheetOnAPhoneAndTheDialogOnADesktop()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QString ev =
+            data.addEvent(QDate(2026, 7, 2), 10 * 60, 11 * 60, act);
+        TrackerService tracker(&data);
+
+        // A desktop: the dialog it always had, with every control in it.
+        {
+            QScopedPointer<QDialog> desk(
+                EventDialog::makeFor(&data, &tracker, ev, true, nullptr));
+            QVERIFY(qobject_cast<EventDialog*>(desk.data()));
+            QVERIFY(!qobject_cast<BlockSheet*>(desk.data()));
+            QVERIFY(desk->findChild<QComboBox*>(
+                QStringLiteral("blockRepeatCombo")));
+            QVERIFY(desk->testAttribute(Qt::WA_DeleteOnClose));
+        }
+        // A phone: the sheet.
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+        QScopedPointer<QDialog> phone(
+            EventDialog::makeFor(&data, &tracker, ev, true, nullptr));
+        QVERIFY(qobject_cast<BlockSheet*>(phone.data()));
+        QCOMPARE(phone->property("compactFit").toString(),
+                 QStringLiteral("bottom")); // C61
+    }
+
+    // UI_SPEC C61 to C65 - the Planned block's sheet.
+    void theBlockSheetShowsANoteHoursAndThreeQuietButtons()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QDate day(2026, 7, 2);
+        const QString ev = data.addEvent(day, 10 * 60, 11 * 60, act);
+        // A note written before this sheet existed (C62).
+        data.setEventNote(ev, QStringLiteral("Bring the lab report"));
+        TrackerService tracker(&data);
+
+        BlockSheet sheet(&data, &tracker, ev);
+        sheet.resize(360, 640);
+        sheet.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sheet));
+        const auto action = [&](const char* name) -> QPushButton* {
+            for (QPushButton* b : sheet.findChildren<QPushButton*>())
+                if (b->property("blockAction").toString()
+                    == QLatin1String(name))
+                    return b;
+            return nullptr;
+        };
+
+        // The header names the block (C52).
+        auto* name =
+            sheet.findChild<QLabel*>(QStringLiteral("blockSheetName"));
+        QVERIFY(name);
+        QCOMPARE(name->text(), QStringLiteral("Study"));
+
+        // ---- C62: Description is the saved note, two lines tall -------------
+        auto* note = sheet.findChild<QPlainTextEdit*>(
+            QStringLiteral("blockDescription"));
+        QVERIFY(note);
+        QCOMPARE(note->placeholderText(),
+                 QStringLiteral("Add a note for this block"));
+        QCOMPARE(note->toPlainText(), QStringLiteral("Bring the lab report"));
+        // C47: opening the sheet does not put the cursor in it.
+        QVERIFY(!note->hasFocus());
+        const int twoLines = note->height();
+        QCOMPARE(note->minimumHeight(), note->maximumHeight());
+        const int line = QFontMetrics(note->font()).lineSpacing();
+        QVERIFY2(twoLines >= 2 * line && twoLines < 3 * line + 14,
+                 qPrintable(QStringLiteral("%1 high, a line is %2")
+                                .arg(twoLines).arg(line)));
+        // Typed text is saved as it is typed...
+        note->setPlainText(QStringLiteral("Room 204"));
+        QCOMPARE(data.eventById(ev)->note, QStringLiteral("Room 204"));
+        // ...and a long note does not make the field, or the sheet, taller:
+        // it scrolls inside the field.
+        const int sheetHeight = sheet.height();
+        note->setPlainText(QStringLiteral("one\ntwo\nthree\nfour\nfive\nsix"));
+        QTest::qWait(20);
+        QCOMPARE(note->height(), twoLines);
+        QCOMPARE(sheet.height(), sheetHeight);
+        QVERIFY(note->verticalScrollBar()->maximum() > 0);
+        QCOMPARE(data.eventById(ev)->note,
+                 QStringLiteral("one\ntwo\nthree\nfour\nfive\nsix"));
+        // A note changed elsewhere reaches a field nobody is typing in.
+        data.setEventNote(ev, QStringLiteral("From the other screen"));
+        QCOMPARE(note->toPlainText(),
+                 QStringLiteral("From the other screen"));
+
+        // ---- C63: the hours, applied at once --------------------------------
+        auto* hours = sheet.findChild<TimeRangeEdit*>();
+        QVERIFY(hours);
+        QCOMPARE(hours->startMinutes(), 10 * 60);
+        QCOMPARE(hours->endMinutes(), 11 * 60);
+        auto* why = sheet.findChild<QLabel*>(QStringLiteral("blockWhy"));
+        QVERIFY(why && why->isHidden());
+        hours->selectTile(1);
+        hours->stepSelected(15);
+        QCOMPARE(data.eventById(ev)->plannedEndMinutes, 11 * 60 + 15);
+        QVERIFY(why->isHidden());
+        // Hours the day cannot take: From after To. The block is not
+        // touched, the tiles go back, and one line says so.
+        hours->selectTile(0);
+        hours->stepSelected(600);
+        QCOMPARE(data.eventById(ev)->plannedStartMinutes, 10 * 60);
+        QCOMPARE(hours->startMinutes(), 10 * 60);
+        QVERIFY(!why->isHidden());
+        QVERIFY(!why->text().isEmpty());
+        // The next change that works clears the line.
+        hours->selectTile(1);
+        hours->stepSelected(-15);
+        QCOMPARE(data.eventById(ev)->plannedEndMinutes, 11 * 60);
+        QVERIFY(why->isHidden());
+        // The pad: digits are not applied one by one, only at Done.
+        hours->selectTile(1);
+        hours->openPad();
+        hours->padDigit(1);
+        hours->padDigit(2);
+        QCOMPARE(data.eventById(ev)->plannedEndMinutes, 11 * 60);
+        hours->padDigit(3);
+        hours->padDigit(0);
+        hours->closePad();
+        QCOMPARE(data.eventById(ev)->plannedEndMinutes, 12 * 60 + 30);
+
+        // ---- C64: Rename ----------------------------------------------------
+        QVERIFY(action("rename") && action("delete") && action("move"));
+        for (const char* each : {"rename", "delete"})
+            QVERIFY(action(each)->height() >= 48);
+        QTest::mouseClick(action("rename"), Qt::LeftButton);
+        auto* ask = sheet.findChild<QDialog*>(QStringLiteral("askTextSheet"));
+        QVERIFY(ask);
+        QCOMPARE(ask->property("compactFit").toString(),
+                 QStringLiteral("bottom"));
+        auto* field =
+            ask->findChild<QLineEdit*>(QStringLiteral("askTextField"));
+        QVERIFY(field);
+        field->setText(QStringLiteral("  Chapter 4  "));
+        QPointer<QDialog> askGone(ask);
+        for (QPushButton* b : ask->findChildren<QPushButton*>())
+            if (b->property("askTextSave").toBool())
+                QTest::mouseClick(b, Qt::LeftButton);
+        QCOMPARE(data.eventById(ev)->title, QStringLiteral("Chapter 4"));
+        QTRY_VERIFY(!askGone);
+        QVERIFY(sheet.isVisible());
+        // It is the text on this block, not the activity's name.
+        QCOMPARE(data.activityById(act)->name, QStringLiteral("Study"));
+        // Closing the Rename sheet by its mark changes nothing.
+        QTest::mouseClick(action("rename"), Qt::LeftButton);
+        QPointer<QDialog> second(
+            sheet.findChild<QDialog*>(QStringLiteral("askTextSheet")));
+        QVERIFY(second);
+        second->findChild<QLineEdit*>()->setText(QStringLiteral("Other"));
+        second->reject();
+        QTRY_VERIFY(!second);
+        QCOMPARE(data.eventById(ev)->title, QStringLiteral("Chapter 4"));
+
+        // ---- C64: Move is there only when the page can honour it ------------
+        QVERIFY(action("move")->isHidden());
+        sheet.setOffersMove(true);
+        QVERIFY(!action("move")->isHidden());
+
+        // ---- C64: Delete asks in place --------------------------------------
+        QVERIFY(action("keep")->isHidden() || !action("keep")->isVisible());
+        QTest::mouseClick(action("delete"), Qt::LeftButton);
+        QVERIFY(data.eventById(ev)); // still there
+        QVERIFY(sheet.isVisible());
+        QVERIFY(action("keep")->isVisible());
+        QVERIFY(action("reallyDelete")->isVisible());
+        QVERIFY(!action("rename")->isVisible());
+        QTest::mouseClick(action("keep"), Qt::LeftButton);
+        QVERIFY(data.eventById(ev));
+        QVERIFY(action("rename")->isVisible());
+        QVERIFY(!action("reallyDelete")->isVisible());
+        QTest::mouseClick(action("delete"), Qt::LeftButton);
+        QTest::mouseClick(action("reallyDelete"), Qt::LeftButton);
+        QVERIFY(!data.eventById(ev));
+        QVERIFY(!sheet.isVisible());
+
+        // A block that has only its text for a name cannot lose it.
+        const QString adHoc =
+            data.addAdHocEvent(day, 14 * 60, 15 * 60, QStringLiteral("Dentist"));
+        BlockSheet named(&data, &tracker, adHoc);
+        named.rename(QString());
+        QCOMPARE(data.eventById(adHoc)->title, QStringLiteral("Dentist"));
+        auto* namedWhy = named.findChild<QLabel*>(QStringLiteral("blockWhy"));
+        QVERIFY(!namedWhy->isHidden());
+
+        // Move reports and closes; the page does the moving.
+        BlockSheet moving(&data, &tracker, adHoc);
+        moving.setOffersMove(true);
+        moving.show();
+        for (QPushButton* b : moving.findChildren<QPushButton*>())
+            if (b->property("blockAction").toString()
+                == QLatin1String("move"))
+                QTest::mouseClick(b, Qt::LeftButton);
+        QCOMPARE(moving.result(), int(EventDialog::MoveOrSwap));
+    }
+
+    // UI_SPEC C65 - "More" opens the rest, and only the rest.
+    void theBlockSheetsMoreRowOpensOnlyTheRest()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QString ev =
+            data.addEvent(QDate(2026, 7, 2), 10 * 60, 11 * 60, act);
+        TrackerService tracker(&data);
+
+        BlockSheet sheet(&data, &tracker, ev);
+        sheet.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sheet));
+        auto* more =
+            sheet.findChild<QPushButton*>(QStringLiteral("blockMore"));
+        QVERIFY(more);
+        QVERIFY(more->height() >= 48);
+        QVERIFY(!sheet.findChild<EventDialog*>());
+        QTest::mouseClick(more, Qt::LeftButton);
+        auto* rest = sheet.findChild<EventDialog*>(
+            QStringLiteral("blockMoreScreen"));
+        QVERIFY(rest);
+        QVERIFY(QTest::qWaitForWindowExposed(rest));
+        QVERIFY(sheet.isVisible()); // the sheet stays under it (A32)
+        // It takes the whole screen: no fit of its own is declared.
+        QVERIFY(!rest->property("compactFit").isValid());
+
+        // The rest is there...
+        auto* repeat =
+            rest->findChild<QComboBox*>(QStringLiteral("blockRepeatCombo"));
+        QVERIFY(repeat && repeat->isVisible());
+        bool distracted = false;
+        for (QPushButton* b : rest->findChildren<QPushButton*>())
+            if (b->text() == QStringLiteral("Distracted") && b->isVisible())
+                distracted = true;
+        QVERIFY(distracted);
+        // ...and what the sheet shows is not shown twice: the hours, the
+        // note, Delete and Move.
+        QVERIFY(!rest->findChild<TimeRangeEdit*>()->isVisible());
+        for (QPlainTextEdit* box : rest->findChildren<QPlainTextEdit*>())
+            if (box->placeholderText().startsWith(QStringLiteral("A quick")))
+                QVERIFY(!box->isVisible());
+        for (QPushButton* b : rest->findChildren<QPushButton*>())
+            if (b->text() == QStringLiteral("Delete this block")
+                || b->objectName() == QStringLiteral("moveOrSwapBtn"))
+                QVERIFY(!b->isVisible());
+        rest->setOffersMove(true); // even when asked
+        QVERIFY(!rest->findChild<QPushButton*>(
+                     QStringLiteral("moveOrSwapBtn"))->isVisible());
+
+        // A change made there reaches the sheet: both read the planner.
+        repeat->setCurrentIndex(int(Task::Repeat::Weekly));
+        QVERIFY(!data.eventById(ev)->scheduleId.isEmpty());
+        // Closing it returns to the sheet.
+        QPointer<EventDialog> gone(rest);
+        rest->accept();
+        QTRY_VERIFY(!gone);
+        QVERIFY(sheet.isVisible());
+    }
+
+    // UI_SPEC C66 - the big button follows the block.
+    void theBlockSheetsBigButtonFollowsTheBlock()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QDate today = QDate::currentDate();
+        const QString liveEv   = data.addEvent(today,  660,  720, act); // 11-12
+        const QString futureEv = data.addEvent(today, 1020, 1080, act); // 17-18
+        TrackerService tracker(&data);
+        tracker.nowProvider = [today] {
+            return QDateTime(today, QTime(11, 30));
+        };
+        const auto mainOf = [](BlockSheet& s) {
+            return s.findChild<QPushButton*>(QStringLiteral("blockMain"));
+        };
+        const auto secondOf = [](BlockSheet& s) -> QPushButton* {
+            for (QPushButton* b : s.findChildren<QPushButton*>())
+                if (b->property("blockAction").toString()
+                    == QLatin1String("second"))
+                    return b;
+            return nullptr;
+        };
+        const auto stateOf = [](BlockSheet& s) {
+            return s.findChild<QLabel*>(QStringLiteral("blockStateLine"));
+        };
+
+        // Its time is not now: greyed, and one line says when it opens.
+        {
+            BlockSheet future(&data, &tracker, futureEv);
+            QCOMPARE(mainOf(future)->text(), QStringLiteral("Focus"));
+            QVERIFY(!mainOf(future)->isEnabled());
+            QVERIFY(secondOf(future)->isHidden());
+            QVERIFY(!stateOf(future)->isHidden());
+            QVERIFY(stateOf(future)->text().contains(
+                QStringLiteral("tracking opens at")));
+        }
+
+        // Its time is now: Focus, one button, no line.
+        BlockSheet live(&data, &tracker, liveEv);
+        live.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&live));
+        QCOMPARE(mainOf(live)->text(), QStringLiteral("Focus"));
+        QVERIFY(mainOf(live)->isEnabled());
+        QVERIFY(mainOf(live)->height() >= 48);
+        QVERIFY(secondOf(live)->isHidden());
+        QVERIFY(stateOf(live)->isHidden());
+
+        // Focus: now it is Stop, with Break beside it.
+        QTest::mouseClick(mainOf(live), Qt::LeftButton);
+        QVERIFY(tracker.isTrackingEvent(liveEv));
+        QCOMPARE(tracker.state(), TrackerService::State::Focusing);
+        QCOMPARE(mainOf(live)->text(), QStringLiteral("Stop"));
+        QCOMPARE(secondOf(live)->text(), QStringLiteral("Break"));
+        QVERIFY(secondOf(live)->isVisible());
+        QCOMPARE(stateOf(live)->text(), QStringLiteral("Focusing"));
+
+        // Break: the quiet button offers Focus back.
+        QTest::mouseClick(secondOf(live), Qt::LeftButton);
+        QCOMPARE(tracker.state(), TrackerService::State::OnBreak);
+        QCOMPARE(mainOf(live)->text(), QStringLiteral("Stop"));
+        QCOMPARE(secondOf(live)->text(), QStringLiteral("Focus"));
+        QCOMPARE(stateOf(live)->text(), QStringLiteral("On a break"));
+        QTest::mouseClick(secondOf(live), Qt::LeftButton);
+        QCOMPARE(tracker.state(), TrackerService::State::Focusing);
+
+        // Stop: back to Focus.
+        QTest::mouseClick(mainOf(live), Qt::LeftButton);
+        QVERIFY(!tracker.isTrackingEvent(liveEv));
+        QCOMPARE(mainOf(live)->text(), QStringLiteral("Focus"));
+        QVERIFY(secondOf(live)->isHidden());
+
+        // Deleting a block that is being tracked stops the timer first.
+        QTest::mouseClick(mainOf(live), Qt::LeftButton);
+        QVERIFY(tracker.isTrackingEvent(liveEv));
+        live.deleteBlock();
+        QVERIFY(!data.eventById(liveEv));
+        QCOMPARE(tracker.state(), TrackerService::State::Idle);
+    }
+
+    // UI_SPEC C52 - every bottom sheet has the handle, and it is paint only.
+    void aBottomSheetHasAHandleAndNoWidgetUnderIt()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QString ev =
+            data.addEvent(QDate(2026, 7, 2), 10 * 60, 11 * 60, act);
+        TrackerService tracker(&data);
+
+        BlockSheet block(&data, &tracker, ev);
+        PickActivityDialog pick(&data, QDate(2026, 7, 2), 2);
+        for (QDialog* sheet : {static_cast<QDialog*>(&block),
+                               static_cast<QDialog*>(&pick)}) {
+            sheet->resize(360, 600);
+            sheet->show();
+            QVERIFY(QTest::qWaitForWindowExposed(sheet));
+            const QImage picture = sheet->grab().toImage();
+            // The handle: grey, centred, in the top margin.
+            const QColor mark = picture.pixelColor(sheet->width() / 2, 9);
+            QCOMPARE(mark, QColor("#C4CBC5"));
+            // Beside it, the sheet's own background.
+            QVERIFY(picture.pixelColor(sheet->width() / 2 - 60, 9) != mark);
+            // Nothing can be pressed there: it is paint, not a widget.
+            QVERIFY(!sheet->childAt(sheet->width() / 2, 9));
+        }
     }
 
     // The two bugs seen on the phone in 31.3.0, and D24.

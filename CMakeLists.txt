@@ -171,6 +171,8 @@ set(UI_SOURCES
     src/ReorderListView.cpp
     include/DueDateDialog.h
     include/EventDialog.h
+    include/BlockSheet.h
+    include/Sheets.h
     include/GlancePanel.h
     include/Shell.h
     include/ShellKind.h
@@ -258,6 +260,8 @@ set(UI_SOURCES
     src/SlidePanel.cpp
     src/Shell.cpp
     src/RoundTile.cpp
+    src/BlockSheet.cpp
+    src/Sheets.cpp
     src/PickActivityDialog.cpp
     src/ChoiceList.cpp
     src/PlannerPage.cpp

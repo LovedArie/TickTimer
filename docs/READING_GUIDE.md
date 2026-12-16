@@ -129,6 +129,8 @@ tested (domain + storage, headless, milliseconds) and what isn't (widgets)
 | `AgendaWidget.h/.cpp` | **the big one**: custom painting with QPainter, geometry math shared between drawing and hit-testing, hover, signals out |
 | `GlancePanel.h/.cpp` | derive-on-refresh; live seconds added on top; the calm non-shaming copy as a *requirement* |
 | `PickActivityDialog.h/.cpp` | dialogs as pure questions (collect, don't mutate); lambda capture by value; a widget that places its own children (`ChipStrip`) |
+| `BlockSheet.h/.cpp` | a second surface over the same facts: two dialogs, one planner, no shared state; a static factory that returns either as a `QDialog*` |
+| `Sheets.h/.cpp` | a callback that outlives its caller: what a `std::function` may capture |
 | `ChipFlow.h` | a layout judgement as a pure function: widths in, places out |
 | `ChoiceList.h/.cpp` | one list widget for two surfaces; a walk handed its callbacks (`std::function`) |
 | `EventDialog.h/.cpp` | thin shell over services; the `m_updatingUi` guard against signal feedback loops |

@@ -1019,9 +1019,10 @@ void PlannerPage::onEventClicked(const QString& eventId)
         return;
     }
 
-    auto* dialog = new EventDialog(m_data, m_tracker, eventId, this);
-    dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec() (UX-3)
-    dialog->setOffersMove(true); // this page HAS a moving mode to offer
+    // The sheet on a phone, the dialog on a desktop (UI_SPEC C61, C67).
+    // This page HAS a moving mode to offer, hence the `true`.
+    QDialog* dialog = EventDialog::makeFor(m_data, m_tracker, eventId,
+                                           /*offersMove=*/true, this);
     // finished() arrives AFTER the dialog has closed, in an ordinary slot -
     // which is the one safe moment to start a mode that claims the next
     // tap. (The nested-loop trap this used to guard against is gone with

@@ -414,6 +414,12 @@ protected:
             p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, radius), radius,
                               radius);
+            // C52: the handle. A mark and nothing else: no sheet is closed
+            // by a drag. It sits in the sheet's top margin, so no child
+            // widget is under it.
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor("#C4CBC5"));
+            p.drawRoundedRect(QRectF(r.center().x() - 18, 7, 36, 4), 2, 2);
         }
         return QObject::eventFilter(watched, event); // never swallowed
     }

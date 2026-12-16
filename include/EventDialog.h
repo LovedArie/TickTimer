@@ -48,6 +48,26 @@ public:
     // nothing would be worse than no button.
     void setOffersMove(bool on);
 
+    // UI_SPEC C61, C67: the ONE place that decides what a tap on a block
+    // opens. A phone gets the bottom sheet (BlockSheet); a desktop gets
+    // this dialog. Both answer MoveOrSwap through finished(), so the caller
+    // connects once and does not know which it holds. The dialog deletes
+    // itself on close; the caller only has to open() it.
+    static QDialog* makeFor(AppData* data, TrackerService* tracker,
+                            const QString& eventId, bool offersMove,
+                            QWidget* parent);
+
+    // UI_SPEC C65: on a phone this dialog is the "More" screen behind the
+    // sheet. What the sheet already shows (the hours, the note, Delete,
+    // Move) is hidden here, so one fact is never edited in two places.
+    void showOnlyTheRest();
+
+    // Why a block cannot be tracked now: "tracking opens at 9:00 AM", or
+    // "this block has passed". Said once, for this dialog and the sheet.
+    // It reads the TRACKER's clock, never the wall clock (see refresh()).
+    static QString trackingClosedReason(const struct Event& e,
+                                        const TrackerService& tracker);
+
 private slots:
     void refresh();       // re-read the event and repaint everything
     void moveBySlots(int deltaSlots);
@@ -101,6 +121,9 @@ private:
     QPushButton* m_distractedBtn = nullptr;
     QPushButton* m_stopBtn  = nullptr;
     QPushButton* m_moveOrSwapBtn = nullptr; // hidden unless a page offers it
+    // C65: what showOnlyTheRest() hides. Collected as it is built.
+    QVector<QWidget*> m_inTheSheet;
+    bool m_restOnly = false;
     QVector<QPushButton*> m_moveButtons; // ▲1h ▲30m 30m▼ 1h▼
     bool m_updatingUi = false; // guards against signal feedback loops
 };

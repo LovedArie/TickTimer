@@ -664,3 +664,60 @@ kept, and a tap that selects. What the code had to learn:
 **What is not verified here.** The feel on the phone: whether two lines of
 chips are enough, whether the sheet has stopped scrolling, and the full
 list under a real finger. `QA_CHECKLIST.md` section 9 is the list.
+
+## The Planned block as a sheet (2026-12-16) — a second surface, not a second truth
+
+`UI_SPEC.md` section 10 (C51 to C67), written and agreed before the code.
+The owner asked for every pop-up in the style of the plan sheet. This is
+the first: a tap on a block opens a bottom sheet on a phone.
+
+- **Two windows, one set of facts.** The sheet (`BlockSheet`) and the old
+  dialog (`EventDialog`, now also the phone's "More" screen) can be open
+  at the same time. Neither stores the block. Each control calls the
+  planner (`AppData`) or the timer (`TrackerService`); the planner emits
+  `changed()`; each window's `refresh()` reads the block again. A window
+  that keeps no copy cannot show an old one. (`src/BlockSheet.cpp`)
+- **A function that returns one of two classes.** `EventDialog::makeFor()`
+  builds a `BlockSheet` on a phone and an `EventDialog` on a desktop, and
+  returns a `QDialog*`. A pointer to a base class may point at any class
+  derived from it; the caller can use only what `QDialog` declares
+  (`open()`, `finished(int)`), which is all it needs. It is `static`: it
+  belongs to the class but runs without an object, since its job is to
+  make one. (`include/EventDialog.h`)
+- **Hidden is not deleted.** The "More" screen is the desktop dialog with
+  the hours, the note, Delete and Move hidden. `hide()` leaves the object
+  alive: it still has its memory and its parent, and `refresh()` still
+  writes to it. A layout gives a hidden widget no room, so the screen
+  closes up. Deleting them instead would leave `refresh()` holding
+  pointers to freed memory. (`EventDialog::showOnlyTheRest`)
+- **A callback that outlives its caller.** `sheets::askText()` opens the
+  Rename sheet and returns at once; the answer comes later, through a
+  `std::function`. That function is taken by reference and then *copied*
+  into the lambda that the button calls, because the reference dies when
+  `askText()` returns. The lambda captures `this` (the block sheet), which
+  is safe for one reason only: the Rename sheet is a child of the block
+  sheet, so it is destroyed first. (`src/Sheets.cpp`)
+- **A feedback loop, and the flag that breaks it.** Typing in Description
+  saves the note; saving emits `changed()`; `changed()` calls `refresh()`;
+  `refresh()` would set the text again and move the caret. `m_updatingUi`
+  is set around the save, and `refresh()` leaves the field alone while it
+  is set or while the field has the focus. (`BlockSheet::saveDescription`)
+- **A style sheet's box replaces a minimum set by hand.** The "More" row
+  was given `setMinimumHeight(48)` and then a style sheet with a border
+  and padding. It came out shorter than 48: once a widget's own sheet
+  describes its box, the sheet decides the minimum. The height went into
+  the sheet as `min-height`. A sheet that sets only a colour does not do
+  this. A test found it, not the phone.
+- **Two lines is arithmetic.** The Description's height is two line
+  spacings of its font, plus the document's margin, the padding and the
+  border, each taken from the object that owns it, and then fixed. So a
+  longer note scrolls inside the field, as the owner decided.
+- **The handle is paint.** It is drawn by the same event filter that
+  draws every sheet's rounded background, so all sheets got it at once
+  and none has a widget there to press. (`BottomSheetPainter`,
+  `include/Widgets.h`)
+
+**What is not verified here.** Everything on the phone, and one thing in
+particular: whether a finger on the Description scrolls the note or the
+sheet. The note has a scroller of its own for that, and only a real
+finger can say whether it wins. `QA_CHECKLIST.md` section 10 is the list.

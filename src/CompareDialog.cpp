@@ -229,9 +229,10 @@ CompareDialog::CompareDialog(AppData* mine, TrackerService* tracker,
             [this](int slotIndex) { planAt(m_day, slotIndex); });
     connect(m_myAgenda, &AgendaWidget::eventClicked, this,
             [this](const QString& eventId) {
-                auto* dialog = new EventDialog(m_mine, m_tracker, eventId, this);
-                dialog->setAttribute(Qt::WA_DeleteOnClose); // open(), not exec()
-                dialog->open();
+                // No moving mode here, so no Move button (C64).
+                QDialog* dialog = EventDialog::makeFor(
+                    m_mine, m_tracker, eventId, /*offersMove=*/false, this);
+                dialog->open(); // not exec() (UX-3); it deletes itself
                 // Nothing afterwards: the dialog's changes went through
                 // AppData/TrackerService and come back via changed().
             });
