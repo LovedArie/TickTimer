@@ -2,6 +2,7 @@
 
 #include "Widgets.h"
 #include "NavStack.h" // UX-3 - one Back for every surface
+#include "Theme.h"    // theme::shade
 
 #include <QApplication> // topLevelWidgets, focusChanged
 #include <QCoreApplication>
@@ -9,6 +10,7 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QLayout>
+#include <QPainter>
 #include <QPointer>
 #include <QScreen>
 #include <QScrollArea>
@@ -370,6 +372,103 @@ void unregisterFromNavStack(QDialog* dialog)
 }
 } // namespace
 
+// ---- the shade behind a pop-up (UI_SPEC C75) --------------------------------
+// A layer over the window BEHIND a pop-up, as large as that window. It is a
+// child of that window, not of the pop-up: a pop-up can paint only inside its
+// own rectangle, and the page is outside it.
+//
+// Touches pass through it. A modal pop-up takes them from the window behind
+// anyway, and quick capture, which is not modal, closes on a tap outside.
+//
+// It watches two widgets: the window, to keep its size, and the pop-up, to
+// leave when that hides. No Q_OBJECT: it declares no signal, slot or property.
+class PageShade : public QWidget
+{
+public:
+    PageShade(QWidget* host, QDialog* popup)
+        : QWidget(host), m_popup(popup)
+    {
+        setObjectName(QStringLiteral("pageShade"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        host->installEventFilter(this);
+        popup->installEventFilter(this);
+        setGeometry(host->rect());
+        raise();
+        show();
+    }
+    const QObject* popup() const { return m_popup; }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == parent()) {
+            if (event->type() == QEvent::Resize)
+                setGeometry(parentWidget()->rect());
+        } else if (event->type() == QEvent::Hide && !event->spontaneous()) {
+            // Spontaneous is the system hiding the app; the pop-up is still
+            // open when the app returns, and so is its shade.
+            m_popup = nullptr;
+            hide(); // before deleteLater(): a discarded child still paints
+            deleteLater();
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        // Over another sheet, follow its round top corners: a square layer
+        // would shade the page twice in the two slivers outside them.
+        if (parentWidget()->property("compactFit").toString()
+            == QLatin1String("bottom")) {
+            const qreal r = BottomSheetPainter::kRadius;
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(Qt::NoPen);
+            p.setBrush(theme::shade());
+            p.drawRoundedRect(QRectF(rect()).adjusted(0, 0, 0, r), r, r);
+            return;
+        }
+        p.fillRect(rect(), theme::shade());
+    }
+
+private:
+    const QObject* m_popup; // compared, never called through
+};
+
+void shadeBehind(QDialog* popup)
+{
+    QWidget* host = popup->parentWidget() ? popup->parentWidget()->window()
+                                          : nullptr;
+    if (!host || !host->isVisible())
+        return; // nothing is behind it
+    for (QWidget* child :
+         host->findChildren<QWidget*>(QStringLiteral("pageShade"),
+                                      Qt::FindDirectChildrenOnly))
+        if (static_cast<PageShade*>(child)->popup() == popup)
+            return; // shown again without a hide in between
+    new PageShade(host, popup); // owned by the window it covers
+}
+
+// A tap on the page behind a modal pop-up gives that page's WINDOW the focus
+// on Android, and Qt drops every key sent to a window a modal one blocks. The
+// Back key then closed nothing until the pop-up was touched (C75, A37). So
+// the focus goes straight back.
+void returnFocusToPopup(QWindow* focused)
+{
+    QWidget* modal = QApplication::activeModalWidget();
+    if (!focused || !modal || !shell::onPhone())
+        return;
+    // Only a window BEHIND it: a list or a menu the pop-up opened is in front
+    // and keeps the focus.
+    for (QWidget* w = modal->parentWidget(); w; w = w->parentWidget())
+        if (w->isWindow() && w->windowHandle() == focused) {
+            // Queued: this runs inside the focus change it corrects.
+            QMetaObject::invokeMethod(
+                modal, [modal]() { modal->activateWindow(); },
+                Qt::QueuedConnection);
+            return;
+        }
+}
+
 class CompactDialogFitter : public QObject
 {
 public:
@@ -414,6 +513,11 @@ protected:
         const QString fit = dialog->property("compactFit").toString();
         if (fit == QLatin1String("none"))
             return QObject::eventFilter(watched, event);
+
+        // C75: a pop-up that leaves the page visible shades it. Those are the
+        // ones that declare a fit; without one the dialog gets the screen.
+        if (event->type() == QEvent::Show && shell::onPhone() && !fit.isEmpty())
+            shadeBehind(dialog);
 
         // (Key_Back used to be answered here with dialog->reject(). It is
         // answered above, for every surface at once, through NavStack.)
@@ -476,6 +580,8 @@ void responsive::installCompactDialogFitter(QObject* owner)
     // eleven chances to forget and no way to notice.
     auto* fitter = new CompactDialogFitter(owner);
     QCoreApplication::instance()->installEventFilter(fitter);
+    QObject::connect(qGuiApp, &QGuiApplication::focusWindowChanged, fitter,
+                     [](QWindow* focused) { returnFocusToPopup(focused); });
 
     // ...and again whenever the room changes under a dialog that is already
     // up: the iPhone keyboard, a phone turned sideways. The rect comes from

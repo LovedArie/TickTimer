@@ -411,6 +411,7 @@ class BottomSheetPainter : public QObject
 {
 public:
     using QObject::QObject;
+    static constexpr qreal kRadius = 18; // read by the shade too (C75)
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override
@@ -422,7 +423,7 @@ protected:
             p.setPen(Qt::NoPen);
             p.setBrush(theme::bg());
             const QRectF r = sheet->rect();
-            const qreal radius = 18;
+            const qreal radius = kRadius;
             // Rounded at the top, square at the bottom: the rounded rect is
             // drawn taller than the window and the window clips it.
             p.drawRoundedRect(r.adjusted(0, 0, 0, radius), radius, radius);

@@ -580,6 +580,11 @@ On the phone. A test cannot judge any of these.
 
 - [ ] The plan sheet, the reserved sheet and the Planned block each have a small grey handle at the top centre, and nothing else moved.
 
+- [ ] Open each of them, and quick capture: the page behind is slightly shaded, with its header and its tab bar, and can still be read. Close it: the shade is gone at once (C75, A37).
+- [ ] On the Planned block tap **Delete**: the sheet under the question is shaded too. **Keep**: it is bright again.
+- [ ] Tap the shaded page with a sheet open: nothing happens. Then press Back: the sheet closes.
+- [ ] With a sheet open, go to the phone's home screen and come back: the sheet and the shade are both there.
+
 **The block's menu** (C68)
 
 - [ ] Tap a block twice, quickly: the page dims and a sheet rises with the block's name, **Open**, **Move or swap**, **Duplicate**, **Delete** in red, and **Cancel**.

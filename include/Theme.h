@@ -29,6 +29,8 @@ inline const QColor focus()   { return QColor("#2F7E6E"); } // calm green
 inline const QColor brk()     { return QColor("#DD9B4A"); } // warm amber
 inline const QColor track()   { return QColor("#EAEDE8"); } // empty bar
 inline const QColor danger()  { return QColor("#C25B54"); }
+// Over the page behind a pop-up (UI_SPEC C75): ink, a quarter opaque.
+inline const QColor shade()   { return QColor(0x27, 0x2C, 0x33, 64); }
 
 // ---- derived colours ---------------------------------------------------
 // A category's stored colour is its IDENTITY; how loud it appears on

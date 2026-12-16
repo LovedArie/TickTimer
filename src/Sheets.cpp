@@ -81,9 +81,7 @@ protected:
             return;
         }
         QPainter p(this);
-        QColor dim = theme::ink();
-        dim.setAlphaF(0.35f);
-        p.fillRect(rect(), dim);
+        p.fillRect(rect(), theme::shade()); // C75: every pop-up's shade
     }
     void mousePressEvent(QMouseEvent* event) override
     {

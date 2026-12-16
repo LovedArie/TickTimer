@@ -403,6 +403,11 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
   Android's Back key and the web's `popstate` close the right thing. **On the
   web, push history only inside the tap that opened the surface** — iOS skips
   an entry pushed outside user activation (WebKit 248303).
+- **A tap on the page behind a modal pop-up takes the keyboard focus with
+  it.** On Android the tapped WINDOW gets the focus, and Qt drops every key
+  sent to a window a modal one blocks, so Back closed nothing and no event
+  filter saw it. `returnFocusToPopup()` in `ResponsiveWatcher.cpp` hands the
+  focus back (UI_SPEC C75, A37).
 - **`dropIndicatorPosition()` is state, not a query** — it is set by
   `QAbstractItemView::dragMoveEvent`, so an override that does not chain
   leaves it stale and every drop lands where the last one did. Compute the

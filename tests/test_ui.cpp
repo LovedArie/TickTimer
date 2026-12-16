@@ -6864,6 +6864,90 @@ private slots:
         QCOMPARE(ran, -1);
     }
 
+    // UI_SPEC C75 - a pop-up shades what is behind it, a sheet over a sheet
+    // shades that sheet too, and the shade leaves with its pop-up.
+    void aPopUpShadesThePageBehindItAndTakesTheShadeAway()
+    {
+        responsive::installCompactDialogFitter(qApp);
+        const auto shades = [](QWidget* w) {
+            int seen = 0;
+            for (QWidget* s : w->findChildren<QWidget*>(
+                     QStringLiteral("pageShade"), Qt::FindDirectChildrenOnly))
+                seen += s->isVisible();
+            return seen;
+        };
+        const auto ask = [](QWidget* owner) {
+            return QPointer<QDialog>(sheets::askText(
+                owner, QStringLiteral("Rename"), QString(), QString(),
+                QStringLiteral("Save"), {}));
+        };
+        QWidget page;
+        page.setStyleSheet(QStringLiteral("background:#FFFFFF;"));
+        page.resize(360, 640);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        const auto pixel = [](QWidget* w, QPoint at) {
+            return w->grab().toImage().pixelColor(at);
+        };
+        {
+            struct CompactMode {
+                CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+                ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+            } compactMode;
+
+            QPointer<QDialog> first = ask(&page);
+            QVERIFY(QTest::qWaitForWindowExposed(first));
+            QCOMPARE(shades(&page), 1);
+            // Slight: darker than the page, and nearer to it than to ink.
+            const int grey = pixel(&page, QPoint(180, 100)).lightness();
+            QVERIFY2(grey < 225 && grey > 170, qPrintable(QString::number(grey)));
+            // It follows the window, and lets a touch through.
+            page.resize(640, 360);
+            auto* shade = page.findChild<QWidget*>(QStringLiteral("pageShade"));
+            QCOMPARE(shade->geometry(), page.rect());
+            QVERIFY(shade->testAttribute(Qt::WA_TransparentForMouseEvents));
+
+            // A tap there can give the page's window the focus, and then no
+            // key reaches anything. The sheet takes it back.
+            bool pageHadIt = false; // else the line after it proves nothing
+            const auto watch = connect(
+                qGuiApp, &QGuiApplication::focusWindowChanged, this,
+                [&pageHadIt, &page](QWindow* w) {
+                    pageHadIt |= w == page.windowHandle();
+                });
+            page.windowHandle()->requestActivate();
+            QTRY_VERIFY(pageHadIt);
+            disconnect(watch);
+            QTRY_COMPARE(QGuiApplication::focusWindow(), first->windowHandle());
+
+            // A sheet over the sheet: the lower one is shaded, the page is
+            // not shaded twice.
+            QPointer<QDialog> second = ask(first);
+            QVERIFY(QTest::qWaitForWindowExposed(second));
+            QCOMPARE(shades(first), 1);
+            QCOMPARE(shades(&page), 1);
+            QCOMPARE(shades(second), 0);
+            second->reject();
+            QVERIFY(first);
+            QCOMPARE(shades(first), 0);
+            QCOMPARE(shades(&page), 1);
+            first->reject();
+            QCOMPARE(shades(&page), 0);
+            QCOMPARE(pixel(&page, QPoint(180, 100)).lightness(), 255);
+
+            // A full-screen pop-up has nothing to shade.
+            QDialog full(&page);
+            full.open();
+            QCOMPARE(shades(&page), 0);
+            full.reject();
+        }
+        // C67: a desktop's pop-up shades nothing.
+        QPointer<QDialog> desktop = ask(&page);
+        QVERIFY(QTest::qWaitForWindowExposed(desktop));
+        QCOMPARE(shades(&page), 0);
+        desktop->reject();
+    }
+
     // UI_SPEC C57 - a question is a message sheet: the safe answer is the
     // big button and does nothing.
     void aMessageSheetMakesTheSafeAnswerTheBigButton()

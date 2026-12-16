@@ -878,3 +878,33 @@ surfaces share the function. (`EventDialog::applyRepeat`)
   because they asked `isChecked()`. The rule is now one function that both
   surfaces call, and the test reads the painted colour.
   (`theme::choiceChips`)
+
+## The shade behind a pop-up (2026-12-16)
+
+**What was built.** On a phone, a pop-up that leaves part of the page visible
+puts a slight shade over it. A sheet over a sheet shades the lower one too.
+`UI_SPEC.md` C75.
+
+**What to look at.**
+
+- **The shade belongs to the window behind.** A widget can paint only inside
+  its own rectangle, and the page is outside the pop-up's. So `PageShade` is
+  a child of the page's window, as large as it and raised above the other
+  children. The parent owns it: if that window is destroyed first, the shade
+  goes with it. (`src/ResponsiveWatcher.cpp`)
+- **One object watching two others.** `installEventFilter` lets an object see
+  another's events first. The shade watches its window for `Resize`, to keep
+  its size, and the pop-up for `Hide`, to leave. The pop-up does not know
+  that the shade exists, so no pop-up had to change.
+- **A pointer that is compared and never used.** The shade keeps the address
+  of its pop-up to answer "are you this one's shade?". It calls nothing
+  through it, and it is set to null when the pop-up hides.
+- **Hidden by whom.** A `Hide` event is *spontaneous* when the system sent
+  it, for example when the app goes to the background. The pop-up is still
+  open then, so the shade stays.
+- **Focus belongs to a window before it belongs to a widget.** A tap on the
+  shaded page gave the page's window the focus, and Qt drops every key sent
+  to a window that a modal one blocks. The Back key closed nothing, and the
+  application-wide filter never saw it. `focusWindowChanged` now hands the
+  focus back. The call is queued, because it runs inside the very change it
+  corrects. (`returnFocusToPopup`)

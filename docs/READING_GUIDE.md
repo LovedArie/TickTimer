@@ -479,6 +479,11 @@ calendar yet.'"
   top-level's `background` in that pass only. The first bottom sheet was
   see-through on the phone and looked right in every offscreen picture.
   `BottomSheetPainter` (`Widgets.h`) paints it from an event filter.
+- **A tap behind a modal pop-up moves the keyboard focus on Android.** The
+  page's window takes it, Qt drops keys sent to a window a modal one blocks,
+  and Back then closes nothing: no event filter sees the key, because it is
+  never delivered. `returnFocusToPopup()` (`ResponsiveWatcher.cpp`) listens to
+  `focusWindowChanged` and hands the focus back.
 - **U+27F3 (⟳) is not in Android's default font**, and the repeat chip drew
   it for eleven versions — a tofu box in front of "Weekly" on the task
   delegates, `TaskRow`, the due strip, the quick-add preview and (from v31)

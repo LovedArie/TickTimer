@@ -3481,3 +3481,28 @@ event filter on the dialog's `Paint` event; `makeBottomSheet()` installs it.
 A window with `WA_TranslucentBackground` is looked at on a device, or with
 the real platform plugin, before it is called done. `QA_CHECKLIST.md`
 section 9 has the line.
+
+---
+
+### On the phone, Back does nothing while a pop-up is open
+
+**SYMPTOM**
+A bottom sheet is open. The page above it is tapped, and nothing happens, as
+it should. After that the Back key does not close the sheet. A tap inside the
+sheet makes Back work again.
+
+**CAUSE**
+On Android the tap gives the page's *window* the focus, although the sheet is
+modal. Qt does not deliver a key to a window that a modal one blocks. The key
+is dropped before any widget or event filter sees it, so the one Back door in
+`CompactDialogFitter` is never asked.
+
+**FIX**
+`returnFocusToPopup()` (`ResponsiveWatcher.cpp`) listens to
+`QGuiApplication::focusWindowChanged`. When a window behind the modal pop-up
+gets the focus, it activates the pop-up again, queued.
+
+**PREVENT**
+`aPopUpShadesThePageBehindItAndTakesTheShadeAway` gives the page's window the
+focus, checks that it had it, and checks that the sheet took it back.
+`QA_CHECKLIST.md` section 10 has the line for a finger.
