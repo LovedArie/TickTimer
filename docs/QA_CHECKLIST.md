@@ -554,9 +554,14 @@ On the phone. A test cannot judge any of these.
 - [ ] On the pad: 0, 6, 1, 5 shows 06:15 in the tile. 7, 3, 0 shows 07:30. Erase takes the last digit back. Done closes the pad and the step buttons return.
 - [ ] With the pad open, tap the other tile: the pad stays and now types into that tile.
 - [ ] The length pills read 30m, 1h, 1h 30m, 2h.
-- [ ] Under the field there are at most four suggestions and "All activities and tasks", in one white rounded card with a thin line between rows. No empty box before any row. A task says "task" in grey at the right.
-- [ ] Open "All activities and tasks" and scroll the sheet up and down with the finger starting on a row, slowly and fast, ten times: no row is chosen and the sheet stays open (C50). Then tap a row: it is chosen.
-- [ ] Type a few letters: the list becomes the matches. Clear the field: the suggestions return.
+- [ ] Under the field there are chips on at most two lines: the most recently planned first, and "All" last. No empty box in any chip. A task chip ends in "(task)". A long name is cut short and stays on one line.
+- [ ] Tap a chip: it fills, **Plan it** lights, and nothing is planned. Tap it again: it empties. Tap one chip, then another: only the second is filled (C41).
+- [ ] With a chip filled, tap **Plan it**: the block appears on the calendar with that activity.
+- [ ] Tap **All**: the full list opens as its own screen, with a search field, and the keyboard does not open by itself. Scroll it with the finger starting on a row, slowly and fast, ten times: no row is chosen and the screen stays open (C50).
+- [ ] On that screen tap a row: the sheet returns, and that row is the first chip, filled. Nothing is planned until **Plan it** (C42).
+- [ ] On that screen, Back, the chevron and the close mark each return to the sheet with nothing new filled.
+- [ ] Type a few letters: the chips become the matches. A filled chip stays first. Clear the field: the recent ones return.
+- [ ] Does the sheet still scroll before the keyboard is open? It should not need to (the reason the card was removed).
 - [ ] Tap **Reserved**: the content changes in place, the sheet stays on the bottom edge, and the hours are the ones chosen on the Block side.
 - [ ] Tap **Weekly**: seven day buttons appear and the sheet grows. Tap **Once**: they go and the sheet shrinks.
 - [ ] Tap the date row: a calendar opens; pick a day, OK: the row shows it. Back closes the calendar only.

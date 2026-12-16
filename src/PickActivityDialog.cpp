@@ -3,87 +3,142 @@
 #include "Theme.h"
 #include "Widgets.h"
 #include "AppData.h"
+#include "ChipFlow.h"
+#include "ChoiceList.h"
 #include "ReservedTimeDialog.h" // ReservedForm: the Reserved side
-#include "TapGuard.h"
 #include "TimeRangeEdit.h"
 
+#include <QFontMetrics>
 #include <QHBoxLayout>
-#include <QApplication>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QLocale>
-#include <QPainter>
 #include <QPushButton>
-#include <QMouseEvent>
+#include <QResizeEvent>
 #include <QScrollArea>
-#include <QScrollBar>
-#include <QStyledItemDelegate>
+#include <QSet>
 #include <QVBoxLayout>
+
+#include <vector>
 
 namespace
 {
-// What a list row carries besides its text. Two ids from two id spaces must
-// never be told apart by string-sniffing, so the KIND rides in its own role.
-constexpr int kIdRole   = Qt::UserRole;
-constexpr int kKindRole = Qt::UserRole + 1; // "activity", "task", "all"
-constexpr int kTailRole = Qt::UserRole + 2; // grey text at the right (C42)
+constexpr int kChipHeight = 44; // C42
+constexpr int kChipGap    = 8;  // C34: inside a group
+constexpr int kChipLines  = 2;  // C41
+constexpr int kMaxRecent  = 6;  // C41: how many suggestions are asked for
+constexpr int kMaxMatches = 12; // a search builds no more buttons than this
 
-// C42: a task row says "task" and its due date in grey at the right. It
-// said so with a box glyph (U+2610) before, which Android does not have.
+// The chips under the field (C41). This widget owns the buttons and puts
+// each one where chipflow::place() says; it decides nothing itself.
 //
-// A delegate is the object a view asks to PAINT each row; the item only
-// holds data. Overriding paint() is how one row gets two alignments without
-// a widget per row.
-constexpr int kCardInset = 12; // C42
-
-class ChoiceDelegate final : public QStyledItemDelegate
+// It has no layout object. A layout would give every child a place; here
+// some children get none (they are left out), and which ones is the pure
+// function's answer. So the widget asks that function each time its width
+// changes and moves its own children.
+//
+// No Q_OBJECT: nothing for moc to describe (no signal, slot or property).
+class ChipStrip final : public QWidget
 {
 public:
-    using QStyledItemDelegate::QStyledItemDelegate;
+    using QWidget::QWidget;
 
-    void paint(QPainter* painter, const QStyleOptionViewItem& given,
-               const QModelIndex& index) const override
+    // The suggestions in order, then the chip that is always there. The
+    // buttons must be children of this widget; the ones it held before are
+    // discarded.
+    void setChips(const QVector<QPushButton*>& chips, QPushButton* last)
     {
-        // C42, phone: the text sits 12 in from the card's edge, and a thin
-        // line parts two rows. The option is a COPY, so shrinking its rect
-        // moves what the base class draws without touching the view.
-        QStyleOptionViewItem option = given;
-        if (shell::onPhone()) {
-            option.rect.adjust(kCardInset, 0, -kCardInset, 0);
-            if (index.row() < index.model()->rowCount() - 1) {
-                painter->save();
-                painter->setPen(theme::line());
-                painter->drawLine(option.rect.bottomLeft(),
-                                  option.rect.bottomRight());
-                painter->restore();
-            }
+        const auto mine = findChildren<QPushButton*>(
+            QString(), Qt::FindDirectChildrenOnly);
+        for (QPushButton* old : mine) {
+            if (old == last || chips.contains(old))
+                continue;
+            // hide() first: deleteLater() runs only when the event loop
+            // turns, and until then the button would still be painted.
+            old->hide();
+            old->deleteLater();
         }
-        const QString tail = index.data(kTailRole).toString();
-        if (tail.isEmpty()) {
-            QStyledItemDelegate::paint(painter, option, index);
+        m_chips = chips;
+        m_last  = last;
+        arrange();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QWidget::resizeEvent(event);
+        arrange();
+    }
+
+private:
+    // What the button asks for with its whole name on it.
+    static int askedWidth(QPushButton* chip)
+    {
+        const QString whole = chip->property("chipText").toString();
+        if (chip->text() != whole)
+            chip->setText(whole);
+        chip->ensurePolished(); // the style sheet's padding counts
+        return chip->sizeHint().width();
+    }
+
+    void put(QPushButton* chip, int asked, const chipflow::Place& place)
+    {
+        if (!place.placed()) {
+            chip->hide();
             return;
         }
-        // The row is painted over two rectangles: the name by the base
-        // class in what is left, the tail by hand in what it needs.
-        const int tailWidth =
-            option.fontMetrics.horizontalAdvance(tail) + 12;
-        QStyleOptionViewItem left = option;
-        left.rect.setRight(option.rect.right() - tailWidth);
-        QStyledItemDelegate::paint(painter, left, index);
-
-        painter->save();
-        painter->setPen(theme::inkSoft());
-        painter->setFont(option.font);
-        painter->drawText(option.rect.adjusted(0, 0, -6, 0),
-                          Qt::AlignRight | Qt::AlignVCenter, tail);
-        painter->restore();
+        if (place.widthPx < asked) {
+            // Cut to the row (C42): the name loses what the chip lost.
+            const QString whole = chip->property("chipText").toString();
+            const QFontMetrics metrics(chip->font());
+            chip->setText(metrics.elidedText(
+                whole, Qt::ElideRight,
+                metrics.horizontalAdvance(whole) - (asked - place.widthPx)));
+        }
+        chip->setGeometry(place.xPx, place.line * (kChipHeight + kChipGap),
+                          place.widthPx, kChipHeight);
+        chip->show();
     }
+
+    void arrange()
+    {
+        if (!m_last)
+            return;
+        std::vector<int> asked;
+        asked.reserve(size_t(m_chips.size()));
+        for (QPushButton* chip : m_chips)
+            asked.push_back(askedWidth(chip));
+        const int lastAsked = askedWidth(m_last);
+
+        const chipflow::Flow flow = chipflow::place(
+            asked, lastAsked, width(), kChipGap, kChipLines);
+        for (int i = 0; i < m_chips.size(); ++i)
+            put(m_chips[i], asked[size_t(i)], flow.chips[size_t(i)]);
+        put(m_last, lastAsked, flow.last);
+
+        // As tall as the lines in use. Setting the same height again is a
+        // no-op, which is what ends the resize this may itself cause.
+        const int tall =
+            flow.lines * kChipHeight + (flow.lines - 1) * kChipGap;
+        if (minimumHeight() != tall || maximumHeight() != tall)
+            setFixedHeight(tall);
+    }
+
+    QVector<QPushButton*> m_chips;
+    QPushButton* m_last = nullptr;
 };
 
-constexpr int kPhoneRow    = 56; // C42
-constexpr int kPhoneHeader = 40; // C42: a life area's name
-constexpr int kCardPad     = 6;  // inside the card, above and below
+// U+00D7, not the prettier U+2715: that one renders as an empty box on
+// Android, which is how SlidePanel's mark was found.
+QPushButton* closeMark(QDialog* dialog)
+{
+    auto* mark = new QPushButton(QString(QChar(0x00D7)), dialog);
+    mark->setFixedSize(32, 32);
+    mark->setCursor(Qt::PointingHandCursor);
+    mark->setToolTip(QObject::tr("Close"));
+    QObject::connect(mark, &QPushButton::clicked, dialog, &QDialog::reject);
+    return mark;
+}
 } // namespace
 
 PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
@@ -116,14 +171,8 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
     auto* title = new QLabel(
         QLocale().toString(m_date, QStringLiteral("ddd d MMM")), this);
     title->setObjectName("h2");
-    auto* closeBtn = new QPushButton(QString(QChar(0x00D7)), this);
+    QPushButton* closeBtn = closeMark(this);
     closeBtn->setObjectName(QStringLiteral("pickClose"));
-    closeBtn->setFixedSize(32, 32);
-    closeBtn->setCursor(Qt::PointingHandCursor);
-    closeBtn->setToolTip(tr("Close"));
-    // U+00D7, not the prettier U+2715 — that one renders as an empty box on
-    // Android, which is how SlidePanel's ✕ was found.
-    connect(closeBtn, &QPushButton::clicked, this, &QDialog::reject);
     titleRow->addWidget(title, 1);
     titleRow->addWidget(closeBtn, 0, Qt::AlignTop);
     layout->addLayout(titleRow);
@@ -201,66 +250,64 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
     // ONE text field, two jobs — deliberately (block-labels addendum):
     //   type + click an activity      ->  activity block WITH that label
     //   type + "Plan it" (or Enter)   ->  spontaneous ad-hoc block
-    // On a phone it has a third: what is typed also searches the list (C41).
+    // On a phone it has a third: what is typed also searches, and the chips
+    // become the matches (C41).
     m_titleEdit = new QLineEdit(m_blockSide);
     m_titleEdit->setPlaceholderText(tr("What are you doing?"));
     m_titleEdit->setClearButtonEnabled(true);
     connect(m_titleEdit, &QLineEdit::returnPressed,
-            this, &PickActivityDialog::confirmAdHoc);
+            this, &PickActivityDialog::confirm);
 
-    // The ad-hoc path's explicit button (v30.7): Enter was its only door,
-    // and a phone has no Enter key. Disabled until there is something to
-    // plan, so the button teaches the rule rather than failing silently.
+    // The explicit button (v30.7): Enter was the ad-hoc path's only door,
+    // and a phone has no Enter key. On a phone it also plans the selected
+    // chip (C41). Disabled until there is something to plan, so the button
+    // teaches the rule rather than failing silently.
     m_planBtn = new QPushButton(tr("Plan it"), this);
     m_planBtn->setObjectName(QStringLiteral("pickPlanAdHoc"));
     m_planBtn->setCursor(Qt::PointingHandCursor);
     m_planBtn->setEnabled(false);
     connect(m_planBtn, &QPushButton::clicked,
-            this, &PickActivityDialog::confirmAdHoc);
-    connect(m_titleEdit, &QLineEdit::textChanged, this,
-            [this](const QString& text) {
-                m_planBtn->setEnabled(!text.trimmed().isEmpty());
-                // C41: on a phone, typing searches. The list is rebuilt
-                // from data only, so nothing here can loop back.
-                if (shell::onPhone() && !m_showAll)
-                    buildChoiceList();
-            });
+            this, &PickActivityDialog::confirm);
+    connect(m_titleEdit, &QLineEdit::textChanged, this, [this]() {
+        refreshPlanButton();
+        // C41: on a phone, typing searches. The chips are rebuilt from
+        // data only, so nothing here can loop back.
+        if (m_chips)
+            buildChips();
+    });
 
-    m_list = new QListWidget(m_blockSide);
-    m_list->setObjectName(QStringLiteral("pickList"));
-    m_list->setItemDelegate(new ChoiceDelegate(m_list));
-    m_list->setSelectionMode(QAbstractItemView::SingleSelection);
     if (phone) {
-        // The whole sheet scrolls, so the list must not: two scrollers
-        // under one finger fight over the press. It is given the height of
-        // its rows instead (buildChoiceList).
-        m_list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        m_list->setFrameShape(QFrame::NoFrame);
-        // C42: one white card with rounded corners, like an hour tile.
-        m_list->setStyleSheet(QStringLiteral(
-            "QListWidget#pickList { background:#FFFFFF; border:1px solid %1;"
-            "  border-radius:12px; padding:%2px 0px; }")
-            .arg(theme::line().name()).arg(kCardPad));
-        // C50: the list is watched, not changed. The filter only measures.
-        m_list->viewport()->installEventFilter(this);
+        // C41, C42: chips, on two lines at most. One style sheet on the
+        // strip reaches every chip in it.
+        m_chips = new ChipStrip(m_blockSide);
+        m_chips->setObjectName(QStringLiteral("pickChips"));
+        m_chips->setStyleSheet(QStringLiteral(
+            "QPushButton { background:#FFFFFF; border:1px solid %1;"
+            "  border-radius:10px; color:%2; padding:0px 12px;"
+            "  min-width:0px; }"
+            "QPushButton:checked { background:%3; border-color:%3;"
+            "  color:white; }"
+            "QPushButton[pickChipAll=\"true\"] { color:%3; font-weight:700; }")
+            .arg(theme::line().name(), theme::ink().name(),
+                 theme::focus().name()));
+        buildChips();
     } else {
-        makeTouchScrollable(m_list);
-        m_list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        // D24: the desktop keeps the full list in the dialog, and one
+        // click on a row plans it.
+        m_list = new ChoiceList(m_data, m_blockSide);
+        m_list->setObjectName(QStringLiteral("pickList"));
         // Tall enough to show a dozen-ish rows before scrolling.
         m_list->setMinimumHeight(300);
+        connect(m_list, &ChoiceList::chosen,
+                this, &PickActivityDialog::planChosen);
     }
-    buildChoiceList();
-    connect(m_list, &QListWidget::itemClicked,
-            this, &PickActivityDialog::onItemClicked);
 
     block->addWidget(m_time);
     block->addWidget(pillRow);
     block->addWidget(m_reservedLine);
     if (phone) {
         block->addWidget(m_titleEdit);
-        block->addSpacing(4); // C42: 16 between the field and the card
-        block->addWidget(m_list);
+        block->addWidget(m_chips);
     } else {
         auto* titleFieldRow = new QHBoxLayout;
         titleFieldRow->setSpacing(8);
@@ -292,7 +339,6 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
         // When the keyboard halves the room, the sheet's middle scrolls;
         // the header above and the button below stay where they are.
         auto* scroll = new FitScrollArea(this);
-        m_scroll = scroll;
         scroll->setObjectName(QStringLiteral("pickScroll"));
         scroll->setWidget(body);
         scroll->setWidgetResizable(true);
@@ -357,6 +403,34 @@ PickActivityDialog::PickActivityDialog(const AppData* data, QDate date,
 QString PickActivityDialog::enteredTitle() const
 {
     return m_titleEdit->text().trimmed();
+}
+
+void PickActivityDialog::confirm()
+{
+    // Phone (C41): a selected chip is what Plan it plans. A desktop never
+    // has one, so there this is confirmAdHoc() and nothing else.
+    if (!m_pickedId.isEmpty()) {
+        planChosen(m_pickedId, m_pickedIsTask);
+        return;
+    }
+    confirmAdHoc();
+}
+
+void PickActivityDialog::planChosen(const QString& id, bool isTask)
+{
+    if (isTask) {
+        m_kind   = Kind::Task;
+        m_taskId = id;
+    } else {
+        m_kind       = Kind::Activity;
+        m_activityId = id;
+    }
+    accept();
+}
+
+void PickActivityDialog::refreshPlanButton()
+{
+    m_planBtn->setEnabled(!m_pickedId.isEmpty() || !enteredTitle().isEmpty());
 }
 
 void PickActivityDialog::confirmAdHoc()
@@ -501,217 +575,158 @@ void PickActivityDialog::buildDurationPills(QWidget* host)
     }
 }
 
-PickActivityDialog::ListMode PickActivityDialog::listMode() const
+void PickActivityDialog::buildChips()
 {
-    if (!shell::onPhone() || m_showAll)
-        return ListMode::Everything; // D24: the desktop keeps its full list
-    if (!enteredTitle().isEmpty())
-        return ListMode::Search;
-    return ListMode::Suggestions;
-}
+    QVector<QPushButton*> chips;
+    QSet<QString> seen;
 
-void PickActivityDialog::addActivityRow(const Activity& a, const Category& c)
-{
-    auto* item = new QListWidgetItem(QIcon(colorDot(c.color)), a.name, m_list);
-    // The id rides along INSIDE the item — no parallel array to keep in
-    // sync with the visible list.
-    item->setData(kIdRole, a.id);
-    item->setData(kKindRole, QStringLiteral("activity"));
-    if (shell::onPhone())
-        item->setSizeHint(QSize(0, kPhoneRow));
-}
+    const auto addChip = [&](const QString& id, bool isTask,
+                             const QString& name, const QColor& color) {
+        if (seen.contains(id))
+            return;
+        seen.insert(id);
+        // C42: a task says so in words. No glyph.
+        const QString text = isTask ? tr("%1 (task)").arg(name) : name;
+        auto* chip = new QPushButton(QIcon(colorDot(color)), text, m_chips);
+        chip->setProperty("chipText", text); // the strip may cut the text
+        chip->setProperty("pickChip", id);
+        chip->setCheckable(true);
+        chip->setChecked(id == m_pickedId);
+        chip->setCursor(Qt::PointingHandCursor);
+        // id and isTask are COPIED into the lambda: it runs at a tap, long
+        // after this function and its locals are gone.
+        connect(chip, &QPushButton::clicked, this,
+                [this, id, isTask]() { togglePicked(id, isTask); });
+        chips.append(chip);
+    };
+    // The two id spaces, looked up each in its own. A thing that no longer
+    // exists, or whose life area is gone, gets no chip.
+    const auto addById = [&](const QString& id, bool isTask) {
+        if (isTask) {
+            const Task* t = m_data->taskById(id);
+            const Category* c = t ? m_data->categoryById(t->categoryId)
+                                  : nullptr;
+            if (t && c)
+                addChip(id, true, t->title, c->color);
+        } else {
+            const Activity* a = m_data->activityById(id);
+            const Category* c = a ? m_data->categoryById(a->categoryId)
+                                  : nullptr;
+            if (a && c)
+                addChip(id, false, a->name, c->color);
+        }
+    };
 
-void PickActivityDialog::addTaskRow(const Task& t, const Category& c)
-{
-    auto* item = new QListWidgetItem(QIcon(colorDot(c.color)), t.title, m_list);
-    item->setData(kIdRole, t.id);
-    item->setData(kKindRole, QStringLiteral("task"));
-    // C42: the word and the date, in grey at the right. No glyph.
-    item->setData(kTailRole,
-                  t.dueDate.isValid()
-                      ? tr("task, due %1").arg(
-                            t.dueDate.toString(QStringLiteral("MMM d")))
-                      : tr("task"));
-    if (shell::onPhone())
-        item->setSizeHint(QSize(0, kPhoneRow));
-}
+    // The selected one first, whatever is typed: what Plan it will plan
+    // must stay in sight (C41).
+    if (!m_pickedId.isEmpty()) {
+        addById(m_pickedId, m_pickedIsTask);
+        if (chips.isEmpty())
+            m_pickedId.clear(); // it was deleted while the sheet was open
+    }
 
-void PickActivityDialog::buildChoiceList()
-{
-    m_list->clear();
-    const bool phone = shell::onPhone();
-
-    // ---- C41: at most four, the most recently planned -----------------------
-    if (listMode() == ListMode::Suggestions) {
+    const QString needle = enteredTitle();
+    if (needle.isEmpty()) {
+        // C41: the most recently planned, newest first.
         for (const AppData::PlannedRef& ref :
-             m_data->recentlyPlanned(QDate::currentDate(), 4)) {
-            if (ref.isTask) {
-                const Task* t = m_data->taskById(ref.id);
-                const Category* c = t ? m_data->categoryById(t->categoryId)
-                                      : nullptr;
-                if (t && c)
-                    addTaskRow(*t, *c);
-            } else {
-                const Activity* a = m_data->activityById(ref.id);
-                const Category* c = a ? m_data->categoryById(a->categoryId)
-                                      : nullptr;
-                if (a && c)
-                    addActivityRow(*a, *c);
-            }
-        }
-        // Nothing planned yet: four empty suggestions would be a blank
-        // sheet, so a first day gets the full list straight away.
-        if (m_list->count() == 0)
-            m_showAll = true;
-    }
-
-    // Everything, in the SAME order as the Activities panel's rail:
-    // categories inside folders first (folder by folder), then top-level
-    // ones. Raw creation order once sank a user's own categories to the
-    // bottom, below the visible area, where they looked "missing".
-    //
-    // Search walks the same order and keeps what contains the typed text.
-    if (listMode() != ListMode::Suggestions) {
-        const bool search = listMode() == ListMode::Search;
-        const QString needle = enteredTitle();
-        const auto addCategory = [&](const Category& c) {
-            bool headerAdded = false;
-            const auto ensureHeader = [&]() {
-                if (headerAdded || search)
-                    return; // search results are one flat list
-                auto* header = new QListWidgetItem(c.name.toUpper(), m_list);
-                header->setFlags(Qt::NoItemFlags); // not selectable/clickable
-                header->setFont(scaledFont(m_list->font(), -2, /*bold=*/true));
-                header->setForeground(theme::inkSoft());
-                if (shell::onPhone())
-                    header->setSizeHint(QSize(0, kPhoneHeader));
-                headerAdded = true;
-            };
-
-            for (const Activity& a : m_data->activities()) {
-                if (a.archived)
-                    continue; // retired types never appear in the picker
-                if (a.categoryId != c.id)
-                    continue;
-                if (search && !a.name.contains(needle, Qt::CaseInsensitive))
-                    continue;
-                ensureHeader();
-                addActivityRow(a, c);
-            }
-
-            // Open tasks of this life area, after its activities. tasksIn()
-            // is already sorted by urgency; done tasks are skipped (you
-            // don't PLAN finished work).
-            for (const Task* t : m_data->tasksIn(c.id)) {
-                if (t->done)
-                    continue;
-                if (search && !t->title.contains(needle, Qt::CaseInsensitive))
-                    continue;
-                ensureHeader();
-                addTaskRow(*t, c);
-            }
-        };
-
-        // Folders first, each folder's categories — exactly the rail's order.
-        for (const Folder& f : m_data->folders()) {
-            if (f.archived)
-                continue; // v31: a retired semester is not plannable either
-            for (const Category& c : m_data->categories())
-                if (c.folderId == f.id && !m_data->categoryHidden(c))
-                    addCategory(c); // retired life areas: not plannable
-        }
-        // Then the top-level (folder-less) categories.
-        for (const Category& c : m_data->categories())
-            if (c.folderId.isEmpty() && !m_data->categoryHidden(c))
-                addCategory(c);
-
-        if (m_list->count() == 0 && !search) {
-            auto* empty = new QListWidgetItem(
-                tr("No activities yet — add some in the Life areas tab first."),
-                m_list);
-            empty->setFlags(Qt::NoItemFlags);
-            empty->setForeground(theme::inkSoft());
-        }
-    }
-
-    // The way to the full list, as the last row (C41).
-    if (phone && !m_showAll) {
-        auto* all = new QListWidgetItem(tr("All activities and tasks"), m_list);
-        all->setData(kKindRole, QStringLiteral("all"));
-        all->setForeground(theme::focus());
-        all->setSizeHint(QSize(0, kPhoneRow));
-    }
-
-    // Phone: as tall as its rows, because the sheet scrolls and the list
-    // does not.
-    if (phone) {
-        int height = 2 * (kCardPad + 1); // the card's padding and border
-        for (int row = 0; row < m_list->count(); ++row)
-            height += qMax(m_list->sizeHintForRow(row), 0);
-        m_list->setFixedHeight(height);
-    }
-}
-
-// C50. An event filter is an object that is shown another object's events
-// BEFORE that object handles them. Returning false means "I only looked":
-// the list still gets every event and behaves as it always did. What this
-// keeps is the measurement, which onItemClicked() asks about a moment later.
-bool PickActivityDialog::eventFilter(QObject* watched, QEvent* event)
-{
-    if (m_list && watched == m_list->viewport()) {
-        const int scrollNow =
-            m_scroll ? m_scroll->verticalScrollBar()->value() : 0;
-        if (event->type() == QEvent::MouseButtonPress) {
-            m_pressAt = static_cast<QMouseEvent*>(event)
-                            ->globalPosition().toPoint();
-            m_pressScroll = scrollNow;
-            m_touchWasTap = false; // until the finger lifts and proves it
-        } else if (event->type() == QEvent::MouseButtonRelease) {
-            const QPoint liftAt = static_cast<QMouseEvent*>(event)
-                                      ->globalPosition().toPoint();
-            m_touchWasTap = tapguard::isTap(
-                (liftAt - m_pressAt).manhattanLength(),
-                qAbs(scrollNow - m_pressScroll),
-                QApplication::startDragDistance());
-            if (!m_touchWasTap) {
-                // The press marked a row. Unmark it once this release has
-                // been delivered: not now, the list is still inside it.
-                QMetaObject::invokeMethod(this, [this]() {
-                    m_list->clearSelection();
-                    m_list->setCurrentItem(nullptr);
-                }, Qt::QueuedConnection);
-            }
-        }
-    }
-    return QDialog::eventFilter(watched, event);
-}
-
-void PickActivityDialog::onItemClicked(QListWidgetItem* item)
-{
-    if (!m_touchWasTap)
-        return; // C50: that touch scrolled or travelled; it chose nothing
-
-    const QString kind = item->data(kKindRole).toString();
-    if (kind == QLatin1String("all")) {
-        // Not rebuilt from inside this slot: clear() would delete the item
-        // whose click is still being delivered. One turn of the loop later
-        // the click is over.
-        m_showAll = true;
-        QMetaObject::invokeMethod(this, [this]() { buildChoiceList(); },
-                                  Qt::QueuedConnection);
-        return;
-    }
-
-    const QString id = item->data(kIdRole).toString();
-    if (id.isEmpty())
-        return; // a header or the empty-state row
-
-    if (kind == QLatin1String("task")) {
-        m_kind   = Kind::Task;
-        m_taskId = id;
+             m_data->recentlyPlanned(QDate::currentDate(), kMaxRecent))
+            addById(ref.id, ref.isTask);
     } else {
-        m_kind       = Kind::Activity;
-        m_activityId = id;
+        // C41: typing searches everything, in the full list's order.
+        choices::forEach(
+            *m_data, needle,
+            [&](const Activity& a, const Category& c) {
+                if (chips.size() < kMaxMatches)
+                    addChip(a.id, false, a.name, c.color);
+            },
+            [&](const Task& t, const Category& c) {
+                if (chips.size() < kMaxMatches)
+                    addChip(t.id, true, t.title, c.color);
+            });
     }
-    accept(); // one click chooses AND confirms — prototype behaviour
+
+    // The way to the full list (C41, C42). Alone, it says what it is.
+    const QString allText =
+        chips.isEmpty() ? tr("All activities and tasks") : tr("All");
+    auto* all = new QPushButton(allText, m_chips);
+    all->setProperty("chipText", allText);
+    all->setProperty("pickChipAll", true);
+    all->setCursor(Qt::PointingHandCursor);
+    connect(all, &QPushButton::clicked,
+            this, &PickActivityDialog::openFullList);
+
+    // m_chips is a QWidget* in the header because ChipStrip is private to
+    // this file. It was built as a ChipStrip in the constructor and never
+    // re-pointed, which is what makes the cast safe.
+    static_cast<ChipStrip*>(m_chips)->setChips(chips, all);
+    refreshPlanButton();
+}
+
+void PickActivityDialog::togglePicked(const QString& id, bool isTask)
+{
+    if (m_pickedId == id) {
+        m_pickedId.clear(); // a second tap takes the selection back
+    } else {
+        m_pickedId     = id;
+        m_pickedIsTask = isTask;
+    }
+    // The chips are re-marked, not rebuilt: this runs inside one chip's
+    // own click, and a rebuild would delete the button that is speaking.
+    const auto chips = m_chips->findChildren<QPushButton*>();
+    for (QPushButton* chip : chips) {
+        const QVariant chipId = chip->property("pickChip");
+        if (chipId.isValid())
+            chip->setChecked(chipId.toString() == m_pickedId);
+    }
+    refreshPlanButton();
+}
+
+void PickActivityDialog::openFullList()
+{
+    // C42: its own screen. No compactFit is declared, so the phone's fitter
+    // gives it the whole screen, and it registers with the way back like
+    // every other dialog. open(), never exec() (UX-3); it deletes itself.
+    //
+    // Its parent is this sheet, so it can never outlive the sheet: closing
+    // the sheet destroys it, and the lambdas below with it.
+    auto* screen = new QDialog(this);
+    screen->setObjectName(QStringLiteral("pickAllScreen"));
+    screen->setAttribute(Qt::WA_DeleteOnClose);
+    screen->setWindowTitle(tr("All activities and tasks"));
+
+    auto* layout = new QVBoxLayout(screen);
+    layout->setContentsMargins(16, 14, 16, 14); // C34
+    layout->setSpacing(12);
+
+    // The close mark is made first, so it is the widget that holds the
+    // focus when the screen opens: a text field there would raise the
+    // keyboard before anything was asked (C47).
+    QPushButton* closeBtn = closeMark(screen);
+    auto* title = new QLabel(tr("All activities and tasks"), screen);
+    title->setObjectName("h2");
+    auto* titleRow = new QHBoxLayout;
+    titleRow->addWidget(title, 1);
+    titleRow->addWidget(closeBtn, 0, Qt::AlignTop);
+    layout->addLayout(titleRow);
+
+    auto* search = new QLineEdit(screen);
+    search->setObjectName(QStringLiteral("pickAllSearch"));
+    search->setPlaceholderText(tr("Search"));
+    search->setClearButtonEnabled(true);
+    layout->addWidget(search);
+
+    auto* list = new ChoiceList(m_data, screen);
+    list->setObjectName(QStringLiteral("pickAllList"));
+    layout->addWidget(list, 1);
+    connect(search, &QLineEdit::textChanged, list, &ChoiceList::setFilter);
+
+    // A row selects and returns (C42). Nothing is planned here.
+    connect(list, &ChoiceList::chosen, this,
+            [this, screen](const QString& id, bool isTask) {
+                m_pickedId     = id;
+                m_pickedIsTask = isTask;
+                buildChips(); // it becomes the first chip, selected
+                screen->close();
+            });
+    screen->open();
 }

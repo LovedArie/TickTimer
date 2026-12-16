@@ -94,6 +94,7 @@ set(DOMAIN_SOURCES
     include/ReservedTime.h
     include/TimePad.h
     include/TapGuard.h
+    include/ChipFlow.h
     # v31.2 - the three-way merge, pure and domain-only
     include/Merge.h
     # v31.3 - concurrency and column packing, pure and domain-only
@@ -175,6 +176,7 @@ set(UI_SOURCES
     include/ShellKind.h
     include/RoundTile.h    # AP-1: rounded corners from a cached tile (AgendaWidget)
     include/PickActivityDialog.h
+    include/ChoiceList.h
     include/PlannerPage.h
     include/PomodoroPage.h
     include/PomodoroMiniWindow.h
@@ -257,6 +259,7 @@ set(UI_SOURCES
     src/Shell.cpp
     src/RoundTile.cpp
     src/PickActivityDialog.cpp
+    src/ChoiceList.cpp
     src/PlannerPage.cpp
     src/PomodoroPage.cpp
     src/ReviewWidgets.cpp

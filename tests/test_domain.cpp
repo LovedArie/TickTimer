@@ -45,6 +45,7 @@
 #include "Reschedule.h"
 #include "TimePad.h"
 #include "TapGuard.h"
+#include "ChipFlow.h"
 #include "Memory.h"
 #include "MemoryStore.h"
 
@@ -8348,6 +8349,103 @@ private slots:
         QVERIFY(!tapguard::isTap(40, 120, slop));   // a flick
         // ...and a scroll that came back to where it began still moved.
         QVERIFY(!tapguard::isTap(0, 30, slop));
+    }
+
+    // UI_SPEC C41: the chips sit on two lines at most, and the last chip
+    // ("All") is always there. Widths in, places out.
+    void theChipsFitInTwoLinesAndTheLastOneIsAlwaysThere()
+    {
+        using chipflow::Flow;
+        using chipflow::place;
+        const int row = 328, gap = 8, lines = 2, all = 60;
+
+        // Nothing to suggest: the last chip, alone, at the start.
+        Flow f = place({}, all, row, gap, lines);
+        QCOMPARE(f.lines, 1);
+        QCOMPARE(f.last.line, 0);
+        QCOMPARE(f.last.xPx, 0);
+        QCOMPARE(f.last.widthPx, all);
+
+        // Three that share a line, and the last chip after them.
+        f = place({80, 80, 80}, all, row, gap, lines);
+        QCOMPARE(f.lines, 1);
+        QCOMPARE(f.chips[0].xPx, 0);
+        QCOMPARE(f.chips[1].xPx, 88);
+        QCOMPARE(f.chips[2].xPx, 176);
+        QCOMPARE(f.last.line, 0);
+        QCOMPARE(f.last.xPx, 264);
+
+        // A chip that would cross the edge wraps: 100+8+100+8+100 is 316,
+        // and a fourth would end at 424.
+        f = place({100, 100, 100, 100}, all, row, gap, lines);
+        QCOMPARE(f.chips[2].line, 0);
+        QCOMPARE(f.chips[3].line, 1);
+        QCOMPARE(f.chips[3].xPx, 0);
+        QCOMPARE(f.last.line, 1);
+        QCOMPARE(f.last.xPx, 108);
+        QCOMPARE(f.lines, 2);
+
+        // Exactly to the edge still fits: 160 + 8 + 160 is 328.
+        f = place({160, 160}, all, row, gap, lines);
+        QCOMPARE(f.chips[1].line, 0);
+        QCOMPARE(f.chips[1].xPx, 168);
+        QCOMPARE(f.last.line, 1);
+
+        // Two lines are full: a seventh is left out, and so is an eighth.
+        f = place({100, 100, 100, 100, 100, 100, 100, 100}, all, row, gap,
+                  lines);
+        QVERIFY(f.chips[3].placed() && f.chips[4].placed());
+        // The sixth would end at 316 and leave the last chip nowhere.
+        QVERIFY(!f.chips[5].placed());
+        QVERIFY(!f.chips[6].placed());
+        QVERIFY(!f.chips[7].placed());
+        QCOMPARE(f.last.line, 1);
+        QCOMPARE(f.last.xPx, 216);
+
+        // A long name is left out, and a shorter one after it still fits.
+        f = place({100, 100, 100, 100, 100, 250, 40}, all, row, gap, lines);
+        QVERIFY(!f.chips[5].placed());
+        QVERIFY(f.chips[6].placed());
+        QCOMPARE(f.chips[6].line, 1);
+        QCOMPARE(f.chips[6].xPx, 216);
+        QCOMPARE(f.last.xPx, 264);
+
+        // A name wider than the row is cut to the row, and the last chip
+        // goes under it.
+        f = place({500}, all, row, gap, lines);
+        QCOMPARE(f.chips[0].widthPx, row);
+        QCOMPARE(f.chips[0].line, 0);
+        QCOMPARE(f.last.line, 1);
+        // Two such names: the second would take the last chip's line.
+        f = place({500, 500}, all, row, gap, lines);
+        QVERIFY(f.chips[0].placed());
+        QVERIFY(!f.chips[1].placed());
+        QCOMPARE(f.last.line, 1);
+
+        // One line only: the last chip keeps its place on it.
+        f = place({200, 200}, all, row, gap, 1);
+        QVERIFY(f.chips[0].placed());
+        QVERIFY(!f.chips[1].placed());
+        QCOMPARE(f.last.line, 0);
+        QCOMPARE(f.lines, 1);
+
+        // Whatever the widths, nothing is placed past the edge or below
+        // the last line, and the last chip is placed.
+        for (int width = 1; width <= 400; width += 7) {
+            f = place({width, 2 * width, 90, width, 30, 30, 30}, all, row,
+                      gap, lines);
+            QVERIFY(f.last.placed());
+            QVERIFY(f.lines <= lines);
+            QVERIFY(f.last.xPx + f.last.widthPx <= row);
+            for (const chipflow::Place& chip : f.chips)
+                if (chip.placed()) {
+                    QVERIFY(chip.line < lines);
+                    QVERIFY(chip.xPx + chip.widthPx <= row);
+                }
+        }
+        // No room at all is still an answer, not a crash.
+        f = place({50}, all, 0, gap, lines);
+        QVERIFY(f.last.placed());
     }
 };
 

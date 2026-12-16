@@ -2,8 +2,10 @@
 ' ---------------------------------------------------------------------------
 ' ui_reserve_popup - docs/UI_SPEC.md section 9 (PROPOSED 2026-12-14).
 ' The plan pop-up on a phone, as one bottom sheet with two sides. Left: the
-' Block side. Right: the Reserved side, Weekly chosen. The calendar stays
-' visible above the sheet; the sheet is only as tall as its content.
+' Block side, with its chips (C41): "Gym" is selected and Plan it plans it.
+' Then the Reserved side, Weekly chosen; the number pad; and the full list,
+' which is its own screen (C42). The calendar stays visible above the sheet;
+' the sheet is only as tall as its content.
 ' ---------------------------------------------------------------------------
 {
 {^"Block side"
@@ -41,15 +43,11 @@
     "What are you doing?        "
   }
   {
-    () ENT201 - COURS | .
-    --
-    () ENT201 - TP | .
-    --
-    () ENT201 - COURS 04 | <i>task, due Dec 16</i>
-    --
-    () Gym | .
-    --
-    All activities and tasks | .
+    [() ENT201 - COURS] | [<b>() Gym</b>]
+    [() ENT201 - COURS 04 (task)] | [All]
+  }
+  {
+    <i>a tap selects; Gym is selected</i>
   }
   {
     [            Plan it            ]
@@ -136,6 +134,29 @@
   }
   {
     <i>no phone keyboard</i>
+  }
+} | {^"All (phone): its own screen"
+  {
+    <b>All activities and tasks</b> | . | [ x ]
+  }
+  {
+    "Search                     "
+  }
+  {
+    <b>SCHOOL</b> | .
+    () ENT201 - COURS | .
+    --
+    () ENT201 - TP | .
+    --
+    () ENT201 - COURS 04 | <i>task, due Dec 16</i>
+    --
+    <b>SPORT</b> | .
+    () Gym | .
+    --
+    () Run | .
+  }
+  {
+    <i>a tap selects and returns to the sheet</i>
   }
 }
 }

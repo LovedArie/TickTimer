@@ -234,9 +234,9 @@ change. Wireframe: `diagrams/ui_reserve_popup.*`.
 | **C37** | **The hours are the largest thing in the sheet.** Two tiles side by side, From and To, each half the width and at least 64 high, digits at 28 and bold. Under them, one plain line with the length ("7 h 15 min") | P1 |
 | **C38** | **Setting an hour** (amended 2026-12-14, after the owner tried the first build). A row of four buttons acts on the selected tile: **-1 h**, **-15**, **+15**, **+1 h**, each 48 high. **On a phone, the first tap on a tile opens a number pad inside the sheet**, in place of those four buttons: 1 to 9, then Erase, 0, Done, each key 48 high. Four digits make a time: 0, 6, 1, 5 is 06:15. The tile shows the time after every key. A key that cannot make a time does nothing. **Done** closes the pad and the four buttons return. **The phone's own keyboard never opens for an hour** | P1 |
 | **C39** | The same hours control is used on the Block side, the Reserved side, and when a reserved time is edited. One control, drawn once | P1 |
-| **C40** | **Block side**, top to bottom: hours; four length pills (**30m, 1h, 1h 30m, 2h**) that set To; one field "What are you doing?"; the suggestions (C41); **Plan it**, full width | P1 |
-| **C41** | **Suggestions replace the long list** (amended 2026-12-15: four, not five). At most four rows: the activities and tasks most recently planned, read from the blocks that exist. Typing in the field searches all activities and all open tasks. A last row, "All activities and tasks", opens the full list | P1 |
-| **C42** | **A row has room** (amended 2026-12-15). One line, **56 high**: colour dot, name, and for a task the grey word "task" and its due date at the right. No box glyph. On a phone the list is one white card with rounded corners, like an hour tile: 16 between the field and the card, the text 12 in from the card's edge, a thin line between two rows. In the full list a life area's name is a row of its own, 40 high | P1 |
+| **C40** | **Block side**, top to bottom: hours; four length pills (**30m, 1h, 1h 30m, 2h**) that set To; one field "What are you doing?"; the chips (C41); **Plan it**, full width | P1 |
+| **C41** | **The suggestions are chips** (amended 2026-12-15, a second time: the owner tried three prototypes and chose chips with the full list on its own screen). On a phone, under the field, chips on **at most two lines**: the activities and tasks most recently planned, newest first, at most six, read from the blocks that exist. Then one last chip that opens the full list (C42). A suggestion that does not fit in the two lines is left out; the last chip is never left out. It reads "All", or "All activities and tasks" when it is the only chip. Typing in the field searches all activities and all open tasks, and the chips become the matches. **A tap on a chip selects it and plans nothing**: the chip is filled, and a second tap empties it. **Plan it** plans the selected chip. With no chip selected it plans what is typed, as before. A selected chip stays the first chip while the person types | P1 |
+| **C42** | **A chip, and the full list** (amended 2026-12-15, a second time). A chip is **44 high**: colour dot, name, and for a task the word "(task)" after the name. No box glyph. A name too long for one line of the sheet is cut short. **The full list is its own screen on a phone**: one title line with the close mark, a search field, and under it every activity and every open task by life area. A row there is one line, 56 high: colour dot, name, and for a task the grey word "task" and its due date at the right. A life area's name is a row of its own, 40 high. **A tap on a row selects it and returns to the sheet**, where it is the first chip, selected. Nothing is planned on that screen; Back, the chevron and the close mark return with nothing selected | P1 |
 | **C43** | **Reserved side**, top to bottom: the reuse chips (C22) on one line that scrolls sideways; Name; hours; Repeat; the date line; **Save**, full width | P1 |
 | **C44** | **Repeat is five chips**, not a drop-down: Once, Daily, Weekly, Monthly, Yearly. Weekly shows seven round day buttons (two letters each, 48 target). The other choices show none | P1 |
 | **C45** | **The date line.** Once: one row, "On Mon 14 Dec". Repeating: two rows, "From Mon 14 Dec" and "Until: no end". A tap on a row opens the calendar. "Until" has a small mark that clears it back to no end | P1 |
@@ -244,15 +244,16 @@ change. Wireframe: `diagrams/ui_reserve_popup.*`.
 | **C47** | Opening the sheet does not open the keyboard. The keyboard comes only for a text field (the name, "What are you doing?"), and the sheet moves up to stay above it. An hour never asks for it (C38) | P1 |
 | **C48** | **The surface behind a tap on the shading (C24)** uses the same sheet and the same spacing. **Plan a block here** is the full-width button; Edit, Free this day and Delete are one row of three quiet buttons under it | P1 |
 | **C49** | Only glyphs the app already draws on the phone. U+2610 is removed from the picker on every shell | P1 |
-| **C50** | **A scroll never chooses** (2026-12-15). On a phone a row is chosen only by a tap: the finger comes up where it went down, and the sheet did not move in between. A touch that travelled, or that scrolled the sheet, chooses nothing and leaves no row marked | P1 |
+| **C50** | **A scroll never chooses** (2026-12-15; amended the same day for the full list's own screen). On a phone a row of the full list is chosen only by a tap: the finger comes up where it went down, and the list did not move in between. A touch that travelled, or that scrolled the list, chooses nothing and leaves no row marked. A chip needs no such rule: a chip only selects, and a second tap takes the selection back | P1 |
 
 *What changes on the desktop, and what does not.* The hours control (C37,
 C38), the joined switch (C36), the repeat chips (C44), the date line (C45),
 the fixed pill labels and the removed glyph are shared: there is one form,
-not two. The sheet (C33), the single button (C46), the short list (C41),
-the card (C42) and the tap rule (C50) are phone only. On the desktop the pop-up stays a dialog of its
-natural size with Cancel and Save, and the full list stays, because there
-is room for it (`UI_SPEC_DESKTOP.md` D24).
+not two. The sheet (C33), the single button (C46), the chips (C41), the
+full list's own screen (C42), select-then-plan and the tap rule (C50) are
+phone only. On the desktop the pop-up stays a dialog of its natural size
+with Cancel and Save, the full list stays in it, because there is room for
+it, and one click on a row still plans it (`UI_SPEC_DESKTOP.md` D24).
 
 *Why step buttons and not a wheel.* A wheel is a drag inside a surface that
 scrolls, and on a touchscreen the scroller takes those moves before the
@@ -296,6 +297,37 @@ the sheet moved. The judgement is one pure function (`TapGuard.h`).
 Rejected: a second tap on Plan it to confirm a row, which makes every
 plan one tap longer to cure a slip.
 
+*Why chips, and the full list on its own screen* (2026-12-15, the owner
+after 4801aea on the Galaxy: "I still feel like the options can be better
+adjusted, changed entirely or removed"; then, after three prototypes, chips
+with "All" opening the full list as its own screen; "Keep the most recent.
+Also have an option to select"). This replaces the two paragraphs above:
+the card of four rows is gone, and so is the full list inside the sheet.
+By this section's own numbers the card was about 280 high, four times an
+hour tile, in a sheet whose first rule is that the hours are the largest
+thing (C37). It offered a few short names, and a few short names are
+chips: two lines of 44 take about 96. The full list is the opposite case.
+It is long, it is searched, and it scrolls, so it gets the whole screen
+and its own scroller, and the sheet under it no longer has two things to
+scroll. Rejected: the card with a better ranking (the same height for the
+same job), and no suggestions at all (every plan one screen longer,
+including the commonest one, which repeats a recent activity).
+
+*Why a tap selects and Plan it plans* (same day). This is the choice the
+paragraph above rejected when the list was a card, and the reason has
+changed. A chip is a smaller target than a row 56 high, and a planned
+block is a change to the day; a selection is not. With selection, **Plan
+it** is also one button that works for every path, where it worked only
+for typed text. The cost is one tap more for each plan, and the owner
+asked for it. The full list follows the same rule, so a slip there costs a
+return to the sheet and nothing else.
+
+*Which chips fit is one pure function* (`ChipFlow.h`): the widths of the
+chips, the width of the row and the two-line limit go in; the place of
+each chip comes out. A table of tests pins it without a screen. Rejected:
+a layout class that wraps its children, because which suggestion is left
+out is a judgement, and a judgement belongs where a test can reach it.
+
 *Why not the phone's own time picker.* Android has one; the web build the
 iPhone uses does not. It would be a second look for the same act, and one
 shell could not use it.
@@ -313,15 +345,21 @@ person is planning on.
 | the number pad, and the rule that turns digits into a time | `TimeRangeEdit`, `TimePad.h` |
 | the reserve form as content of the picker, not a second dialog. Edit opens the same surface on its Reserved side | `PickActivityDialog`, `ReservedTimeDialog` |
 | "the most recently planned", as a read-only question to the planner | `AppData` |
+| which chips fit in two lines, as a pure function | `ChipFlow.h` |
+| the full list as one widget, used by the desktop dialog and by the phone's full-list screen | `ChoiceList` |
 
 *Tests written with the code* (`tests/test_ui.cpp`, `tests/test_domain.cpp`):
 the sheet is never taller than its content, sits on the bottom edge and
 follows its content when the switch flips; it has nothing to scroll
 sideways on a 360 screen (the phone-width gate); the pills read 30m, 1h,
-1h 30m, 2h; the list holds no U+2610; the switch keeps the hours; four
-suggestions, the search and "All activities and tasks"; a row is 56 high
-and the list never scrolls by itself; a touch that travelled or scrolled
-the sheet chooses nothing, and a tap still chooses; the step buttons
+1h 30m, 2h; the list holds no U+2610; the switch keeps the hours; the
+chips are the most recent, newest first, with "All" last; a tap on a chip
+selects and plans nothing, a second tap unselects, and Plan it plans the
+selected one; typing makes the chips the matches and keeps the selected
+one first; "All" opens the full list on its own screen, where a row is 56
+high, and a row tapped there comes back as the first chip, selected; a
+touch that travelled or scrolled the full list chooses nothing; the
+chips-in-two-lines table; the step buttons
 stay inside the day; the first tap on a tile opens the pad and gives the
 field no focus; the digits-to-time table; the desktop dialog still has Cancel and the full list.
 
@@ -331,4 +369,5 @@ field no focus; the digits-to-time table; the desktop dialog still has Cancel an
 |---|---|
 | C44 | The seven day buttons are 48 high and share the width equally (about 43 wide on a 360 screen), not round: seven 48-wide circles do not fit in 328 |
 | C45 | The calendar a date row opens is a small dialog with OK and Cancel |
-| C41 | With nothing planned yet there is nothing to suggest, so the full list is shown at once |
+| C41 | With nothing planned yet there is nothing to suggest, so the one chip is "All activities and tasks" |
+| C41 | A typed text still rides along as the label of a selected activity, as it always did. So the letters typed to find an activity become its block's label unless the field is cleared first |

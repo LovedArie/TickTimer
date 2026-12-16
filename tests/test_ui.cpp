@@ -78,6 +78,7 @@
 #include "NeedsBlockCard.h"
 #include "SlidePanel.h"
 #include "PickActivityDialog.h"
+#include "ChoiceList.h"
 #include "IosTabBar.h"
 #include "RoundTile.h"
 #include "ReviewWidgets.h"
@@ -5801,8 +5802,9 @@ private slots:
         sheet.close();
     }
 
-    // UI_SPEC C41, C42, C49 - what the phone's plan pop-up lists.
-    void thePhonePickerSuggestsFiveSearchesAndCanShowEverything()
+    // UI_SPEC C41, C42, C49 - the phone's plan sheet offers chips, a tap
+    // selects, and Plan it plans.
+    void thePhonePickerOffersChipsAndATapSelectsWithoutPlanning()
     {
         struct CompactMode {
             CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
@@ -5823,70 +5825,135 @@ private slots:
             QVERIFY(!data.addEvent(today.addDays(-i - 1), 9 * 60, 10 * 60,
                                    activities[i]).isEmpty());
 
-        const auto rows = [](PickActivityDialog& pick) {
-            QStringList out;
-            auto* list =
-                pick.findChild<QListWidget*>(QStringLiteral("pickList"));
-            for (int i = 0; list && i < list->count(); ++i)
-                out << list->item(i)->text();
+        // The chips that have a place, left to right and top to bottom.
+        // A discarded chip is hidden before it is deleted, and a chip that
+        // did not fit is hidden too, so "not hidden" is "on the sheet".
+        const auto chipsOf = [](PickActivityDialog& pick) {
+            auto* strip = pick.findChild<QWidget*>(QStringLiteral("pickChips"));
+            QVector<QPushButton*> out;
+            if (strip)
+                for (QPushButton* b : strip->findChildren<QPushButton*>())
+                    if (!b->isHidden())
+                        out << b;
+            std::sort(out.begin(), out.end(),
+                      [](QPushButton* a, QPushButton* b) {
+                          return a->y() != b->y() ? a->y() < b->y()
+                                                  : a->x() < b->x();
+                      });
             return out;
+        };
+        const auto names = [&](PickActivityDialog& pick) {
+            QStringList out;
+            for (QPushButton* b : chipsOf(pick))
+                out << b->property("chipText").toString();
+            return out;
+        };
+        const auto planButton = [](PickActivityDialog& pick) {
+            return pick.findChild<QPushButton*>(
+                QStringLiteral("pickPlanAdHoc"));
         };
 
         PickActivityDialog pick(&data, today, 2);
-        // Four suggestions (C41), newest first, and the door to the rest.
-        QStringList shown = rows(pick);
-        QCOMPARE(shown.size(), 5);
-        QCOMPARE(shown.first(), QStringLiteral("Course 0"));
-        QCOMPARE(shown.last(), QStringLiteral("All activities and tasks"));
+        pick.resize(360, 640);
+        pick.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&pick));
+        QTest::qWait(20);
+        // The list is gone from the sheet (C41).
+        QVERIFY(!pick.findChild<QListWidget*>());
 
-        // Typing searches every activity and every open task.
+        // The most recent first, "All" last, on two lines at most (C41).
+        QStringList shown = names(pick);
+        QVERIFY2(shown.size() >= 3, qPrintable(shown.join(QLatin1Char('|'))));
+        QVERIFY(shown.size() <= 7);
+        QCOMPARE(shown.first(), QStringLiteral("Course 0"));
+        QCOMPARE(shown.at(1), QStringLiteral("Course 1"));
+        QCOMPARE(shown.last(), QStringLiteral("All"));
+        auto* strip = pick.findChild<QWidget*>(QStringLiteral("pickChips"));
+        QVERIFY(strip->height() <= 2 * 44 + 8);
+        for (QPushButton* chip : chipsOf(pick)) {
+            QCOMPARE(chip->height(), 44); // C42
+            QVERIFY(chip->geometry().right() < strip->width());
+            QVERIFY(!chip->text().contains(QChar(0x2610))); // C49
+        }
+
+        // A tap SELECTS. Nothing is planned and the sheet stays (C41).
+        QVERIFY(!planButton(pick)->isEnabled());
+        QPushButton* first = chipsOf(pick).first();
+        QTest::mouseClick(first, Qt::LeftButton);
+        QVERIFY(first->isChecked());
+        QCOMPARE(pick.selectedId(), activities[0]);
+        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::None);
+        QVERIFY(pick.isVisible());
+        QVERIFY(planButton(pick)->isEnabled());
+        // Another chip takes the selection; there is only ever one.
+        QPushButton* second = chipsOf(pick).at(1);
+        QTest::mouseClick(second, Qt::LeftButton);
+        QVERIFY(second->isChecked());
+        QVERIFY(!first->isChecked());
+        QCOMPARE(pick.selectedId(), activities[1]);
+        // A second tap takes it back, and Plan it has nothing to plan.
+        QTest::mouseClick(second, Qt::LeftButton);
+        QVERIFY(!second->isChecked());
+        QVERIFY(pick.selectedId().isEmpty());
+        QVERIFY(!planButton(pick)->isEnabled());
+
+        // Typing searches every activity and every open task: the chips
+        // become the matches, and a task says so in words (C42).
         auto* field = pick.findChild<QLineEdit*>();
         QVERIFY(field);
         field->setText(QStringLiteral("essay"));
-        shown = rows(pick);
-        QCOMPARE(shown.size(), 2);
-        QCOMPARE(shown.first(), QStringLiteral("Write the essay"));
-        field->setText(QStringLiteral("course 7")); // never planned, still found
-        QCOMPARE(rows(pick).first(), QStringLiteral("Course 7"));
+        shown = names(pick);
+        QCOMPARE(shown, (QStringList{QStringLiteral("Write the essay (task)"),
+                                     QStringLiteral("All")}));
+        field->setText(QStringLiteral("course 7")); // never planned, found
+        QCOMPARE(names(pick).first(), QStringLiteral("Course 7"));
+        // Nothing by that name: the last chip stands alone and says what
+        // it is.
+        field->setText(QStringLiteral("zzz"));
+        QCOMPARE(names(pick),
+                 QStringList{QStringLiteral("All activities and tasks")});
         field->clear();
-        QCOMPARE(rows(pick).size(), 5);
+        QCOMPARE(names(pick).first(), QStringLiteral("Course 0"));
 
-        // The last row opens everything, and then there is no last row.
-        auto* list = pick.findChild<QListWidget*>(QStringLiteral("pickList"));
-        emit list->itemClicked(list->item(list->count() - 1));
-        QTRY_VERIFY(rows(pick).size() > 5);
-        shown = rows(pick);
-        QVERIFY(shown.contains(QStringLiteral("Course 7")));
-        QVERIFY(shown.contains(QStringLiteral("Write the essay")));
-        QVERIFY(!shown.contains(QStringLiteral("All activities and tasks")));
-        // C49: no row carries the box glyph Android cannot draw; a task
-        // says so in words (C42).
-        for (int i = 0; i < list->count(); ++i) {
-            QVERIFY(!list->item(i)->text().contains(QChar(0x2610)));
-            if (list->item(i)->text() == QStringLiteral("Write the essay"))
-                QVERIFY(list->item(i)->data(Qt::UserRole + 2).toString()
-                            .startsWith(QStringLiteral("task")));
-        }
-        // The list does not scroll by itself on a phone: the sheet does.
-        QCOMPARE(list->height(), list->maximumHeight());
-        // C42: a row has room, and a life area's name is a row of its own.
-        for (int i = 0; i < list->count(); ++i)
-            QCOMPARE(list->sizeHintForRow(i),
-                     list->item(i)->flags() == Qt::NoItemFlags ? 40 : 56);
+        // A selected chip stays first while the person types.
+        QTest::mouseClick(chipsOf(pick).at(1), Qt::LeftButton);
+        QCOMPARE(pick.selectedId(), activities[1]);
+        field->setText(QStringLiteral("essay"));
+        shown = names(pick);
+        QCOMPARE(shown.first(), QStringLiteral("Course 1"));
+        QVERIFY(chipsOf(pick).first()->isChecked());
+        QVERIFY(shown.contains(QStringLiteral("Write the essay (task)")));
+        field->clear();
 
-        // A planner with nothing planned gets the full list at once.
+        // Plan it plans the selected chip, and only then (C41).
+        QVERIFY(pick.isVisible());
+        QTest::mouseClick(planButton(pick), Qt::LeftButton);
+        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::Activity);
+        QCOMPARE(pick.chosenActivityId(), activities[1]);
+        QCOMPARE(pick.result(), int(QDialog::Accepted));
+
+        // With no chip selected, Plan it still plans what is typed.
+        PickActivityDialog typed(&data, today, 2);
+        typed.findChild<QLineEdit*>()->setText(QStringLiteral("Dentist"));
+        QTest::mouseClick(planButton(typed), Qt::LeftButton);
+        QCOMPARE(typed.chosenKind(), PickActivityDialog::Kind::AdHoc);
+
+        // A planner with nothing planned has nothing to suggest: one chip.
         AppData fresh;
         const QString c2 = fresh.addCategory("Home", QColor("#2F7E6E"));
         fresh.addActivity("Cook", c2);
-        PickActivityDialog first(&fresh, today, 2);
-        QVERIFY(rows(first).contains(QStringLiteral("Cook")));
-        QVERIFY(!rows(first).contains(QStringLiteral("All activities and tasks")));
+        PickActivityDialog firstDay(&fresh, today, 2);
+        firstDay.resize(360, 640);
+        firstDay.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&firstDay));
+        QTest::qWait(20);
+        QCOMPARE(names(firstDay),
+                 QStringList{QStringLiteral("All activities and tasks")});
     }
 
-    // UI_SPEC C50 - "When I scroll down and accidentally click on an
-    // option, it instantly selects it." A list inside a scrolling sheet
-    // gets a press and a release for a scroll too.
-    void aScrollOverThePhonePickersListChoosesNothing()
+    // UI_SPEC C42 - "All" opens the full list as a screen of its own. A row
+    // tapped there comes back to the sheet as the first chip, selected.
+    void theAllChipOpensTheFullListAndARowComesBackSelected()
     {
         struct CompactMode {
             CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
@@ -5895,51 +5962,185 @@ private slots:
 
         AppData data;
         const QString cat = data.addCategory("School", QColor("#4C6FE0"));
-        for (int i = 0; i < 20; ++i)
-            data.addActivity(QStringLiteral("Course %1").arg(i), cat);
+        QStringList activities;
+        for (int i = 0; i < 8; ++i)
+            activities << data.addActivity(QStringLiteral("Course %1").arg(i),
+                                           cat);
+        const QString essay =
+            data.addTask("Write the essay", cat, QDate(2026, 7, 20));
+        const QDate today = QDate::currentDate();
+        QVERIFY(!data.addEvent(today.addDays(-1), 9 * 60, 10 * 60,
+                               activities[0]).isEmpty());
 
-        // Nothing is planned, so the full list is shown: twenty rows, more
-        // than the sheet holds, so its middle has somewhere to scroll.
-        PickActivityDialog pick(&data, QDate::currentDate(), 2);
+        PickActivityDialog pick(&data, today, 2);
+        pick.resize(360, 640);
         pick.show();
         QVERIFY(QTest::qWaitForWindowExposed(&pick));
         QTest::qWait(20);
-        auto* list = pick.findChild<QListWidget*>(QStringLiteral("pickList"));
-        auto* scroll = pick.findChild<QScrollArea*>(QStringLiteral("pickScroll"));
-        QVERIFY(list && scroll);
-        QScrollBar* bar = scroll->verticalScrollBar();
-        QVERIFY2(bar->maximum() > 40, "the sheet has nothing to scroll");
-        // The list itself never scrolls: every row is inside it.
-        QCOMPARE(list->verticalScrollBar()->maximum(), 0);
 
-        QWidget* port = list->viewport();
-        const QPoint row = list->visualItemRect(list->item(1)).center();
+        const auto allChip = [&]() -> QPushButton* {
+            for (QPushButton* b : pick.findChildren<QPushButton*>())
+                if (b->property("pickChipAll").toBool() && !b->isHidden())
+                    return b;
+            return nullptr;
+        };
+        const auto screenOf = [&]() {
+            return pick.findChild<QDialog*>(QStringLiteral("pickAllScreen"));
+        };
+        QVERIFY(allChip());
+        QVERIFY(!screenOf());
+        QTest::mouseClick(allChip(), Qt::LeftButton);
+        QDialog* screen = screenOf();
+        QVERIFY(screen);
+        QVERIFY(QTest::qWaitForWindowExposed(screen));
+        // The sheet is still there underneath, and nothing is planned.
+        QVERIFY(pick.isVisible());
+        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::None);
+        // It fits a phone: 360 wide is enough for it.
+        QVERIFY2(screen->minimumSizeHint().width() <= 360,
+                 qPrintable(QString::number(
+                     screen->minimumSizeHint().width())));
+        // C47: opening it does not put the cursor in the search field.
+        auto* search =
+            screen->findChild<QLineEdit*>(QStringLiteral("pickAllSearch"));
+        QVERIFY(search);
+        QVERIFY(!search->hasFocus());
+
+        // Everything, by life area: the name, eight activities, the task.
+        auto* list =
+            screen->findChild<QListWidget*>(QStringLiteral("pickAllList"));
+        QVERIFY(list);
+        QCOMPARE(list->count(), 1 + 8 + 1);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("SCHOOL"));
+        for (int i = 0; i < list->count(); ++i) {
+            // C42: a row has room, and a life area's name is its own row.
+            QCOMPARE(list->sizeHintForRow(i),
+                     list->item(i)->flags() == Qt::NoItemFlags ? 40 : 56);
+            QVERIFY(!list->item(i)->text().contains(QChar(0x2610))); // C49
+        }
+        QCOMPARE(list->item(9)->text(), QStringLiteral("Write the essay"));
+        QVERIFY(list->item(9)->data(Qt::UserRole + 2).toString()
+                    .startsWith(QStringLiteral("task")));
+
+        // The search narrows it to one flat list, and says when it is empty.
+        search->setText(QStringLiteral("course 7"));
+        QCOMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("Course 7"));
+        search->setText(QStringLiteral("zzz"));
+        QCOMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->flags(), Qt::ItemFlags(Qt::NoItemFlags));
+        search->setText(QStringLiteral("essay"));
+        QCOMPARE(list->count(), 1);
+
+        // A row SELECTS and returns. The screen closes; the sheet does not.
+        QPointer<QDialog> gone(screen);
+        emit list->itemClicked(list->item(0));
+        QTRY_VERIFY(!gone);
+        QVERIFY(pick.isVisible());
+        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::None);
+        QCOMPARE(pick.selectedId(), essay);
+        // It is the first chip on the sheet, and it is the selected one.
+        QPushButton* firstChip = nullptr;
+        for (QPushButton* b : pick.findChildren<QPushButton*>())
+            if (!b->isHidden() && b->property("pickChip").isValid()
+                && (!firstChip || b->y() < firstChip->y()
+                    || (b->y() == firstChip->y() && b->x() < firstChip->x())))
+                firstChip = b;
+        QVERIFY(firstChip);
+        QCOMPARE(firstChip->property("chipText").toString(),
+                 QStringLiteral("Write the essay (task)"));
+        QVERIFY(firstChip->isChecked());
+
+        // Plan it plans it, as a task.
+        auto* plan =
+            pick.findChild<QPushButton*>(QStringLiteral("pickPlanAdHoc"));
+        QVERIFY(plan->isEnabled());
+        QTest::mouseClick(plan, Qt::LeftButton);
+        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::Task);
+        QCOMPARE(pick.chosenTaskId(), essay);
+
+        // Closing the screen by its mark returns with nothing selected.
+        PickActivityDialog again(&data, today, 2);
+        again.resize(360, 640);
+        again.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&again));
+        QTest::qWait(20);
+        for (QPushButton* b : again.findChildren<QPushButton*>())
+            if (b->property("pickChipAll").toBool() && !b->isHidden()) {
+                QTest::mouseClick(b, Qt::LeftButton);
+                break;
+            }
+        QPointer<QDialog> second(
+            again.findChild<QDialog*>(QStringLiteral("pickAllScreen")));
+        QVERIFY(second);
+        second->reject();
+        QTRY_VERIFY(!second);
+        QVERIFY(again.isVisible());
+        QVERIFY(again.selectedId().isEmpty());
+    }
+
+    // UI_SPEC C50 - "When I scroll down and accidentally click on an
+    // option, it instantly selects it." A row of the full list gets a
+    // press and a release for a scroll too.
+    void aScrollOverTheFullListChoosesNothing()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        for (int i = 0; i < 30; ++i)
+            data.addActivity(QStringLiteral("Course %1").arg(i), cat);
+
+        // Thirty rows of 56: more than the screen holds, so the list has
+        // somewhere to scroll.
+        ChoiceList list(&data);
+        QSignalSpy chosen(&list, &ChoiceList::chosen);
+        list.resize(328, 500);
+        list.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&list));
+        QScrollBar* bar = list.verticalScrollBar();
+        QVERIFY2(bar->maximum() > 40, "the list has nothing to scroll");
+
+        // The list's own events, sent straight to it: what a row receives
+        // when the scroller above it lets a press and a release through.
+        QWidget* port = list.viewport();
+        const auto send = [&](QEvent::Type type, const QPoint& at) {
+            QMouseEvent event(type, at, port->mapToGlobal(at), Qt::LeftButton,
+                              type == QEvent::MouseButtonPress
+                                  ? Qt::LeftButton : Qt::NoButton,
+                              Qt::NoModifier);
+            QCoreApplication::sendEvent(port, &event);
+        };
+        const QPoint row = list.visualItemRect(list.item(2)).center();
 
         // 1. The finger travelled, and lifted on the same row.
-        QTest::mousePress(port, Qt::LeftButton, Qt::NoModifier, row);
-        QTest::mouseRelease(port, Qt::LeftButton, Qt::NoModifier,
-                            row + QPoint(0, 22));
+        send(QEvent::MouseButtonPress, row);
+        send(QEvent::MouseButtonRelease, row + QPoint(0, 22));
         QTest::qWait(1);
-        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::None);
-        QVERIFY(pick.isVisible());
-        QVERIFY2(list->selectedItems().isEmpty(),
-                 "a scroll left a row marked");
+        QCOMPARE(chosen.count(), 0);
+        QVERIFY2(list.selectedItems().isEmpty(), "a scroll left a row marked");
 
-        // 2. The finger stayed put and the sheet moved under it.
-        const QPoint held = port->mapToGlobal(row);
-        QTest::mousePress(port, Qt::LeftButton, Qt::NoModifier, row);
+        // 2. The finger stayed put and the list moved under it.
+        // The list's scroller holds a press back for a quarter of a second
+        // before the row gets it (it may still turn into a pan), so the
+        // finger rests that long first.
+        send(QEvent::MouseButtonPress, row);
+        QTest::qWait(400);
         bar->setValue(bar->value() + 20);
-        QTest::mouseRelease(port, Qt::LeftButton, Qt::NoModifier,
-                            port->mapFromGlobal(held));
+        send(QEvent::MouseButtonRelease, row);
         QTest::qWait(1);
-        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::None);
-        QVERIFY(pick.isVisible());
+        QCOMPARE(chosen.count(), 0);
 
         // 3. A tap still chooses, at once.
-        QTest::mouseClick(port, Qt::LeftButton, Qt::NoModifier,
-                          list->visualItemRect(list->item(1)).center());
-        QCOMPARE(pick.chosenKind(), PickActivityDialog::Kind::Activity);
-        QVERIFY(!pick.chosenActivityId().isEmpty());
+        const QPoint tap = list.visualItemRect(list.item(2)).center();
+        send(QEvent::MouseButtonPress, tap);
+        send(QEvent::MouseButtonRelease, tap);
+        QCOMPARE(chosen.count(), 1);
+        QCOMPARE(chosen.first().at(1).toBool(), false);
+        QVERIFY(!chosen.first().at(0).toString().isEmpty());
     }
 
     // The two bugs seen on the phone in 31.3.0, and D24.

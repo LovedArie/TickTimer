@@ -601,3 +601,66 @@ reserve pop-up to be redesigned. What the code had to learn:
 **What is not verified here.** The feel on the phone: the keyboard over a
 typed tile, the sideways scroll of the chips, the corners. `QA_CHECKLIST.md`
 section 9 is the list.
+
+## The plan sheet's chips (2026-12-15) — select, then plan
+
+`UI_SPEC.md` C40 to C42 and C50, amended before the code. The owner tried
+4801aea on the Galaxy, then three prototypes, and chose: chips for the
+suggestions, "All" opening the full list as its own screen, the most recent
+kept, and a tap that selects. What the code had to learn:
+
+- **A judgement about pixels can still be a pure function.** Chips have
+  different widths, there are two lines, and "All" must always be there, so
+  some suggestions are left out. *Which ones* is a decision. It lives in
+  `chipflow::place()`: a list of widths, the row's width, the gap and the
+  number of lines go in; a place for each chip comes out. There is no
+  widget, font or screen in it, so `test_domain` pins it with plain
+  numbers. (`include/ChipFlow.h`)
+- **A widget may place its own children.** A layout object (`QHBoxLayout`)
+  gives every child a place. Here some children get none. So `ChipStrip`
+  has no layout: each time its width changes, Qt calls its `resizeEvent()`,
+  it asks the pure function, and calls `setGeometry()` on each button. It
+  then fixes its own height to the lines in use, which is how the sheet
+  above it learns to be shorter. (`src/PickActivityDialog.cpp`)
+- **Not every `QObject` subclass needs `Q_OBJECT`.** `moc` reads a header
+  and writes the code behind signals, slots and properties. `ChipStrip`
+  declares none of them: it only overrides a virtual function, which is
+  ordinary C++. So it can live inside the `.cpp`, in an unnamed namespace,
+  with no header and no CMake entry. `ChoiceList` is the opposite case: it
+  has a signal (`chosen`), so it needs `Q_OBJECT`, a header of its own, and
+  that header listed in `CMakeLists.txt`, or the linker reports an
+  undefined reference to its vtable.
+- **One list, two surfaces.** The desktop keeps the full list in the
+  dialog; the phone shows it on a screen of its own. Both are the same
+  `ChoiceList`. The list only reports `chosen(id, isTask)`; the desktop
+  answers by planning, the phone by selecting. The object that knows the
+  rows does not know what a choice means. (`include/ChoiceList.h`)
+- **A function can be handed the code to run.** The chips' search and the
+  list need the same walk over life areas, in the same order. The walk is
+  `choices::forEach()`, and it takes two `std::function` parameters: what
+  to do with an activity, what to do with a task. A `std::function` is an
+  object that can hold any callable with the right parameters, here a
+  lambda. The lambdas capture by reference (`[&]`), which is safe only
+  because the walk calls them and returns before the caller's locals die.
+  The chips' click handlers are the other case: they run at a tap, much
+  later, so they capture `id` and `isTask` by value.
+- **Who owns the full-list screen.** It is created with `new` and given
+  the sheet as its parent, and it carries `WA_DeleteOnClose`. Two things
+  can therefore destroy it, and both are safe: closing it (Qt deletes it
+  on the next turn of the event loop), or the sheet dying first (a parent
+  deletes its children in its destructor). No pointer to it is kept.
+- **Do not delete the button that is speaking.** A tap on a chip re-marks
+  the chips; it does not rebuild them, because a rebuild would delete the
+  button whose `clicked` is still being delivered. Where a rebuild is
+  needed (typing, a row chosen on the other screen) the old buttons are
+  hidden and given to `deleteLater()`.
+- **A test met the scroller.** The full list scrolls itself, and its
+  scroller holds a press back for a quarter of a second before the row
+  receives it, in case the touch becomes a pan. The first version of the
+  "a scroll chooses nothing" test moved the list inside that quarter
+  second, so the row saw its press *after* the move and counted a tap.
+  The test now rests the finger first. The rule did not change.
+
+**What is not verified here.** The feel on the phone: whether two lines of
+chips are enough, whether the sheet has stopped scrolling, and the full
+list under a real finger. `QA_CHECKLIST.md` section 9 is the list.

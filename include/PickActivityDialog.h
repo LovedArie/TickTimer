@@ -24,10 +24,16 @@
 // REDRAWN, UI_SPEC.md section 9 (C32 to C49). One surface with two sides.
 // The Block / Reserved switch changes the content in place: the reserve
 // form is a widget shown here (ReservedForm), not a second dialog opened
-// after this one closes. On a phone the whole thing is a bottom sheet, the
-// long list is replaced by at most five suggestions with a search, and one
-// full-width button sits at the bottom. On a desktop it stays a dialog with
-// the full list.
+// after this one closes. On a phone the whole thing is a bottom sheet and
+// one full-width button sits at the bottom. On a desktop it stays a dialog
+// with the full list.
+//
+// THE PHONE SELECTS, THEN PLANS (UI_SPEC C41, C42, amended 2026-12-15). The
+// suggestions are chips: the most recently planned, on two lines at most,
+// and a last chip, "All", that opens the full list as a screen of its own.
+// A tap on a chip, or on a row of that screen, only SELECTS. Plan it is the
+// one act that plans. "A click confirms" is still true of the desktop's
+// list and of nothing on a phone.
 //
 // Note the dialog only COLLECTS the answer (chosenActivityId/Minutes); the
 // caller performs the actual AppData::addEvent. Dialogs that mutate data
@@ -39,12 +45,12 @@
 
 #include <QDate>
 #include <QDialog>
-#include <QPoint>
+#include <QVector>
 
 class AppData;
+class ChoiceList;
 class QLineEdit;
-class QListWidget;
-class QListWidgetItem;
+class QPushButton;
 
 class PickActivityDialog : public QDialog
 {
@@ -83,24 +89,28 @@ public:
     bool onReservedSide() const { return m_reserved; }
     void showSide(bool reserved);
 
-protected:
-    // C50: measures each touch on the list, so a scroll is not a choice.
-    bool eventFilter(QObject* watched, QEvent* event) override;
+    // Phone (C41): what is selected and not yet planned. Empty: nothing.
+    QString selectedId() const { return m_pickedId; }
 
 private:
     int  maxFreeSlots() const; // unclaimed rows from the clicked one, max 4
     void refreshNotices();     // the pills' checks and the reserved line
     void buildDurationPills(QWidget* host);
-    // What the list holds (C41). A desktop always shows Everything.
-    enum class ListMode { Suggestions, Search, Everything };
-    ListMode listMode() const;
-    void buildChoiceList();    // by listMode(); Everything is in rail order
-    void addActivityRow(const struct Activity& a, const struct Category& c);
-    void addTaskRow(const struct Task& t, const struct Category& c);
-    void onItemClicked(QListWidgetItem* item);
-    // "Plan what I typed, as its own block." Reached by the Plan it button
-    // and, still, by Enter in the field (v30.7 — it was Enter alone until
-    // then, which a phone has no key for).
+    // Phone (C41): the chips under the field. The selected one first, then
+    // the most recently planned, or the matches while something is typed.
+    void buildChips();
+    // Phone: select this one (a second call with the same id unselects).
+    void togglePicked(const QString& id, bool isTask);
+    void refreshPlanButton();
+    // Phone (C42): the full list, as a screen of its own.
+    void openFullList();
+    // The Plan it button, and Enter in the field: the selected chip if
+    // there is one, what is typed otherwise.
+    void confirm();
+    // The desktop's list: one click chooses AND plans.
+    void planChosen(const QString& id, bool isTask);
+    // "Plan what I typed, as its own block." It was Enter alone until
+    // v30.7, which a phone has no key for.
     void confirmAdHoc();
 
     const AppData* m_data;
@@ -114,9 +124,12 @@ private:
     QLineEdit*   m_titleEdit = nullptr;
     // Enabled only while the field has something in it, so the affordance
     // teaches the rule instead of failing silently the way Enter did.
-    class QPushButton* m_planBtn = nullptr;
-    QListWidget* m_list = nullptr;
-    QVector<class QPushButton*> m_pills;
+    QPushButton* m_planBtn = nullptr;
+    ChoiceList*  m_list  = nullptr;            // desktop only (D24)
+    QWidget*     m_chips = nullptr;            // phone only (C41)
+    QString m_pickedId;                        // phone: the selected chip
+    bool    m_pickedIsTask = false;
+    QVector<QPushButton*> m_pills;
     class TimeRangeEdit* m_time = nullptr;     // EM-5
     class QLabel*  m_reservedLine = nullptr;   // C28
     class QWidget* m_kindSwitch   = nullptr;   // C20, C36: Block / Reserved
@@ -126,11 +139,4 @@ private:
     class ReservedForm* m_reservedSide = nullptr; // C43
     QWidget* m_reservedButtons = nullptr;      // Save (and Cancel on a desktop)
     bool m_reserved = false;                   // which side is showing
-    bool m_showAll  = false;                   // phone: "All activities and tasks"
-    // C50. What the last touch on the list was. It starts true so a click
-    // that no touch produced (a test, a keyboard) is believed.
-    class QScrollArea* m_scroll = nullptr;     // phone: the sheet's middle
-    QPoint m_pressAt;                          // global, where the finger landed
-    int    m_pressScroll  = 0;                 // the sheet's scroll value then
-    bool   m_touchWasTap  = true;
 };
