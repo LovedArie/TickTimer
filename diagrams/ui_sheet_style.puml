@@ -9,7 +9,7 @@
 {
 {^"Planned block (C61)"
   {
-    <i>calendar, still visible</i>
+    <i>calendar, under a slight shade (C75)</i>
     07:00 | <i>the block that was tapped</i>
   }
   ==
@@ -71,7 +71,7 @@
   }
 } | {^"A long press (C56)"
   {
-    <i>the page, dimmed</i>
+    <i>the page, under the same shade</i>
     .
     .
   }
@@ -98,7 +98,7 @@
   }
 } | {^"A colour (C59)"
   {
-    <i>the page, still visible</i>
+    <i>the page, under the same shade</i>
     .
   }
   ==

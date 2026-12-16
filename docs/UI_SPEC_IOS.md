@@ -193,7 +193,7 @@ replaces the look in I17 and I18.
 
 **AGREED 2026-12-16; built so far: the Planned block, the three shared
 sheets and the block's menu.** Shared rules: `UI_SPEC.md` section 10
-(C51 to C74).
+(C51 to C75).
 
 | Id | Requirement | Phase |
 |---|---|---|

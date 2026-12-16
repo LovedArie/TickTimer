@@ -154,7 +154,7 @@ replaces the look in A23.
 
 **AGREED 2026-12-16; built so far: the Planned block, the three shared
 sheets and the block's menu.** Shared rules: `UI_SPEC.md` section 10
-(C51 to C74).
+(C51 to C75).
 
 | Id | Requirement | Phase |
 |---|---|---|
@@ -162,4 +162,5 @@ sheets and the block's menu.** Shared rules: `UI_SPEC.md` section 10
 | **A33** | Every row, chip and quiet button in a sheet is a 48 dp target (A15); an action row is 56 | P1 |
 | **A35** | A double tap or a two-finger tap on a block opens its action sheet (C68). A tap on the dimmed page, or the Back key, closes it and does nothing else | P1 |
 | **A36** | Two quick taps on Delete, in the block's menu and on the Planned block, leave the question on the screen and the block in place (C57). Checked on the device | P1 |
+| **A37** | The shade (C75) covers the whole app behind a pop-up, its header and its tab bar, and is gone when the pop-up is. Android's own two bars are not the app's to shade. Checked on the device | P1 |
 | **A34** | The Description field scrolls under a finger while the sheet stays still (C62). Checked on the device | P1 |

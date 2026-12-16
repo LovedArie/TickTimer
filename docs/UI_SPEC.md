@@ -381,7 +381,8 @@ so far: the Planned block (C61 to C67), the three shared sheets (C56 to
 C58) and the block's menu (C68, C69). Amended the same day, after the owner
 tried that menu on the Galaxy: Undo for a deleted block (C70), the big
 button changes places with the three quiet ones (C61, C66), and the "More"
-screen gets the look (C71 to C74). The rest is built one pop-up at a time,
+screen gets the look (C71 to C74). Then, when those were tried: every pop-up
+shades what is behind it (C75). The rest is built one pop-up at a time,
 in the order of the last table, and this line is edited with each.**
 Wireframe: `diagrams/ui_sheet_style.*`.
 
@@ -480,6 +481,21 @@ look").
 | **C73** | **The second card is the plan against the actual**: the bar, the line of numbers under it, the state in one line, and two quiet buttons side by side, **Break** and **Distracted**. They are greyed when the block's time is not now. Focus and Stop are the sheet's big button and are not repeated | P1 |
 | **C74** | **The third card is the tracked time**: a row for each piece of it, 56 high, with a mark to remove it, and a last row, **Add tracked time**. That row opens a bottom sheet: three chips (Focus, Break, Distracted), the hour tiles (C37), set to the block's hours, and one button, **Add**. An end that is not after the start is refused in one red line | P1 |
 
+*The shade* (amended 2026-12-16: "dim the background behind it with a slight
+shade, so the pop-up is the main content").
+
+| Id | Rule | Phase |
+|---|---|---|
+| **C75** | **A pop-up that leaves part of the page visible shades that page.** One even, slight shade, the ink colour at a quarter strength, the same for every pop-up, the menu of C56 included. The page stays readable under it. It comes and goes with the pop-up, with no animation. **A sheet over a sheet shades the sheet under it too**, so only the top one is bright. A tap on the shade does nothing: what was typed in a sheet is not lost to a stray touch. Two pop-ups keep what they have: the menu of C56 and quick capture close on a tap outside. A full-screen pop-up has nothing behind it to shade | P1 |
+
+*Why the shade is in one place.* The phone's dialog fitter already sees every
+pop-up appear and knows which ones fill the screen. It adds the shade there,
+so a pop-up written next year has it without asking. The shade is a layer on
+the window *behind*, and touches pass through it. Rejected: making every sheet
+as large as the screen with the shade inside it, as the menu is. The menu
+needs that to hear a tap on the page; the others do not, and each would need
+its size, its handle and its place above the keyboard done again.
+
 *Why the text box left this screen.* The desktop's dialog has one box that is
 both the block's text and a search for a task. Rename does the first on the
 phone (C64) and the Linked task row does the second, so the box would be a
@@ -550,6 +566,7 @@ it with another block. The button names what it does.
 | Need | Where |
 |---|---|
 | the handle, drawn once for every sheet | `BottomSheetPainter` |
+| the shade, added once for every pop-up; its colour | `PageShade` in the phone's dialog fitter; `theme::shade()` |
 | the Planned block's sheet, as a surface of its own; the dialog a desktop has stays what it is | `BlockSheet`, `EventDialog` |
 | the "More" screen, as a surface of its own | `BlockMoreScreen` |
 | what choosing a repeat does, said once for both surfaces | `EventDialog::applyRepeat` |
@@ -570,6 +587,7 @@ it with another block. The button names what it does.
 | 2 | the Planned block (C61 to C67), the handle (C52), the one-line text sheet |
 | 3 | the three shared sheets: calendar (C58), message (C57), action (C56); the block's menu (C68) |
 | 3b | Undo for a deleted block (C70); the big button above the quiet ones (C61); the "More" screen (C71 to C74) |
+| 3c | the shade behind every pop-up (C75) |
 | 4 | Due date; the reserve form's calendar; the long-press menus; the two questions |
 | 5 | "When does this happen?"; Edit special day; New and Rename folder; Sync |
 | 6 | the colour sheet (C59) |
@@ -583,7 +601,7 @@ Quick capture is slice 5's (backlog F24) and takes the form there.
 |---|---|
 | C65 | "More" opens over the sheet, and closing it returns to the sheet |
 | C66 | While a block is being tracked, a grey line above the button says Focusing, On a break or Distracted |
-| C56 | Only the action sheet dims the page. It is one window as large as the screen, clear at the top and dimmed, with the sheet at its bottom edge: a window that is itself the dimmed area is the only way a tap there can reach it. The other sheets do not dim |
+| C56, C75 | The action sheet paints its own shade. It is one window as large as the screen, shaded, with the sheet at its bottom edge: a window that is itself the shaded area is the only way a tap there can reach it. Every other pop-up is shaded by a layer on the window behind it. Both use one colour |
 | C58 | The calendar sheet is built and tested, and nothing opens it yet. Due date and the reserve form take it in step 4 |
 | C72 | The open block staying is a correction to a desktop too, because the two share the rule. Until now "Does not repeat" deleted the very block it was chosen on, when that block was today or later and had no tracked time, and changing Weekly to Daily replaced it with a new one without its note |
 | C70 | In Compare a block is deleted after the question and there is no bar: the bar belongs to the window behind that screen. A desktop's dialog still deletes at once, with no bar (C67); its Undo is on the branch `worktree-occurrence-scope` |
