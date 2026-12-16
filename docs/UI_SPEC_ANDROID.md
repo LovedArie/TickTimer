@@ -154,11 +154,12 @@ replaces the look in A23.
 
 **AGREED 2026-12-16; built so far: the Planned block, the three shared
 sheets and the block's menu.** Shared rules: `UI_SPEC.md` section 10
-(C51 to C68).
+(C51 to C74).
 
 | Id | Requirement | Phase |
 |---|---|---|
-| **A32** | The Back key closes the top surface only: the action sheet, then the sheet under it. On the Planned block, Back from "More" returns to the sheet, which stays open under it | P1 |
+| **A32** | The Back key closes the top surface only: the action sheet, then the sheet under it. On the Planned block, Back from "More" returns to the sheet, which stays open under it; from a sheet or a list opened on "More", Back returns to "More" | P1 |
 | **A33** | Every row, chip and quiet button in a sheet is a 48 dp target (A15); an action row is 56 | P1 |
 | **A35** | A double tap or a two-finger tap on a block opens its action sheet (C68). A tap on the dimmed page, or the Back key, closes it and does nothing else | P1 |
+| **A36** | Two quick taps on Delete, in the block's menu and on the Planned block, leave the question on the screen and the block in place (C57). Checked on the device | P1 |
 | **A34** | The Description field scrolls under a finger while the sheet stays still (C62). Checked on the device | P1 |

@@ -378,8 +378,11 @@ field no focus; the digits-to-time table; the desktop dialog still has Cancel an
 Galaxy ("now that is super clean. Can modernize all other pop up to this
 style") and then four prototypes ("perfect, document and code it"). Built
 so far: the Planned block (C61 to C67), the three shared sheets (C56 to
-C58) and the block's menu (C68, C69). The rest is built one pop-up at a
-time, in the order of the last table, and this line is edited with each.**
+C58) and the block's menu (C68, C69). Amended the same day, after the owner
+tried that menu on the Galaxy: Undo for a deleted block (C70), the big
+button changes places with the three quiet ones (C61, C66), and the "More"
+screen gets the look (C71 to C74). The rest is built one pop-up at a time,
+in the order of the last table, and this line is edited with each.**
 Wireframe: `diagrams/ui_sheet_style.*`.
 
 *The style is two things, and a pop-up takes one or both.* The **form** is
@@ -399,10 +402,10 @@ removed.
 | **C51** | **Which form.** A pop-up that fits in nine tenths of the screen without scrolling is a bottom sheet (C33). A pop-up that does not stays full screen. The two lists below say which is which; a pop-up is moved from one list to the other only here | P1 |
 | **C52** | **The header is one line.** What the pop-up is about on the left (a colour dot and a name, or a title), the close mark on the right. No instruction sentences. A sheet also has a small grey handle mark, centred above the header. The handle is a mark and nothing else: a sheet is closed by the close mark, the Back key or the chevron, never by a drag | P1 |
 | **C53** | **Spacing is C34's** on every pop-up: 16 at the sides, 12 between groups, 8 inside a group. No row stretches | P1 |
-| **C54** | **One full-width button at the bottom**, 48 high, for the one thing most taps are for. No Cancel on a phone (C46). The other actions are quiet buttons in one row above it | P1 |
+| **C54** | **One full-width button at the bottom**, 48 high, for the one thing most taps are for. No Cancel on a phone (C46). The other actions are quiet buttons in one row above it. **One exception, by the owner: the Planned block**, where the big button is above the quiet ones (C61) | P1 |
 | **C55** | **Choices are chips, hours are tiles.** A choice among five or fewer is a row of chips, not a drop-down. An hour is a tile with the pad (C37 to C39). A date is a row that opens the calendar sheet (C58) | P1 |
 | **C56** | **A menu is an action sheet.** A long press opens a sheet over a dimmed page: the item's name, then one full-width row per action, 56 high, then **Cancel**. A row that deletes is red and is the last action. A tap on the dimmed page cancels. It has no close mark: Cancel is the way out. **On the calendar a long press does not open it** (C68) | P1 |
-| **C57** | **A question is a message sheet.** One sentence, the safe answer as the full-width button, the other answers quiet above it. It replaces the stock message box | P1 |
+| **C57** | **A question is a message sheet.** One sentence, the safe answer as the full-width button, the other answers quiet above it. It replaces the stock message box. **For its first 0.6 seconds its answers do nothing**, so a second quick tap meant for the surface before it cannot answer it (amended 2026-12-16) | P1 |
 | **C58** | **The calendar is one sheet**, used wherever a date is picked: the month, a quiet "No date" where no date is an answer, one full-width button | P1 |
 | **C59** | **A colour is picked from ten swatches**, in two rows of five. The selected one has a ring. Under them, one preview row with the colour's name; then **Save colour**. The stock colour dialog is not used on a phone | P1 |
 | **C60** | **A full-screen pop-up** has the header of C52 without the handle. Its rows are grouped in white cards with rounded corners; a row is 56 high, with its value at the right. One full-width button at the bottom saves | P1 |
@@ -428,12 +431,12 @@ and the toast are not pop-ups.
 
 | Id | Rule | Phase |
 |---|---|---|
-| **C61** | **It is a bottom sheet.** Top to bottom: the handle; a colour dot, the block's name and the close mark; **Description** (C62); the From and To tiles with their step buttons (C63); one row of three quiet buttons, **Rename**, **Move**, **Delete** (C64); the **More** row (C65); the big button (C66) | P1 |
+| **C61** | **It is a bottom sheet.** Top to bottom: the handle; a colour dot, the block's name and the close mark; **Description** (C62); the From and To tiles with their step buttons (C63); **the big button** (C66); the **More** row (C65); one row of three quiet buttons, **Rename**, **Move**, **Delete** (C64). The big button and the three quiet ones changed places on 2026-12-16, by the owner | P1 |
 | **C62** | **Description.** A small label "Description" and under it a text field **two lines tall**, with the placeholder "Add a note for this block". It is the note the block already saves: a note written before this sheet existed appears in it, and nothing new is stored. It is saved as it is typed. **The field stays two lines tall; a longer note scrolls inside it** (the owner, 2026-12-16) | P1 |
 | **C63** | **The hours** are the tiles of C37, the step buttons and the pad of C38. A change is applied at once. When the day has no room for the new hours, the tiles go back to what the block is and one red line under them says why, in the planner's own words. When the block is inside reserved time, one grey line says so (C28) | P1 |
-| **C64** | **Three quiet buttons in one row**, each 48 high. **Rename** opens a sheet with one field and changes the text shown on this block; it does not rename the activity. **Move** closes the sheet and starts the planner's move mode, where the next tap on a slot or a block moves or swaps; it is shown only where the page behind has that mode. **Delete** is red. It asks in place: the row becomes "Delete this block?" with **Keep** and **Delete** | P1 |
-| **C65** | **More** is one quiet row with "More" on the left. It opens the rest full screen: Repeats, the planned-against-actual bar, Break and Distracted, the tracked-time editor, and the linked task. What is in the sheet is not shown again there | P1 |
-| **C66** | **The big button follows the block.** Not being tracked, and its time is now: **Focus**. Being tracked: **Stop**, with one quiet button beside it, **Break** while focusing and **Focus** otherwise. Its time is not now: the button is greyed, and one line above it says when tracking opens or that the block has passed | P1 |
+| **C64** | **Three quiet buttons in one row**, each 48 high, the last row of the sheet. **Rename** opens a sheet with one field and changes the text shown on this block; it does not rename the activity. **Move** closes the sheet and starts the planner's move mode, where the next tap on a slot or a block moves or swaps; it is shown only where the page behind has that mode. **Delete** is red. It asks with the message sheet (C57), the same one the block's menu uses, and then offers Undo (C70) | P1 |
+| **C65** | **More** is one quiet row with "More" on the left. It opens the rest full screen, in the look of C71 to C74: Repeats, the linked task, the planned-against-actual bar, Break and Distracted, and the tracked-time editor. What is in the sheet is not shown again there | P1 |
+| **C66** | **The big button follows the block.** It sits under the hours. Not being tracked, and its time is now: **Focus**. Being tracked: **Stop**, with one quiet button beside it, **Break** while focusing and **Focus** otherwise. Its time is not now: the button is greyed, and one line above it says when tracking opens or that the block has passed | P1 |
 | **C67** | **A desktop is unchanged**: the dialog it has, with every control in it | P1 |
 
 *The block's menu* (amended 2026-12-16, after the owner tried the Planned
@@ -442,8 +445,51 @@ the block. How about double click?").
 
 | Id | Rule | Phase |
 |---|---|---|
-| **C68** | **A double tap on a block opens its action sheet**, and so does a tap with two fingers. The rows (the owner, 2026-12-16): **Open** (the Planned block, C61), **Move or swap** (the planner's move mode), **Duplicate** (C69), **Delete** (red). Delete asks with a message sheet (C57): "Delete this block?", **Keep** as the big button, **Delete** quiet and red above it. A single tap still opens the Planned block, and a hold of one second still lifts the block to move it. A desktop keeps its right-click menu | P1 |
+| **C68** | **A double tap on a block opens its action sheet**, and so does a tap with two fingers. The rows (the owner, 2026-12-16): **Open** (the Planned block, C61), **Move or swap** (the planner's move mode), **Duplicate** (C69), **Delete** (red). Delete asks with a message sheet (C57): "Delete this block?", **Keep** as the big button, **Delete** quiet and red above it; then it offers Undo (C70). A single tap still opens the Planned block, and a hold of one second still lifts the block to move it. A desktop keeps its right-click menu | P1 |
 | **C69** | **Duplicate** plans a second block of the same thing and the same length, on the same day, in the first free time after the block. The copy has the block's text and its note. It has no tracked time, and it does not repeat. The corner bar says "Copied to 14:00" with **Undo**, which removes the copy. When the rest of the day has no free time that long, nothing is planned and the bar says so | P1 |
+
+*Undo for a deleted block* (added 2026-12-16; `design-addendum-undo-delete.md`
+is the rule in the planner).
+
+| Id | Rule | Phase |
+|---|---|---|
+| **C70** | **A block deleted on the planner can be put back.** The corner bar says its name and "deleted", with **Undo**, for the bar's ten seconds. Undo returns the block as it was: its hours, its text, its note, its linked task, its tracked time, and its place in a repeating series. When its hours have been filled since, nothing changes and the bar says why. The question of C57 is still asked first | P1 |
+
+*Why both a question and an Undo.* The question protects against the wrong
+tap. Undo protects against the right tap that was a mistake. The owner has
+asked for both twice (2026-09-22 on a desktop, 2026-12-16 on the phone).
+
+*What the phone showed.* Delete already asked, and the owner still met a
+Delete that neither asked nor undid. Measured on the Galaxy: the menu's
+Delete row is 74 to 130 above the bottom edge, and the question's Delete
+button is 74 to 122, at the same width. A second quick tap answered the
+question before it could be read. So the answers now wait 0.6 seconds (C57).
+Rejected: moving the question's Delete instead. The menu's Delete and the
+Planned block's Delete are at different heights, so no one place is clear
+of both, and the next sheet that asks would have to be measured again.
+Rejected: greying the answers while they wait, which is a flicker on every
+question.
+
+*The "More" screen* (amended 2026-12-16: "the More pop-up still has the old
+look").
+
+| Id | Rule | Phase |
+|---|---|---|
+| **C71** | **It is a full-screen pop-up with the look of C60**: the header of C52 (the dot, the block's name, the close mark) which stays in place while the rest scrolls, then three white cards. It has no big button, because every change there is applied at once and there is nothing left to save | P1 |
+| **C72** | **The first card has two rows**, each 56 high with its value at the right. **Repeats** opens an action sheet of the five choices. "Does not repeat", on a block that repeats, asks first (C57), because it removes the later blocks. **Linked task** opens the full list of open tasks (C42, tasks only); when a task is linked it opens an action sheet instead, **Choose another task** and **Unlink**. Unlink is not offered when the task is the block's only name | P1 |
+| **C73** | **The second card is the plan against the actual**: the bar, the line of numbers under it, the state in one line, and two quiet buttons side by side, **Break** and **Distracted**. They are greyed when the block's time is not now. Focus and Stop are the sheet's big button and are not repeated | P1 |
+| **C74** | **The third card is the tracked time**: a row for each piece of it, 56 high, with a mark to remove it, and a last row, **Add tracked time**. That row opens a bottom sheet: three chips (Focus, Break, Distracted), the hour tiles (C37), set to the block's hours, and one button, **Add**. An end that is not after the start is refused in one red line | P1 |
+
+*Why the text box left this screen.* The desktop's dialog has one box that is
+both the block's text and a search for a task. Rename does the first on the
+phone (C64) and the Linked task row does the second, so the box would be a
+second place to change one fact.
+
+*Why a screen of its own in the code.* The "More" screen was the desktop's
+dialog with everything the sheet shows hidden. A look for the phone in that class would
+put an "is this a phone" question beside every widget of the dialog a desktop
+uses. Rejected for that reason. The two share the one rule that is more than
+a call to the planner: what choosing a repeat does.
 
 *Why a double tap, and not a long press.* On the calendar a hold of one
 second lifts a block so a finger can carry it, and a hold on a free slot
@@ -489,13 +535,11 @@ shift its hours, start it) and one row leads to the rest. Rejected:
 removing the rest from the phone, which would make repeating a block and
 correcting tracked time desktop only.
 
-*Why Delete asks in place, and what is still owed.* Delete used to sit at
-the bottom of a long screen; it is now one of three buttons in a row, so
-a slip is more likely. The planner has no way yet to put a deleted block
-back as it was, with its note, its link and its tracked time, so there is
-no Undo to offer. Until there is, the button asks. A question does not
-replace Undo: Undo for a deleted block is on the backlog (F24), and this
-paragraph is edited when it ships.
+*Why the big button is above the quiet ones* (the owner, 2026-12-16, from
+two layouts). Focus is what the sheet is opened for, and under the hours it
+is read in the order it is used. The cost is known: Delete is now nearest
+the thumb. It asks, and it can be undone (C70). Rejected by the owner: the
+three buttons directly under Focus, with More last.
 
 *Why "Move" and not "Move day".* The prototype said "Move day". The mode
 it starts moves a block to any free slot, on the same day too, and swaps
@@ -506,7 +550,11 @@ it with another block. The button names what it does.
 | Need | Where |
 |---|---|
 | the handle, drawn once for every sheet | `BottomSheetPainter` |
-| the Planned block's sheet, as a surface of its own; the dialog a desktop has stays what it is and becomes the "More" screen on a phone | `BlockSheet`, `EventDialog` |
+| the Planned block's sheet, as a surface of its own; the dialog a desktop has stays what it is | `BlockSheet`, `EventDialog` |
+| the "More" screen, as a surface of its own | `BlockMoreScreen` |
+| what choosing a repeat does, said once for both surfaces | `EventDialog::applyRepeat` |
+| the full list as a screen, opened by a function, with a tasks-only form | `ChoiceList.h` |
+| putting a deleted block back | `AppData::restoreEvent` |
 | one place that decides which of the two a tap opens | `EventDialog::makeFor` |
 | a sheet that asks for one line of text | `Sheets.h` |
 | the action sheet, the message sheet and the calendar sheet, each built once and opened by a function that takes what to do with the answer | `Sheets.h` |
@@ -521,6 +569,7 @@ it with another block. The button names what it does.
 | 1 | this section and its wireframe |
 | 2 | the Planned block (C61 to C67), the handle (C52), the one-line text sheet |
 | 3 | the three shared sheets: calendar (C58), message (C57), action (C56); the block's menu (C68) |
+| 3b | Undo for a deleted block (C70); the big button above the quiet ones (C61); the "More" screen (C71 to C74) |
 | 4 | Due date; the reserve form's calendar; the long-press menus; the two questions |
 | 5 | "When does this happen?"; Edit special day; New and Rename folder; Sync |
 | 6 | the colour sheet (C59) |
@@ -532,9 +581,8 @@ Quick capture is slice 5's (backlog F24) and takes the form there.
 
 | Rule | What was built |
 |---|---|
-| C65 | The "More" screen keeps the box that holds the text shown on the block, because typing in that box is also how a task is searched and linked. So that one text can be changed in two places: there, and by Rename |
-| C65 | "More" opens over the sheet, and closing it returns to the sheet. It is the desktop's dialog with four things hidden; it does not have the look of C60 yet (step 7) |
+| C65 | "More" opens over the sheet, and closing it returns to the sheet |
 | C66 | While a block is being tracked, a grey line above the button says Focusing, On a break or Distracted |
 | C56 | Only the action sheet dims the page. It is one window as large as the screen, clear at the top and dimmed, with the sheet at its bottom edge: a window that is itself the dimmed area is the only way a tap there can reach it. The other sheets do not dim |
 | C58 | The calendar sheet is built and tested, and nothing opens it yet. Due date and the reserve form take it in step 4 |
-| C64, C68 | Delete asks in two ways for now: in place on the Planned block, with a message sheet from the block's menu. Both go when Undo for a deleted block ships (F24) |
+| C70 | In Compare a block is deleted after the question and there is no bar: the bar belongs to the window behind that screen. A desktop's dialog still deletes at once, with no bar (C67); its Undo is on the branch `worktree-occurrence-scope` |

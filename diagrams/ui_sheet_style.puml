@@ -2,7 +2,7 @@
 ' ---------------------------------------------------------------------------
 ' ui_sheet_style - docs/UI_SPEC.md section 10 (AGREED 2026-12-16).
 ' Every pop-up in the sheet style, on a phone. Left to right: the Planned
-' block as a bottom sheet (C61 to C66); a long-press menu as an action
+' block as a bottom sheet (C61 to C66); its "More" screen (C71 to C74); a long-press menu as an action
 ' sheet (C56); the colour sheet (C59); a full-screen pop-up with the look
 ' only, Settings (C60).
 ' ---------------------------------------------------------------------------
@@ -42,13 +42,32 @@
     [-1 h] | [-15] | [+15] | [+1 h]
   }
   {
-    [Rename] | [Move] | [<color:red>Delete</color>]
+    [            Focus            ]
   }
   {
     More | . | <i>repeats, tracked time, linked task</i>
   }
   {
-    [            Focus            ]
+    [Rename] | [Move] | [<color:red>Delete</color>]
+  }
+} | {^"More (C71 to C74)"
+  {
+    () <b>ENT201 - COURS</b> | . | [ x ]
+  }
+  {+
+    Repeats | <i>Weekly</i>
+    --
+    Linked task | <i>None</i>
+  }
+  {+
+    <i>planned against actual</i>
+    <i>45m focused, 15m untracked</i>
+    { [Break] | [<color:red>Distracted</color>] }
+  }
+  {+
+    Focus 07:00 to 07:45 | [ x ]
+    --
+    Add tracked time | .
   }
 } | {^"A long press (C56)"
   {

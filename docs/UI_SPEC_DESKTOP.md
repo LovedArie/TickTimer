@@ -100,7 +100,7 @@ the picker and a dialog.
 
 ## 10. Every pop-up in the sheet style (added 2026-12-16)
 
-Shared rules: `UI_SPEC.md` section 10 (C51 to C67).
+Shared rules: `UI_SPEC.md` section 10 (C51 to C74).
 
 | Id | Requirement | Phase | Exists today? |
 |---|---|---|---|
