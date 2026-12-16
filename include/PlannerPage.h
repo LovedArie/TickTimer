@@ -266,6 +266,8 @@ private slots:
     // block dialog's button and a test all reach it exactly the same way -
     // and none of them has to be a QMenu for a test to drive it.
     void startMoving(const QString& eventId);
+    // C69: plan a copy of a block in the first free time after it.
+    void duplicateBlock(const QString& eventId);
 
 private:
 

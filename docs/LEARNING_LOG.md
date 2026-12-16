@@ -721,3 +721,54 @@ the first: a tap on a block opens a bottom sheet on a phone.
 particular: whether a finger on the Description scrolls the note or the
 sheet. The note has a scroller of its own for that, and only a real
 finger can say whether it wins. `QA_CHECKLIST.md` section 10 is the list.
+
+## The shared sheets and the block's menu (2026-12-16)
+
+**What was built.** Three sheets that any pop-up can ask for: an action
+sheet (a menu), a message sheet (a question) and a calendar sheet (a
+date). And their first user: on a phone a double tap or a two-finger tap
+on a block opens an action sheet with Open, Move or swap, Duplicate and
+Delete. `UI_SPEC.md` section 10, C56 to C58, C68, C69.
+
+**What to look at.**
+
+- **A struct with a function inside it.** `sheets::Action` holds the
+  words on a row, a `std::function<void()>` to run, and whether the row
+  destroys something. A `std::function` is an object that owns a copy of
+  whatever callable it was given, captures included. So a list of
+  `Action`s is a list of small owned programs, and the menu's caller
+  writes them in place with braces. (`include/Sheets.h`)
+- **Copied into the lambda, again.** `showActions()` gets the list by
+  reference and returns at once. Each row's lambda holds its own copy of
+  its `Action`, because the caller's list is destroyed when the caller's
+  statement ends, long before a finger chooses. (`src/Sheets.cpp`)
+- **A class with no Q_OBJECT.** `ActionSheet` derives from `QDialog` and
+  overrides two virtual functions, `paintEvent` and `mousePressEvent`.
+  Overriding a virtual needs only the compiler. `Q_OBJECT` is for what
+  moc generates: signals, slots, properties. With none of those, the
+  class can live whole inside one `.cpp` file, in an unnamed namespace,
+  which also keeps its name out of every other translation unit.
+- **Why the dimmed page is part of the sheet's own window.** A modal
+  window takes every press from the windows behind it. A dim layer
+  belonging to the page would be seen and never tapped. So the action
+  sheet is one window as large as the screen: it paints a dark, partly
+  clear colour over all of itself, and a child panel at its bottom edge
+  is the sheet. A press no child took, outside the panel, cancels.
+- **An event that nobody took goes to the parent.** A press on the
+  panel's empty background is not used by the panel, so Qt offers it to
+  the panel's parent, the dialog. That is why `mousePressEvent` checks
+  where the press was before it cancels.
+- **A pointer into a container, and an add.** `duplicateBlock()` reads
+  the block through a pointer into the planner's own container, then
+  adds a block. Adding can make the container take a larger piece of
+  memory and move every element there; the old memory is given back,
+  and the pointer now points at it. So every value the copy needs is
+  read out into local variables first. (`PlannerPage::duplicateBlock`)
+- **Undo by id, guarded.** The corner bar outlives the page. Its Undo
+  holds the copy's id by value and the page through a `QPointer`, which
+  reads as null once the page is destroyed.
+
+**What is not verified here.** The gestures and the dimmed page, on the
+phone: `QA_CHECKLIST.md` section 10, "The block's menu". The calendar
+sheet is tested and nothing opens it yet (step 4).
+

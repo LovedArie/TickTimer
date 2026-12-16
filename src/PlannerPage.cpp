@@ -19,6 +19,7 @@
 #include "DayLayout.h"          // daylay::mergeSpans, for freeRunsFor
 #include "Prefs.h"         // the dismissal clock, read at fire time
 #include "ReviewWidgets.h"
+#include "Sheets.h" // C56, C57: the block's menu on a phone
 #include "TaskDetailDialog.h"
 #include "WeekAgendaView.h"
 #include "AppData.h"
@@ -39,6 +40,7 @@
 #include <QCheckBox>
 #include <QScrollArea>
 #include <QStyle>
+#include <QTime>
 #include <QTimer>
 #include "Prefs.h"
 
@@ -1197,8 +1199,32 @@ void PlannerPage::onEventContextMenu(const QString& eventId,
 void PlannerPage::showBlockMenu(const QString& eventId,
                                 const QPoint& globalPos)
 {
-    if (!m_data->eventById(eventId))
+    const Event* block = m_data->eventById(eventId);
+    if (!block)
         return;
+    if (shell::onPhone()) {
+        // C68: the action sheet. Each lambda copies the id and reaches the
+        // page through `this`; that is safe because the sheet is a child
+        // of this page and is destroyed with it, lambdas included.
+        const auto reallyDelete = [this, eventId]() {
+            // Stop (and so record) a running interval before the block
+            // goes, or it would have nowhere to land.
+            if (m_tracker->isTrackingEvent(eventId))
+                m_tracker->stop();
+            m_data->removeEvent(eventId);
+        };
+        const auto askDelete = [this, reallyDelete]() {
+            sheets::ask(this, tr("Delete this block?"), tr("Keep"),
+                        {{tr("Delete"), reallyDelete, true}});
+        };
+        sheets::showActions(
+            this, m_data->eventLabel(*block),
+            {{tr("Open"), [this, eventId]() { onEventClicked(eventId); }},
+             {tr("Move or swap"), [this, eventId]() { startMoving(eventId); }},
+             {tr("Duplicate"), [this, eventId]() { duplicateBlock(eventId); }},
+             {tr("Delete"), askDelete, true}});
+        return;
+    }
     // popup(), not exec() (UX-3). This used to ask with exec() and act after
     // it returned, because acting INSIDE a nested event loop was the trap
     // CLAUDE.md records. popup() returns at once and a triggered action
@@ -1213,6 +1239,65 @@ void PlannerPage::showBlockMenu(const QString& eventId,
     connect(move, &QAction::triggered, this,
             [this, eventId]() { startMoving(eventId); });
     menu->popup(globalPos);
+}
+
+void PlannerPage::duplicateBlock(const QString& eventId)
+{
+    const Event* block = m_data->eventById(eventId);
+    if (!block)
+        return;
+    // COPIED OUT FIRST. `block` points into the planner's own container.
+    // Adding a block below can make that container move all its elements
+    // to a larger piece of memory, and then `block` points at memory that
+    // was given back. Values read before the add stay good.
+    const QDate   date     = block->date;
+    const int     length   = block->plannedEndMinutes
+                             - block->plannedStartMinutes;
+    const int     after    = block->plannedEndMinutes;
+    const QString activity = block->activityId;
+    const QString task     = block->taskId;
+    const QString title    = block->title;
+    const QString note     = block->note;
+
+    // C69: the first free time that long, after the block.
+    int start = -1;
+    for (const auto& run : freeRunsFor(date, length)) {
+        const int from = qMax(run.first, after);
+        if (from + length <= run.second) {
+            start = from;
+            break;
+        }
+    }
+    QString copy;
+    if (start >= 0) {
+        // The same doors a hand-made block uses, so every rule applies.
+        if (!task.isEmpty())
+            copy = m_data->addTaskEvent(date, start, start + length, task);
+        else if (!activity.isEmpty())
+            copy = m_data->addEvent(date, start, start + length, activity,
+                                    title);
+        else
+            copy = m_data->addAdHocEvent(date, start, start + length, title);
+    }
+    if (copy.isEmpty()) {
+        emit undoBarRequested(tr("No free time after it that day for a copy"),
+                              UndoAction()); // said, nothing to undo
+        return;
+    }
+    if (!note.isEmpty())
+        m_data->setEventNote(copy, note);
+
+    // The bar belongs to the shell and can outlive this page, so the
+    // callback holds a QPointer and the id by value.
+    const QPointer<PlannerPage> page(this);
+    emit undoBarRequested(
+        tr("Copied to %1")
+            .arg(QTime(0, 0).addSecs(start * 60).toString(
+                QStringLiteral("HH:mm"))),
+        [page, copy]() {
+            if (page)
+                page->m_data->removeEvent(copy);
+        });
 }
 
 void PlannerPage::startMoving(const QString& eventId)

@@ -6742,6 +6742,175 @@ private slots:
         QVERIFY(!got.isValid());
     }
 
+    // UI_SPEC C68 - on a phone the block's menu is an action sheet, and
+    // Delete asks before it deletes.
+    void onAPhoneTheBlocksMenuIsAnActionSheetAndDeleteAsksFirst()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QString ev =
+            data.addEvent(QDate::currentDate(), 10 * 60, 11 * 60, act);
+        TrackerService tracker(&data);
+        PlannerPage page(&data, &tracker);
+
+        const auto askForMenu = [&]() {
+            QVERIFY(QMetaObject::invokeMethod(
+                &page, "onEventMenuRequested", Q_ARG(QString, ev),
+                Q_ARG(QPoint, QPoint(10, 10))));
+        };
+        const auto rowNamed = [](QDialog* sheet, const QString& text) {
+            for (QPushButton* b : sheet->findChildren<QPushButton*>())
+                if (b->text() == text)
+                    return b;
+            return static_cast<QPushButton*>(nullptr);
+        };
+
+        askForMenu();
+        QPointer<QDialog> menu =
+            page.findChild<QDialog*>(QStringLiteral("actionSheet"));
+        QVERIFY(menu);
+        QVERIFY(!page.findChild<QMenu*>()); // not the desktop's menu
+        // Named after the block; three rows in this order, then Cancel.
+        bool named = false;
+        for (QLabel* l : menu->findChildren<QLabel*>())
+            named = named || l->text() == QStringLiteral("Study");
+        QVERIFY(named);
+        QStringList rows;
+        for (QPushButton* b : menu->findChildren<QPushButton*>())
+            rows << b->text();
+        QCOMPARE(rows, (QStringList{QStringLiteral("Open"),
+                                    QStringLiteral("Move or swap"),
+                                    QStringLiteral("Duplicate"),
+                                    QStringLiteral("Delete"),
+                                    QStringLiteral("Cancel")}));
+
+        // Delete asks; the block is still there.
+        rowNamed(menu, QStringLiteral("Delete"))->click();
+        QVERIFY(data.eventById(ev));
+        QPointer<QDialog> question =
+            page.findChild<QDialog*>(QStringLiteral("messageSheet"));
+        QVERIFY(question);
+        // Keep keeps.
+        rowNamed(question, QStringLiteral("Keep"))->click();
+        QVERIFY(data.eventById(ev));
+
+        // Again, and this time Delete.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        askForMenu();
+        menu.clear();
+        for (QDialog* d : page.findChildren<QDialog*>(
+                 QStringLiteral("actionSheet")))
+            if (d->isVisible())
+                menu = d;
+        QVERIFY(menu);
+        rowNamed(menu, QStringLiteral("Delete"))->click();
+        question.clear();
+        for (QDialog* d : page.findChildren<QDialog*>(
+                 QStringLiteral("messageSheet")))
+            if (d->isVisible())
+                question = d;
+        QVERIFY(question);
+        rowNamed(question, QStringLiteral("Delete"))->click();
+        QVERIFY(!data.eventById(ev));
+
+        // Open opens the Planned block's sheet (C61).
+        const QString second =
+            data.addEvent(QDate::currentDate(), 13 * 60, 14 * 60, act);
+        QVERIFY(QMetaObject::invokeMethod(
+            &page, "onEventMenuRequested", Q_ARG(QString, second),
+            Q_ARG(QPoint, QPoint(10, 10))));
+        menu.clear();
+        for (QDialog* d : page.findChildren<QDialog*>(
+                 QStringLiteral("actionSheet")))
+            if (d->isVisible())
+                menu = d;
+        QVERIFY(menu);
+        rowNamed(menu, QStringLiteral("Open"))->click();
+        QVERIFY(page.findChild<BlockSheet*>());
+    }
+
+    // UI_SPEC C69 - Duplicate plans a copy in the first free time after
+    // the block, and the bar's Undo removes it.
+    void duplicatingABlockPlansACopyInTheFirstFreeTimeAfterIt()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QDate day = QDate::currentDate();
+        const QString ev = data.addEvent(day, 10 * 60, 11 * 60, act,
+                                         QStringLiteral("Chapter 3"));
+        data.setEventNote(ev, QStringLiteral("Bring the lab report"));
+        // Something right after it, half an hour long: the copy must skip
+        // the half hour that is left before noon and land after 12:30.
+        data.addAdHocEvent(day, 11 * 60 + 30, 12 * 60 + 30,
+                           QStringLiteral("Lunch"));
+        TrackerService tracker(&data);
+        PlannerPage page(&data, &tracker);
+        QSignalSpy bar(&page, &PlannerPage::undoBarRequested);
+
+        QVERIFY(QMetaObject::invokeMethod(&page, "duplicateBlock",
+                                          Q_ARG(QString, ev)));
+        const Event* copy = nullptr;
+        for (const Event* e : data.eventsOn(day))
+            if (e->id != ev && e->activityId == act)
+                copy = e;
+        QVERIFY(copy);
+        QCOMPARE(copy->plannedStartMinutes, 12 * 60 + 30);
+        QCOMPARE(copy->plannedEndMinutes, 13 * 60 + 30);
+        QCOMPARE(copy->title, QStringLiteral("Chapter 3"));
+        QCOMPARE(copy->note, QStringLiteral("Bring the lab report"));
+        QVERIFY(copy->segments.isEmpty());
+        QVERIFY(copy->scheduleId.isEmpty());
+        const QString copyId = copy->id;
+        QCOMPARE(bar.count(), 1);
+        QCOMPARE(bar.first().at(0).toString(), QStringLiteral("Copied to 12:30"));
+
+        // Undo removes the copy and leaves the block.
+        const UndoAction undo = bar.first().at(1).value<UndoAction>();
+        QVERIFY(bool(undo));
+        undo();
+        QVERIFY(!data.eventById(copyId));
+        QVERIFY(data.eventById(ev));
+
+        // A day with nothing free after the block: nothing is planned.
+        const int last = plan::kDayEndMinutes;
+        const QString late = data.addAdHocEvent(day, last - 60, last,
+                                                QStringLiteral("Late"));
+        QVERIFY(!late.isEmpty());
+        const int before = data.eventsOn(day).size();
+        QVERIFY(QMetaObject::invokeMethod(&page, "duplicateBlock",
+                                          Q_ARG(QString, late)));
+        QCOMPARE(data.eventsOn(day).size(), before);
+        QCOMPARE(bar.count(), 2);
+        QVERIFY(!bool(bar.last().at(1).value<UndoAction>()));
+    }
+
+    // UI_SPEC C68, D26 - a desktop keeps the menu it has.
+    void onADesktopTheBlocksMenuIsStillAMenu()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", QColor("#4C6FE0"));
+        const QString act = data.addActivity("Study", cat);
+        const QString ev =
+            data.addEvent(QDate::currentDate(), 10 * 60, 11 * 60, act);
+        TrackerService tracker(&data);
+        PlannerPage page(&data, &tracker);
+        QVERIFY(QMetaObject::invokeMethod(
+            &page, "onEventContextMenu", Q_ARG(QString, ev),
+            Q_ARG(QPoint, QPoint(10, 10))));
+        QMenu* menu = page.findChild<QMenu*>();
+        QVERIFY(menu);
+        QCOMPARE(menu->actions().size(), 2);
+        QVERIFY(!page.findChild<QDialog*>(QStringLiteral("actionSheet")));
+        menu->hide();
+    }
+
     // The two bugs seen on the phone in 31.3.0, and D24.
     void theDesktopPickerNamesItsPillsAndKeepsItsFullList()
     {
