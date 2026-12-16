@@ -191,10 +191,12 @@ replaces the look in I17 and I18.
 
 ## 12. Every pop-up in the sheet style (added 2026-12-16)
 
-**AGREED 2026-12-16; built so far: the Planned block.** Shared rules:
-`UI_SPEC.md` section 10 (C51 to C67).
+**AGREED 2026-12-16; built so far: the Planned block, the three shared
+sheets and the block's menu.** Shared rules: `UI_SPEC.md` section 10
+(C51 to C68).
 
 | Id | Requirement | Phase |
 |---|---|---|
 | **I26** | A sheet has no title bar, so the web build draws no close mark of its own (I22). The chevron closes the top surface only | P1 |
+| **I28** | The action sheet is a surface like any other: the chevron closes it, and so does a tap on the dimmed page (C56, C68) | P1 |
 | **I27** | Typing a Description raises the iPhone keyboard; the sheet is placed against the visible part of the page (I23) | P1 |

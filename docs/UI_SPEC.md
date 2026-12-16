@@ -377,7 +377,8 @@ field no focus; the digits-to-time table; the desktop dialog still has Cancel an
 **Status: AGREED 2026-12-16, after the owner tried the chips build on the
 Galaxy ("now that is super clean. Can modernize all other pop up to this
 style") and then four prototypes ("perfect, document and code it"). Built
-so far: the Planned block (C61 to C67). The rest is built one pop-up at a
+so far: the Planned block (C61 to C67), the three shared sheets (C56 to
+C58) and the block's menu (C68, C69). The rest is built one pop-up at a
 time, in the order of the last table, and this line is edited with each.**
 Wireframe: `diagrams/ui_sheet_style.*`.
 
@@ -400,7 +401,7 @@ removed.
 | **C53** | **Spacing is C34's** on every pop-up: 16 at the sides, 12 between groups, 8 inside a group. No row stretches | P1 |
 | **C54** | **One full-width button at the bottom**, 48 high, for the one thing most taps are for. No Cancel on a phone (C46). The other actions are quiet buttons in one row above it | P1 |
 | **C55** | **Choices are chips, hours are tiles.** A choice among five or fewer is a row of chips, not a drop-down. An hour is a tile with the pad (C37 to C39). A date is a row that opens the calendar sheet (C58) | P1 |
-| **C56** | **A menu is an action sheet.** A long press opens a sheet over a dimmed page: the item's name, then one full-width row per action, 56 high, then **Cancel**. A row that deletes is red and is the last action. A tap on the dimmed page cancels | P1 |
+| **C56** | **A menu is an action sheet.** A long press opens a sheet over a dimmed page: the item's name, then one full-width row per action, 56 high, then **Cancel**. A row that deletes is red and is the last action. A tap on the dimmed page cancels. It has no close mark: Cancel is the way out. **On the calendar a long press does not open it** (C68) | P1 |
 | **C57** | **A question is a message sheet.** One sentence, the safe answer as the full-width button, the other answers quiet above it. It replaces the stock message box | P1 |
 | **C58** | **The calendar is one sheet**, used wherever a date is picked: the month, a quiet "No date" where no date is an answer, one full-width button | P1 |
 | **C59** | **A colour is picked from ten swatches**, in two rows of five. The selected one has a ring. Under them, one preview row with the colour's name; then **Save colour**. The stock colour dialog is not used on a phone | P1 |
@@ -434,6 +435,35 @@ and the toast are not pop-ups.
 | **C65** | **More** is one quiet row with "More" on the left. It opens the rest full screen: Repeats, the planned-against-actual bar, Break and Distracted, the tracked-time editor, and the linked task. What is in the sheet is not shown again there | P1 |
 | **C66** | **The big button follows the block.** Not being tracked, and its time is now: **Focus**. Being tracked: **Stop**, with one quiet button beside it, **Break** while focusing and **Focus** otherwise. Its time is not now: the button is greyed, and one line above it says when tracking opens or that the block has passed | P1 |
 | **C67** | **A desktop is unchanged**: the dialog it has, with every control in it | P1 |
+
+*The block's menu* (amended 2026-12-16, after the owner tried the Planned
+block on the Galaxy: "long press menu isn't there. And long press moves
+the block. How about double click?").
+
+| Id | Rule | Phase |
+|---|---|---|
+| **C68** | **A double tap on a block opens its action sheet**, and so does a tap with two fingers. The rows (the owner, 2026-12-16): **Open** (the Planned block, C61), **Move or swap** (the planner's move mode), **Duplicate** (C69), **Delete** (red). Delete asks with a message sheet (C57): "Delete this block?", **Keep** as the big button, **Delete** quiet and red above it. A single tap still opens the Planned block, and a hold of one second still lifts the block to move it. A desktop keeps its right-click menu | P1 |
+| **C69** | **Duplicate** plans a second block of the same thing and the same length, on the same day, in the first free time after the block. The copy has the block's text and its note. It has no tracked time, and it does not repeat. The corner bar says "Copied to 14:00" with **Undo**, which removes the copy. When the rest of the day has no free time that long, nothing is planned and the bar says so | P1 |
+
+*Why a double tap, and not a long press.* On the calendar a hold of one
+second lifts a block so a finger can carry it, and a hold on a free slot
+plans a block. A hold cannot also mean "menu". The double tap and the
+two-finger tap have asked for the block's menu since 2026-09-15; until
+this step they opened a small menu of two rows. So no gesture changes
+its meaning here; the menu changes its form. The cost is the one already
+paid: a single tap waits three tenths of a second to see whether a second
+tap follows. Everywhere else (a task, an activity, a life area) a row
+does not move by a hold, so a long press opens the action sheet there
+(step 4). Rejected: no menu on a block and an instant single tap, which
+would leave Move two taps away.
+
+*Why the copy goes after the block, and is not left on top of it.* A
+copy at the same hours would hide behind the block it came from, and a
+person would then have to move it. "Free" means what the planner means
+when it offers time: no block and no reserved hours. The copy is planned
+through the same doors a hand-made block uses, so every rule of the
+planner applies to it. Rejected: asking where it goes, which is the plan
+sheet again.
 
 *Why Description is the saved note and not a new text* (the owner chose
 this on 2026-12-16). A block already carries a free text that is never
@@ -479,6 +509,9 @@ it with another block. The button names what it does.
 | the Planned block's sheet, as a surface of its own; the dialog a desktop has stays what it is and becomes the "More" screen on a phone | `BlockSheet`, `EventDialog` |
 | one place that decides which of the two a tap opens | `EventDialog::makeFor` |
 | a sheet that asks for one line of text | `Sheets.h` |
+| the action sheet, the message sheet and the calendar sheet, each built once and opened by a function that takes what to do with the answer | `Sheets.h` |
+| the block's menu: the action sheet on a phone, the menu a desktop has | `PlannerPage::showBlockMenu` |
+| the copy of a block | `PlannerPage::duplicateBlock` |
 | the sentence that says why a block cannot be tracked now, said once for both surfaces | `EventDialog::trackingClosedReason` |
 
 *Order to build.* One commit each, tried on the phone between them.
@@ -487,7 +520,7 @@ it with another block. The button names what it does.
 |---|---|
 | 1 | this section and its wireframe |
 | 2 | the Planned block (C61 to C67), the handle (C52), the one-line text sheet |
-| 3 | the three shared sheets: calendar (C58), message (C57), action (C56) |
+| 3 | the three shared sheets: calendar (C58), message (C57), action (C56); the block's menu (C68) |
 | 4 | Due date; the reserve form's calendar; the long-press menus; the two questions |
 | 5 | "When does this happen?"; Edit special day; New and Rename folder; Sync |
 | 6 | the colour sheet (C59) |
@@ -502,3 +535,6 @@ Quick capture is slice 5's (backlog F24) and takes the form there.
 | C65 | The "More" screen keeps the box that holds the text shown on the block, because typing in that box is also how a task is searched and linked. So that one text can be changed in two places: there, and by Rename |
 | C65 | "More" opens over the sheet, and closing it returns to the sheet. It is the desktop's dialog with four things hidden; it does not have the look of C60 yet (step 7) |
 | C66 | While a block is being tracked, a grey line above the button says Focusing, On a break or Distracted |
+| C56 | Only the action sheet dims the page. It is one window as large as the screen, clear at the top and dimmed, with the sheet at its bottom edge: a window that is itself the dimmed area is the only way a tap there can reach it. The other sheets do not dim |
+| C58 | The calendar sheet is built and tested, and nothing opens it yet. Due date and the reserve form take it in step 4 |
+| C64, C68 | Delete asks in two ways for now: in place on the Planned block, with a message sheet from the block's menu. Both go when Undo for a deleted block ships (F24) |

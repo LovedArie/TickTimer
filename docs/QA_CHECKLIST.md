@@ -580,6 +580,16 @@ On the phone. A test cannot judge any of these.
 
 - [ ] The plan sheet, the reserved sheet and the Planned block each have a small grey handle at the top centre, and nothing else moved.
 
+**The block's menu** (C68)
+
+- [ ] Tap a block twice, quickly: the page dims and a sheet rises with the block's name, **Open**, **Move or swap**, **Duplicate**, **Delete** in red, and **Cancel**.
+- [ ] Tap a block with two fingers: the same sheet.
+- [ ] Tap the dimmed page: the sheet closes and nothing changed. Open it again and press Back: the same.
+- [ ] **Open**: the Planned block's sheet. **Move or swap**: the move banner.
+- [ ] **Duplicate**: a second block of the same thing and length appears in the first free time after the block, and the corner bar says where. **Undo** on the bar removes it. On a day that is full after the block, nothing is added and the bar says so.
+- [ ] **Delete**: a second sheet asks "Delete this block?". **Keep** is the big button and changes nothing. **Delete** removes the block.
+- [ ] A single tap still opens the Planned block, after its short wait. A hold of one second still lifts the block.
+
 **The Planned block** (tap a block)
 
 - [ ] A sheet rises from the bottom, as tall as its content. It does not scroll. The calendar is visible above it.

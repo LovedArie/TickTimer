@@ -80,6 +80,9 @@
 #include "PickActivityDialog.h"
 #include "ChoiceList.h"
 #include "BlockSheet.h"
+#include <QMenu>
+#include <QCalendarWidget>
+#include "Sheets.h"
 #include "IosTabBar.h"
 #include "RoundTile.h"
 #include "ReviewWidgets.h"
@@ -6537,6 +6540,206 @@ private slots:
             // Nothing can be pressed there: it is paint, not a widget.
             QVERIFY(!sheet->childAt(sheet->width() / 2, 9));
         }
+    }
+
+    // UI_SPEC C56 - a menu is an action sheet: a row per action, Cancel,
+    // and a dimmed page that cancels.
+    void anActionSheetRunsTheRowThatWasTappedAndTheDimmedPageCancels()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        QWidget owner;
+        int ran = -1;
+        const auto open = [&]() {
+            QPointer<QDialog> sheet = sheets::showActions(
+                &owner, QStringLiteral("ENT201"),
+                {{QStringLiteral("Rename"), [&ran]() { ran = 0; }},
+                 {QStringLiteral("Duplicate"), [&ran]() { ran = 1; }},
+                 {QStringLiteral("Delete"), [&ran]() { ran = 2; }, true}});
+            sheet->setGeometry(0, 0, 360, 640);
+            return sheet;
+        };
+        const auto rowsOf = [](QDialog* sheet) {
+            QVector<QPushButton*> rows;
+            for (QPushButton* b : sheet->findChildren<QPushButton*>())
+                if (b->property("sheetAction").isValid())
+                    rows << b;
+            return rows;
+        };
+
+        QPointer<QDialog> sheet = open();
+        QVERIFY(QTest::qWaitForWindowExposed(sheet));
+        const QVector<QPushButton*> rows = rowsOf(sheet);
+        QCOMPARE(rows.size(), 3);
+        for (QPushButton* row : rows)
+            QVERIFY2(row->height() >= 56, qPrintable(row->text()));
+        // The row that deletes is the last one, and it is red.
+        QVERIFY(rows.last()->styleSheet().contains(theme::danger().name()));
+        QVERIFY(!rows.first()->styleSheet().contains(theme::danger().name()));
+        // Cancel is under the rows, and there is no close mark (C56).
+        QPushButton* cancel = nullptr;
+        for (QPushButton* b : sheet->findChildren<QPushButton*>())
+            if (b->property("sheetCancel").toBool())
+                cancel = b;
+        QVERIFY(cancel);
+        QVERIFY(cancel->mapTo(sheet, QPoint(0, 0)).y()
+                > rows.last()->mapTo(sheet, QPoint(0, 0)).y());
+        QCOMPARE(sheet->findChildren<QPushButton*>().size(), 4);
+
+        // The panel is at the bottom; above it the page is dimmed, not
+        // hidden: that pixel is neither clear nor solid.
+        auto* panel = sheet->findChild<QWidget*>(
+            QStringLiteral("actionSheetPanel"));
+        QVERIFY(panel);
+        QCOMPARE(panel->geometry().bottom(), sheet->rect().bottom());
+        QVERIFY(panel->geometry().top() > 100);
+        QVERIFY(sheet->testAttribute(Qt::WA_TranslucentBackground));
+
+        // A tap on a row closes the sheet and runs that row, only.
+        QTest::mouseClick(rows.at(1), Qt::LeftButton);
+        QCOMPARE(ran, 1);
+        QVERIFY(!sheet || !sheet->isVisible());
+
+        // A tap on the dimmed page cancels: nothing runs.
+        ran = -1;
+        sheet = open();
+        QVERIFY(QTest::qWaitForWindowExposed(sheet));
+        QTest::mouseClick(sheet, Qt::LeftButton, {}, QPoint(180, 40));
+        QVERIFY(!sheet || !sheet->isVisible());
+        QCOMPARE(ran, -1);
+
+        // A tap on the panel's own background does not.
+        sheet = open();
+        QVERIFY(QTest::qWaitForWindowExposed(sheet));
+        panel = sheet->findChild<QWidget*>(QStringLiteral("actionSheetPanel"));
+        QTest::mouseClick(sheet, Qt::LeftButton, {},
+                          panel->geometry().topLeft() + QPoint(4, 4));
+        QVERIFY(sheet && sheet->isVisible());
+        // Cancel does, and runs nothing.
+        for (QPushButton* b : sheet->findChildren<QPushButton*>())
+            if (b->property("sheetCancel").toBool())
+                QTest::mouseClick(b, Qt::LeftButton);
+        QVERIFY(!sheet || !sheet->isVisible());
+        QCOMPARE(ran, -1);
+    }
+
+    // UI_SPEC C57 - a question is a message sheet: the safe answer is the
+    // big button and does nothing.
+    void aMessageSheetMakesTheSafeAnswerTheBigButton()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        QWidget owner;
+        int deleted = 0;
+        const auto open = [&]() {
+            QPointer<QDialog> sheet = sheets::ask(
+                &owner, QStringLiteral("Delete this block?"),
+                QStringLiteral("Keep"),
+                {{QStringLiteral("Delete"), [&deleted]() { ++deleted; },
+                  true}});
+            sheet->resize(360, sheet->sizeHint().height());
+            return sheet;
+        };
+        const auto buttonWith = [](QDialog* sheet, const char* property) {
+            for (QPushButton* b : sheet->findChildren<QPushButton*>())
+                if (b->property(property).isValid())
+                    return b;
+            return static_cast<QPushButton*>(nullptr);
+        };
+
+        QPointer<QDialog> sheet = open();
+        QVERIFY(QTest::qWaitForWindowExposed(sheet));
+        QCOMPARE(sheet->property("compactFit").toString(),
+                 QStringLiteral("bottom"));
+        QPushButton* safe = buttonWith(sheet, "sheetSafe");
+        QPushButton* other = buttonWith(sheet, "sheetAnswer");
+        QVERIFY(safe && other);
+        QCOMPARE(safe->text(), QStringLiteral("Keep"));
+        QCOMPARE(safe->objectName(), QStringLiteral("primary"));
+        QVERIFY(safe->height() >= 48);
+        QVERIFY(safe->width() >= sheet->width() - 2 * 16 - 1); // full width
+        QVERIFY(other->geometry().bottom() < safe->geometry().top());
+        QVERIFY(other->styleSheet().contains(theme::danger().name()));
+        // The sentence is on the sheet.
+        bool said = false;
+        for (QLabel* l : sheet->findChildren<QLabel*>())
+            said = said || l->text() == QStringLiteral("Delete this block?");
+        QVERIFY(said);
+
+        QTest::mouseClick(safe, Qt::LeftButton);
+        QVERIFY(!sheet || !sheet->isVisible());
+        QCOMPARE(deleted, 0);
+
+        sheet = open();
+        QVERIFY(QTest::qWaitForWindowExposed(sheet));
+        QTest::mouseClick(buttonWith(sheet, "sheetAnswer"), Qt::LeftButton);
+        QVERIFY(!sheet || !sheet->isVisible());
+        QCOMPARE(deleted, 1);
+    }
+
+    // UI_SPEC C58 - the calendar is one sheet.
+    void theCalendarSheetGivesTheDayThatWasPickedOrNoDate()
+    {
+        struct CompactMode {
+            CompactMode() { forceShell("TICKTIMER_COMPACT", "1"); }
+            ~CompactMode() { releaseShell("TICKTIMER_COMPACT"); }
+        } compactMode;
+
+        QWidget owner;
+        QDate got(1999, 1, 1);
+        int answers = 0;
+        const auto open = [&](bool offersNoDate) {
+            QPointer<QDialog> sheet = sheets::pickDate(
+                &owner, QStringLiteral("Due date"), QDate(2026, 7, 2),
+                QStringLiteral("Set date"), offersNoDate,
+                [&](const QDate& d) { got = d; ++answers; },
+                QDate(2026, 7, 1));
+            return sheet;
+        };
+        const auto buttonWith = [](QDialog* sheet, const char* property) {
+            for (QPushButton* b : sheet->findChildren<QPushButton*>())
+                if (b->property(property).isValid())
+                    return b;
+            return static_cast<QPushButton*>(nullptr);
+        };
+
+        // No "No date" where no date is not an answer.
+        QPointer<QDialog> sheet = open(false);
+        QCOMPARE(sheet->property("compactFit").toString(),
+                 QStringLiteral("bottom"));
+        QVERIFY(!buttonWith(sheet, "sheetNoDate"));
+        auto* calendar = sheet->findChild<QCalendarWidget*>(
+            QStringLiteral("sheetCalendar"));
+        QVERIFY(calendar);
+        QCOMPARE(calendar->selectedDate(), QDate(2026, 7, 2));
+        QCOMPARE(calendar->minimumDate(), QDate(2026, 7, 1));
+        calendar->setSelectedDate(QDate(2026, 7, 9));
+        QPushButton* pick = buttonWith(sheet, "sheetPick");
+        QVERIFY(pick);
+        QCOMPARE(pick->text(), QStringLiteral("Set date"));
+        pick->click();
+        QCOMPARE(got, QDate(2026, 7, 9));
+        QCOMPARE(answers, 1);
+        QVERIFY(!sheet || !sheet->isVisible());
+
+        // Closing it gives nothing.
+        sheet = open(true);
+        sheet->reject();
+        QCOMPARE(answers, 1);
+
+        // "No date" gives a date that is not one.
+        sheet = open(true);
+        QPushButton* none = buttonWith(sheet, "sheetNoDate");
+        QVERIFY(none);
+        none->click();
+        QCOMPARE(answers, 2);
+        QVERIFY(!got.isValid());
     }
 
     // The two bugs seen on the phone in 31.3.0, and D24.

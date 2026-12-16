@@ -152,11 +152,13 @@ replaces the look in A23.
 
 ## 10. Every pop-up in the sheet style (added 2026-12-16)
 
-**AGREED 2026-12-16; built so far: the Planned block.** Shared rules:
-`UI_SPEC.md` section 10 (C51 to C67).
+**AGREED 2026-12-16; built so far: the Planned block, the three shared
+sheets and the block's menu.** Shared rules: `UI_SPEC.md` section 10
+(C51 to C68).
 
 | Id | Requirement | Phase |
 |---|---|---|
 | **A32** | The Back key closes the top surface only: the action sheet, then the sheet under it. On the Planned block, Back from "More" returns to the sheet, which stays open under it | P1 |
 | **A33** | Every row, chip and quiet button in a sheet is a 48 dp target (A15); an action row is 56 | P1 |
+| **A35** | A double tap or a two-finger tap on a block opens its action sheet (C68). A tap on the dimmed page, or the Back key, closes it and does nothing else | P1 |
 | **A34** | The Description field scrolls under a finger while the sheet stays still (C62). Checked on the device | P1 |
