@@ -3553,3 +3553,29 @@ and keeps its size. The app is told nothing, so it refits nothing.
 **PREVENT**
 No offscreen test can see it: the test gives the app the smaller room that the
 phone did not. `QA_CHECKLIST.md` section 9 has the line for the device.
+---
+
+### On the phone, Back with a drop-down list open closes the whole app
+
+**SYMPTOM**
+A task's details are open, and in them the Repeat list. Back is pressed. The
+app is gone. There is no crash: the log says "main() returned 0", and Android
+gives the reason EXIT_SELF.
+
+**CAUSE**
+Two faults, one after the other. Back's press went to the list, and the filter
+in `CompactDialogFitter` asked `NavStack` what to close. Lists are not in that
+stack, so it closed the form under the list. Then the release came.
+`QGuiApplicationPrivate::processKeyEvent` (Qt 6.11.1) returns early when an
+open list took the press, before it sets `backKeyPressAccepted`. So the release
+looked like a Back that nobody wanted, and Qt sent a close to the window in
+front. That was now the main window.
+
+**FIX**
+On a phone the filter closes `QApplication::activePopupWidget()` first and
+leaves the form alone. It also takes the release that follows any press it took.
+
+**PREVENT**
+`backClosesAnOpenListAndNotTheFormUnderIt` pins both halves. The quit itself is
+in code that Qt compiles for Android alone, so `QA_CHECKLIST.md` has a line for
+the device (A43).

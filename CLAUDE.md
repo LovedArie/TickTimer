@@ -421,6 +421,12 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
   goes through `afterKeyboard()`; a QComboBox or QDateEdit is delayed by the
   focus keeper. Never use a `QCompleter` on a phone: its window opens while
   text is typed (A41).
+- **Take Back's RELEASE too, not only its press.** With a list or a menu open,
+  Qt hands the press to it and returns before it records that the press was
+  taken. The release then counts as refused, and Qt closes the window in
+  front, which quits the app. The filter in `ResponsiveWatcher.cpp` closes the
+  list only, and takes the release that follows (A43). Offscreen tests cannot
+  show the quit: that code in Qt is compiled for Android alone.
 - **`dropIndicatorPosition()` is state, not a query** — it is set by
   `QAbstractItemView::dragMoveEvent`, so an override that does not chain
   leaves it stale and every drop lands where the last one did. Compute the

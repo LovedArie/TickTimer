@@ -494,11 +494,24 @@ protected:
         // back at all. Now the key asks the stack, which knows what is on
         // top. Consumed only when something was open: at the root the key
         // falls through and the platform does what it always did.
+        //
+        // A list or a menu is above everything in the stack and is not in it,
+        // so it is asked first (A43). The release is taken as well: Qt on
+        // Android closes the window in front when a Back release is refused,
+        // and it forgets the press was taken if a list took it.
         if (event->type() == QEvent::KeyPress
             && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Back) {
-            if (NavStack::app().back())
+            QWidget* list =
+                shell::onPhone() ? QApplication::activePopupWidget() : nullptr;
+            m_tookBack = list ? list->close() : NavStack::app().back();
+            if (m_tookBack)
                 return true; // something was open; it is closing
             return QObject::eventFilter(watched, event);
+        }
+        if (event->type() == QEvent::KeyRelease && m_tookBack
+            && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Back) {
+            m_tookBack = false;
+            return true;
         }
 
         auto* dialog = qobject_cast<QDialog*>(watched);
@@ -560,6 +573,9 @@ protected:
         }
         return QObject::eventFilter(watched, event);
     }
+
+private:
+    bool m_tookBack = false; // the last Back press was ours; so is its release
 };
 
 } // namespace

@@ -10847,6 +10847,63 @@ private slots:
         QCOMPARE(NavStack::app().depth(), 0);
     }
 
+    // UI_SPEC A43. A list and a menu are windows of their own and are not in
+    // NavStack, so Back used to close the form under the open list.
+    void backClosesAnOpenListAndNotTheFormUnderIt()
+    {
+        struct PhoneShellHook {
+            PhoneShellHook() { forceShell("TICKTIMER_SHELL", "android"); }
+            ~PhoneShellHook() { releaseShell("TICKTIMER_SHELL"); }
+        } phone;
+        responsive::installCompactDialogFitter(qApp);
+
+        QDialog form;
+        auto* layout = new QVBoxLayout(&form);
+        auto* repeat = new QComboBox(&form);
+        repeat->addItems({"Does not repeat", "Daily", "Weekly"});
+        layout->addWidget(repeat);
+        form.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&form));
+        const int withForm = NavStack::app().depth();
+
+        // The release is sent by hand: what matters is whether it is TAKEN.
+        // Qt on Android closes the window in front when it is not.
+        const auto releaseTaken = [](QWidget* to) {
+            QKeyEvent up(QEvent::KeyRelease, Qt::Key_Back, Qt::NoModifier);
+            QApplication::sendEvent(to, &up);
+            return up.isAccepted();
+        };
+
+        repeat->showPopup();
+        QWidget* list = QApplication::activePopupWidget();
+        QVERIFY(list);
+        QTest::keyPress(list, Qt::Key_Back);
+        QVERIFY(!QApplication::activePopupWidget());
+        QVERIFY2(form.isVisible(), "Back closed the form under the list");
+        QCOMPARE(NavStack::app().depth(), withForm);
+        QVERIFY2(releaseTaken(&form), "the release was left for Qt");
+
+        // A menu is the same kind of window.
+        QMenu menu(&form);
+        menu.addAction("Rename");
+        menu.popup(form.mapToGlobal(QPoint(5, 5)));
+        QCOMPARE(QApplication::activePopupWidget(), &menu);
+        QTest::keyPress(&menu, Qt::Key_Back);
+        QVERIFY(!menu.isVisible());
+        QVERIFY(form.isVisible());
+        QVERIFY(releaseTaken(&form));
+
+        // With nothing open over it, Back closes the form, as before.
+        QTest::keyPress(&form, Qt::Key_Back);
+        QVERIFY(!form.isVisible());
+        QWidget host;
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        QVERIFY(releaseTaken(&host));
+        // Only the release that belongs to a press we took.
+        QVERIFY(!releaseTaken(&host));
+    }
+
     void aPushedPageGetsAChevronAndBackReturnsToWhereItCameFrom()
     {
         clearWindowPrefs();

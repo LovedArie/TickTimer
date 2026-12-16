@@ -956,3 +956,19 @@ proves the app's answer, not that the system ever asks. One line in
   means "handled, do not deliver it", and sends a new press when the keyboard
   has closed. A `QMouseEvent` on the stack is enough, because `sendEvent`
   returns only when the event has been handled. (`PressAfterKeyboard`)
+
+**Back closed the app when a list was open (B21).** One key is two events, a
+press and a release, and the fault was between them. `UI_SPEC_ANDROID.md` A43.
+
+- **An event filter that returns `true` answers for one event only.** The
+  filter took the press of Back, and the release came later as a new event that
+  nobody took. Qt on Android reads a refused release as "the app does not want
+  Back" and closes the window in front. So the filter keeps one `bool` between
+  the two events. It can be a plain member because the one filter object lives
+  as long as the application. (`CompactDialogFitter`)
+- **Accepted is a flag inside the event.** A `QKeyEvent` starts out accepted.
+  A plain `QWidget` that has no use for the key calls `ignore()`, and that is
+  how the sender learns it was refused. The test sends a release by hand and
+  reads `isAccepted()` afterwards, which is the same question Qt asks.
+- **The quit cannot be tested on the desktop.** Qt compiles that part for
+  Android alone. The test pins what we hand to Qt, and the phone shows the rest.

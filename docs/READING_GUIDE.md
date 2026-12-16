@@ -492,6 +492,9 @@ calendar yet.'"
   waits for the other: Qt for a surface, Android's main thread for an answer
   about the text. Qt sees it and aborts. `responsive::openAfterKeyboard()`
   (`ResponsiveWatcher.cpp`) waits for the keyboard first.
+- **On Android, Back is two events, and a refused release closes the window.**
+  With a list open Qt forgets that the press was taken, so the release alone
+  quit the app. `CompactDialogFitter` (`ResponsiveWatcher.cpp`) takes both.
 - **U+27F3 (⟳) is not in Android's default font**, and the repeat chip drew
   it for eleven versions — a tofu box in front of "Weekly" on the task
   delegates, `TaskRow`, the due strip, the quick-add preview and (from v31)

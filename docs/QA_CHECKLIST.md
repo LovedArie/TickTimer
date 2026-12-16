@@ -539,6 +539,7 @@ been seen on a device yet.
 - [ ] In a task's details, tap **Add a piece**: the field is seen above the keyboard while typing, and the form is back at the top when the keyboard closes (A42).
 - [ ] In a task's details, tap the title so the keyboard opens, then tap **Priority**, then a date's arrow: each list opens and the app does not close (A41).
 - [ ] **Link a task** in the sheet: on the phone it is a button, and it opens the list of tasks (A41). Pick one: the task's name appears in the shading; tick it in the sheet and it is struck through.
+- [ ] In a task's details, open **Repeat**, then press Back: only the list closes. Press Back again: the details close, and the app is still open (A43).
 - [ ] "Find time" on a task, then tap the shading: the task is linked, no block is made, and the task leaves the needs-a-block strip.
 - [ ] **Free this day**, then Undo in the corner bar: the day and its linked task come back. The same for **Delete**.
 - [ ] Phone week view: the columns show the tint and the count, no clipped name.
