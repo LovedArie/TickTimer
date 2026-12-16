@@ -3531,3 +3531,23 @@ says closed and 250 ms more, then opens. It gives up waiting after a second.
 **PREVENT**
 `allWaitsForTheKeyboardToClose` pins the wait. The abort itself is only seen
 on a device. A new dialog that a text field can lead to uses this function.
+
+---
+
+### On the phone, the keyboard hides what is under the typing line
+
+**SYMPTOM**
+The plan sheet's matches are hidden while typing, although the test that
+shrinks the screen passes.
+
+**CAUSE**
+The manifest gave no `android:windowSoftInputMode`, and the window ran with
+`adjust=pan` (`adb shell dumpsys window`). Android then slides the window up
+and keeps its size. The app is told nothing, so it refits nothing.
+
+**FIX**
+`android:windowSoftInputMode="adjustResize"` on the activity.
+
+**PREVENT**
+No offscreen test can see it: the test gives the app the smaller room that the
+phone did not. `QA_CHECKLIST.md` section 9 has the line for the device.

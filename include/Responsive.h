@@ -28,7 +28,8 @@
 //
 //   * Width is the only axis that CLIPS. A layout too tall for its window is
 //     a scroll; a layout too wide is content nobody can reach.
-//   * Android's soft keyboard resizes the window (adjustResize): height
+//   * Android's soft keyboard resizes the window (adjustResize, set in our
+//     AndroidManifest.xml; Qt slides the window when it is not): height
 //     collapses, width does not. A size-driven mode would change class in the
 //     middle of typing a chat message. Being width-only is PROTECTIVE here.
 //   * Height does matter for exactly one thing — landscape, where a phone is

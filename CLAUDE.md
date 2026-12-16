@@ -408,6 +408,11 @@ story; `docs/TROUBLESHOOTING.md` is symptom-indexed. The ones that recur:
   sent to a window a modal one blocks, so Back closed nothing and no event
   filter saw it. `returnFocusToPopup()` in `ResponsiveWatcher.cpp` hands the
   focus back (UI_SPEC C75, A37).
+- **Android's keyboard slides the whole window up unless the manifest says
+  `windowSoftInputMode="adjustResize"`.** Sliding changes no size, so no
+  refit, no `availableGeometryChanged`, and everything under the typing line
+  is unreachable. An offscreen test that emits a smaller room passes either
+  way; only `dumpsys window` (`adjust=`) and a device show which it is (A39).
 - **Opening a window while Android's keyboard closes aborts the app.** A new
   top-level needs Android's main thread for its surface; that thread is
   blocked in the input context, waiting for Qt. Qt logs "Failed to acquire

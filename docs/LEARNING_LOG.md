@@ -931,6 +931,12 @@ view. It scrolled the field only, and the chips are under it.
   the sizes are final, whichever step caused it.
   (`src/PickActivityDialog.cpp`)
 
+**The first fix was not enough, and its test could not know.** The test told
+the app that the screen had become smaller. The phone never said that: it slid
+the whole window up and kept its size. A test that plays the part of the system
+proves the app's answer, not that the system ever asks. One line in
+`android/AndroidManifest.xml` (`adjustResize`) makes the phone ask.
+
 **A deadlock.** Tapping All with the keyboard open closed the app.
 
 - **Two threads, each waiting for the other.** The app has Qt's thread and

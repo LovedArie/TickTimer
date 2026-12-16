@@ -484,6 +484,10 @@ calendar yet.'"
   and Back then closes nothing: no event filter sees the key, because it is
   never delivered. `returnFocusToPopup()` (`ResponsiveWatcher.cpp`) listens to
   `focusWindowChanged` and hands the focus back.
+- **The keyboard slides the window unless the manifest asks for a resize.**
+  A slid window has its old size, so nothing in the app is told and what is
+  under the typing line cannot be reached. `android:windowSoftInputMode` in
+  `android/AndroidManifest.xml` is the one line that decides it.
 - **A window opened while Android's keyboard closes ends the app.** Each side
   waits for the other: Qt for a surface, Android's main thread for an answer
   about the text. Qt sees it and aborts. `responsive::openAfterKeyboard()`

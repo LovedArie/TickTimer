@@ -148,6 +148,7 @@ replaces the look in A23.
 | **A28** | The pop-up is a bottom sheet (C33). The tab bar is covered by it; the status bar and the top of the calendar are not | P1 |
 | **A29** | The Back key closes the sheet. An hour is typed on the pad in the sheet (C38), so there is no keyboard for Back to close first | P1 |
 | **A38** | With the keyboard open over the plan sheet, the matches of what is typed are seen without scrolling (C47). Checked on the device | P1 |
+| **A39** | **The keyboard makes the app shorter; it does not slide it up** (added 2026-12-16). The manifest says so (`adjustResize`). Left unsaid, Qt asks Android to slide the window until the typing line is just above the keys, and everything under that line is hidden with no way to scroll to it: the chips, Plan it, Save. A sheet that is told its real room can place itself in it (C47) | P1 |
 | **A40** | **A pop-up opens after the keyboard has closed, never while it is closing** (added 2026-12-16). A new pop-up is a new window, and Qt must ask Android's main thread for it. While the keyboard closes, that thread is itself waiting for Qt. Qt sees the deadlock and ends the app ("Failed to acquire deadlock protector"). It happened on All, tapped with the keyboard open. The wait is about a quarter of a second, and only when the keyboard was up | P0 |
 | **A30** | Every tile, chip, day button and row is a 48 dp target (A15). The hours digits are 28 sp | P1 |
 | **A31** | The sheet is checked on the device before it is called done, in both fonts (the width gate runs with DejaVu Sans) | P1 |
