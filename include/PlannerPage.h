@@ -268,6 +268,9 @@ private slots:
     void startMoving(const QString& eventId);
     // C69: plan a copy of a block in the first free time after it.
     void duplicateBlock(const QString& eventId);
+    // C70: the corner bar for a block that was just deleted. `before` is the
+    // block as it was; Undo hands it back to AppData::restoreEvent.
+    void offerDeletedUndo(const Event& before);
 
 private:
 

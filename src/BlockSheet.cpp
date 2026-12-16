@@ -178,28 +178,7 @@ BlockSheet::BlockSheet(AppData* data, TrackerService* tracker,
         connect(deleteBtn, &QPushButton::clicked,
                 this, &BlockSheet::askDelete);
     }
-    m_confirm = new QWidget(body);
-    {
-        auto* row = new QHBoxLayout(m_confirm);
-        row->setContentsMargins(0, 0, 0, 0);
-        row->setSpacing(8);
-        auto* question = new QLabel(tr("Delete this block?"), m_confirm);
-        question->setWordWrap(true);
-        QPushButton* keepBtn = quietButton(tr("Keep"), "keep", m_confirm);
-        QPushButton* reallyBtn =
-            quietButton(tr("Delete"), "reallyDelete", m_confirm);
-        reallyBtn->setStyleSheet(
-            QStringLiteral("color:%1;").arg(theme::danger().name()));
-        row->addWidget(question, 1);
-        row->addWidget(keepBtn, 1);
-        row->addWidget(reallyBtn, 1);
-        connect(keepBtn, &QPushButton::clicked, this, &BlockSheet::keep);
-        connect(reallyBtn, &QPushButton::clicked,
-                this, &BlockSheet::deleteBlock);
-    }
-    m_confirm->hide();
     column->addWidget(m_actions);
-    column->addWidget(m_confirm);
 
     // ---- C65: More ----------------------------------------------------------
     auto* moreBtn = new QPushButton(tr("More"), body);
@@ -403,24 +382,24 @@ void BlockSheet::rename(const QString& text)
 
 void BlockSheet::askDelete()
 {
-    m_actions->hide();
-    m_confirm->show();
-}
-
-void BlockSheet::keep()
-{
-    m_confirm->hide();
-    m_actions->show();
+    // The same question the block's menu asks (C57). The question is a child
+    // of this sheet, so its lambda cannot run after `this` is gone.
+    sheets::ask(this, tr("Delete this block?"), tr("Keep"),
+                {{tr("Delete"), [this]() { deleteBlock(); }, true}});
 }
 
 void BlockSheet::deleteBlock()
 {
-    // Order matters: stop (and so record) the running interval BEFORE the
-    // block disappears, or it would have nowhere to land.
+    // Stop, copy, delete, in that order (UD-4): stopping writes the last
+    // piece of tracked time onto the block, and the copy must have it.
     if (m_tracker->isTrackingEvent(m_eventId))
         m_tracker->stop();
-    m_data->removeEvent(m_eventId);
-    // refresh() sees the block is gone and closes the sheet.
+    const Event* e = m_data->eventById(m_eventId);
+    if (!e)
+        return;
+    const Event before = *e; // a COPY: the row it points at is about to go
+    if (m_data->removeEvent(m_eventId)) // refresh() closes the sheet
+        emit blockDeleted(before);
 }
 
 void BlockSheet::openMore()

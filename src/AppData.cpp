@@ -1270,6 +1270,41 @@ bool AppData::removeEvent(const QString& id)
     return true;
 }
 
+QString AppData::whyCannotRestoreEvent(const Event& before) const
+{
+    if (before.id.isEmpty() || eventById(before.id))
+        return tr("That block is already on the calendar.");
+    // A block is named by its activity, its task or its own text. Any of
+    // the first two may have been deleted since.
+    if (!activityById(before.activityId) && !taskById(before.taskId)
+        && before.title.trimmed().isEmpty())
+        return tr("What that block was for no longer exists.");
+    return whyNoRoomFor(before.date, before.plannedStartMinutes,
+                        before.plannedEndMinutes);
+}
+
+bool AppData::restoreEvent(const Event& before)
+{
+    if (!whyCannotRestoreEvent(before).isEmpty())
+        return false;
+    Event row = before;
+    // The row comes back; a link to nothing does not (UD-2).
+    if (!activityById(row.activityId))
+        row.activityId.clear();
+    if (!taskById(row.taskId))
+        row.taskId.clear();
+    if (!scheduleById(row.scheduleId))
+        row.scheduleId.clear();
+
+    Batch batch(*this); // the block and its un-skipped date are one change
+    m_events.append(row);
+    // UD-3: removeEvent wrote this date down as skipped. The same reconcile
+    // now finds a block there, and takes the skip away.
+    reconcileOccurrenceSkips({{row.scheduleId, row.date}});
+    notifyChanged();
+    return true;
+}
+
 bool AppData::appendSegment(const QString& eventId, const Segment& segment)
 {
     Event* e = mutableEventById(eventId);

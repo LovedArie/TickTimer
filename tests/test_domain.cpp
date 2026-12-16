@@ -8182,6 +8182,100 @@ private slots:
         QVERIFY(data.reservedTimeById(id)->taskLinks.isEmpty());
     }
 
+    // design-addendum-undo-delete.md: the row comes back, through the rules.
+    void aDeletedBlockComesBackAsItWas()
+    {
+        AppData data;
+        const QString cat  = data.addCategory("School", "#2F7E6E");
+        const QString act  = data.addActivity("Study", cat);
+        const QString task = data.addTask("Lab 4", cat);
+        const QDate day(2026, 9, 1); // a Tuesday
+
+        const QString id = data.addEvent(day, 600, 660, act, "Chapter 3");
+        QVERIFY(data.setEventTask(id, task));
+        data.setEventNote(id, "Bring the lab report");
+        Segment seg;
+        seg.start = QDateTime(day, QTime(10, 0));
+        seg.end   = QDateTime(day, QTime(10, 45));
+        QVERIFY(data.appendSegment(id, seg));
+        const Event before = *data.eventById(id);
+
+        QVERIFY(!data.restoreEvent(before)); // it is still there
+        QVERIFY(data.removeEvent(id));
+        QSignalSpy changed(&data, &AppData::changed);
+        QVERIFY(data.restoreEvent(before));
+        QCOMPARE(changed.count(), 1);
+        const Event* back = data.eventById(id); // the same id (UD-1)
+        QVERIFY(back);
+        QCOMPARE(back->title, QString("Chapter 3"));
+        QCOMPARE(back->note, QString("Bring the lab report"));
+        QCOMPARE(back->taskId, task);
+        QCOMPARE(back->segments.size(), 1);
+        QCOMPARE(back->focusSeconds(), qint64(45 * 60));
+
+        // UD-2: a link to something deleted since is dropped...
+        QVERIFY(data.removeEvent(id));
+        QVERIFY(data.removeTask(task));
+        QVERIFY(data.restoreEvent(before));
+        QVERIFY(data.eventById(id)->taskId.isEmpty());
+        QCOMPARE(data.eventById(id)->activityId, act);
+
+        // ...a block with nothing left to name it is refused...
+        const QString second = data.addTask("Lab 5", cat);
+        const QString only   = data.addTaskEvent(day, 900, 960, second);
+        const Event   named  = *data.eventById(only);
+        QVERIFY(data.removeEvent(only));
+        QVERIFY(data.removeTask(second));
+        QVERIFY(!data.whyCannotRestoreEvent(named).isEmpty());
+        QVERIFY(!data.restoreEvent(named));
+        QVERIFY(!data.eventById(only));
+
+        // ...and so are hours that have been filled.
+        QVERIFY(data.removeEvent(id));
+        int filled = 0;
+        while (!data.addAdHocEvent(day, 600, 660,
+                                   QString("Other %1").arg(filled)).isEmpty())
+            QVERIFY(++filled < 20);
+        QVERIFY(filled > 0);
+        QVERIFY(!data.whyCannotRestoreEvent(before).isEmpty());
+        QVERIFY(!data.restoreEvent(before));
+        QCOMPARE(data.eventsOn(day).size(), filled);
+    }
+
+    // UD-3: the date a delete skipped is un-skipped, and only that date.
+    void restoringARepeatingBlockUnskipsItsDate()
+    {
+        AppData data;
+        const QString cat = data.addCategory("School", "#2F7E6E");
+        Schedule weekly;
+        weekly.activityId   = data.addActivity("Lecture", cat);
+        weekly.startDate    = QDate(2026, 9, 1);
+        weekly.startMinutes = 600;
+        weekly.endMinutes   = 660;
+        weekly.repeat       = Task::Repeat::Weekly;
+        const QString rule = data.addSchedule(weekly);
+        QVERIFY(!rule.isEmpty());
+        const QDate today(2026, 9, 1);
+        data.syncSchedules(today);
+
+        const auto on = [&](QDate date) {
+            for (const Event* e : data.eventsOn(date))
+                if (e->scheduleId == rule)
+                    return e->id;
+            return QString();
+        };
+        QVERIFY(data.removeEvent(on(QDate(2026, 9, 15)))); // stays skipped
+        const QString id = on(QDate(2026, 9, 8));
+        const Event before = *data.eventById(id);
+        QVERIFY(data.removeEvent(id));
+        QCOMPARE(data.scheduleById(rule)->skipDates.size(), 2);
+        QVERIFY(data.restoreEvent(before));
+        QCOMPARE(data.scheduleById(rule)->skipDates,
+                 QStringList{QStringLiteral("2026-09-15")});
+        QCOMPARE(data.syncSchedules(today), 0); // and no second copy of it
+        QCOMPARE(on(QDate(2026, 9, 8)), id);
+    }
+
     void aLinkedTaskNoLongerNeedsABlockAndUnlinkingPutsItBack()
     {
         AppData data;

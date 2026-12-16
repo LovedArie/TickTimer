@@ -41,6 +41,10 @@ struct Action {
     bool                  destructive = false;
 };
 
+// C57 - how long a question ignores its answers after it opens. Without it,
+// a second quick tap on whatever opened the question could answer it.
+constexpr int kDeafMs = 600;
+
 // C56 - a menu. The page dims; the sheet shows `title`, one row per action
 // and Cancel. Choosing a row closes the sheet and then runs it. Cancel, a
 // tap on the dimmed page and Back run nothing.

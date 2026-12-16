@@ -5,6 +5,7 @@
 
 #include <QCalendarWidget>
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -252,6 +253,16 @@ QDialog* sheets::ask(QWidget* owner, const QString& sentence,
     layout->setSpacing(12);
     layout->addLayout(headerLine(sheet, sentence));
 
+    // C57: deaf at first. The tap that opened this question may be followed
+    // by a second one in the same place, and an answer can be in that place
+    // (measured on the Galaxy: the menu's Delete and this sheet's Delete
+    // overlap). A QElapsedTimer is a small value, the moment it was started;
+    // each lambda keeps its own copy, so nothing here has to outlive this
+    // function.
+    QElapsedTimer opened;
+    opened.start();
+    const auto tooSoon = [opened]() { return opened.elapsed() < kDeafMs; };
+
     // C57: the other answers, quiet, in one row above the safe one.
     if (!others.isEmpty()) {
         auto* row = new QHBoxLayout;
@@ -261,7 +272,9 @@ QDialog* sheets::ask(QWidget* owner, const QString& sentence,
             QPushButton* button = quietFor(action, sheet);
             button->setProperty("sheetAnswer", i);
             QObject::connect(button, &QPushButton::clicked, sheet,
-                             [sheet, action]() {
+                             [sheet, action, tooSoon]() {
+                                 if (tooSoon())
+                                     return;
                                  sheet->accept();
                                  if (action.run)
                                      action.run();
@@ -278,7 +291,10 @@ QDialog* sheets::ask(QWidget* owner, const QString& sentence,
     safe->setDefault(true); // Enter never destroys
     if (phone)
         safe->setMinimumHeight(48);
-    QObject::connect(safe, &QPushButton::clicked, sheet, &QDialog::reject);
+    QObject::connect(safe, &QPushButton::clicked, sheet, [sheet, tooSoon]() {
+        if (!tooSoon())
+            sheet->reject();
+    });
     layout->addWidget(safe);
 
     sheet->open();

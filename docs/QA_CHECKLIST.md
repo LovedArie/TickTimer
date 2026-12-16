@@ -587,7 +587,9 @@ On the phone. A test cannot judge any of these.
 - [ ] Tap the dimmed page: the sheet closes and nothing changed. Open it again and press Back: the same.
 - [ ] **Open**: the Planned block's sheet. **Move or swap**: the move banner.
 - [ ] **Duplicate**: a second block of the same thing and length appears in the first free time after the block, and the corner bar says where. **Undo** on the bar removes it. On a day that is full after the block, nothing is added and the bar says so.
-- [ ] **Delete**: a second sheet asks "Delete this block?". **Keep** is the big button and changes nothing. **Delete** removes the block.
+- [ ] **Delete**: a second sheet asks "Delete this block?". **Keep** is the big button and changes nothing. **Delete** removes the block, and the corner bar says so with **Undo**.
+- [ ] **Two quick taps on Delete** in the menu: the question stays on the screen and the block is still there (A36).
+- [ ] **Undo** after a delete: the block is back with its note and its tracked time. On a block that repeats, the weeks after it are unchanged.
 - [ ] A single tap still opens the Planned block, after its short wait. A hold of one second still lifts the block.
 
 **The Planned block** (tap a block)
@@ -602,7 +604,7 @@ On the phone. A test cannot judge any of these.
 - [ ] Step **From** past **To**: the tiles go back and one red line says why.
 - [ ] **Rename**: a small sheet with one field and the keyboard. Save: the block's text changes; the activity keeps its name.
 - [ ] **Move**: the sheet closes and the planner's move banner appears.
-- [ ] **Delete**: the row becomes "Delete this block?" with Keep and Delete. Keep puts the three buttons back. Delete removes the block and closes the sheet.
+- [ ] **Delete**: the sheet "Delete this block?" rises over this one. Keep returns to the Planned block. Delete removes the block, closes both, and the corner bar offers **Undo**. Two quick taps on Delete leave the question on the screen.
 - [ ] **More**: a full screen with Repeats, the bar, the tracking buttons, tracked time and the linked task. It has no hours, no note and no Delete. Back returns to the sheet.
 - [ ] On a block whose time is now: the big button says **Focus**. Tap it: it says **Stop**, with **Break** beside it. Tap Break: the small button says **Focus**. Tap Stop: one button again.
 - [ ] On a block later today: the big button is grey and a line says when tracking opens.

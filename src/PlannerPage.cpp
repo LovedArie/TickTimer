@@ -11,6 +11,7 @@
 
 #include "AgendaWidget.h"
 #include "DueDateDialog.h" // "the deadline was wrong" — reuse, not a new box
+#include "BlockSheet.h"
 #include "EventDialog.h"
 #include "GlancePanel.h"
 #include "NeedsBlockCard.h"
@@ -1034,6 +1035,11 @@ void PlannerPage::onEventClicked(const QString& eventId)
         if (answer == EventDialog::MoveOrSwap)
             startMoving(eventId);
     });
+    // C70. Only the phone's sheet reports a delete (qobject_cast gives null
+    // for the desktop's dialog), so a desktop is unchanged (C67).
+    if (auto* sheet = qobject_cast<BlockSheet*>(dialog))
+        connect(sheet, &BlockSheet::blockDeleted,
+                this, &PlannerPage::offerDeletedUndo);
     dialog->open();
 }
 
@@ -1207,11 +1213,16 @@ void PlannerPage::showBlockMenu(const QString& eventId,
         // page through `this`; that is safe because the sheet is a child
         // of this page and is destroyed with it, lambdas included.
         const auto reallyDelete = [this, eventId]() {
-            // Stop (and so record) a running interval before the block
-            // goes, or it would have nowhere to land.
+            // Stop, copy, delete, in that order (UD-4): stopping writes
+            // the last tracked time onto the block, and the copy needs it.
             if (m_tracker->isTrackingEvent(eventId))
                 m_tracker->stop();
-            m_data->removeEvent(eventId);
+            const Event* e = m_data->eventById(eventId);
+            if (!e)
+                return;
+            const Event before = *e;
+            if (m_data->removeEvent(eventId))
+                offerDeletedUndo(before);
         };
         const auto askDelete = [this, reallyDelete]() {
             sheets::ask(this, tr("Delete this block?"), tr("Keep"),
@@ -1239,6 +1250,25 @@ void PlannerPage::showBlockMenu(const QString& eventId,
     connect(move, &QAction::triggered, this,
             [this, eventId]() { startMoving(eventId); });
     menu->popup(globalPos);
+}
+
+void PlannerPage::offerDeletedUndo(const Event& before)
+{
+    // Same shape as offerReservedUndo: the bar can outlive this page, so the
+    // callback holds a QPointer, and the block BY VALUE.
+    const QPointer<PlannerPage> page(this);
+    emit undoBarRequested(
+        tr("\"%1\" deleted").arg(m_data->eventLabel(before)),
+        [page, before]() {
+            if (!page)
+                return;
+            const QString why = page->m_data->whyCannotRestoreEvent(before);
+            if (why.isEmpty())
+                page->m_data->restoreEvent(before);
+            else // said, with nothing to undo
+                emit page->undoBarRequested(tr("Could not undo: %1").arg(why),
+                                            UndoAction());
+        });
 }
 
 void PlannerPage::duplicateBlock(const QString& eventId)

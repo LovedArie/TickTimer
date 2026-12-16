@@ -6322,22 +6322,40 @@ private slots:
         sheet.setOffersMove(true);
         QVERIFY(!action("move")->isHidden());
 
-        // ---- C64: Delete asks in place --------------------------------------
-        QVERIFY(action("keep")->isHidden() || !action("keep")->isVisible());
+        // ---- C64, C70: Delete asks, and reports what it deleted -------------
+        const auto question = [&]() -> QDialog* {
+            for (QDialog* d : sheet.findChildren<QDialog*>(
+                     QStringLiteral("messageSheet")))
+                if (d->isVisible())
+                    return d;
+            return nullptr;
+        };
+        const auto answer = [&](const QString& text) {
+            QTest::qWait(sheets::kDeafMs + 20); // C57
+            for (QPushButton* b : question()->findChildren<QPushButton*>())
+                if (b->text() == text) {
+                    b->click();
+                    return;
+                }
+        };
+        QSignalSpy gone(&sheet, &BlockSheet::blockDeleted);
         QTest::mouseClick(action("delete"), Qt::LeftButton);
+        QVERIFY(question());
         QVERIFY(data.eventById(ev)); // still there
-        QVERIFY(sheet.isVisible());
-        QVERIFY(action("keep")->isVisible());
-        QVERIFY(action("reallyDelete")->isVisible());
-        QVERIFY(!action("rename")->isVisible());
-        QTest::mouseClick(action("keep"), Qt::LeftButton);
+        answer(QStringLiteral("Keep"));
+        QVERIFY(!question());
         QVERIFY(data.eventById(ev));
-        QVERIFY(action("rename")->isVisible());
-        QVERIFY(!action("reallyDelete")->isVisible());
+        QVERIFY(sheet.isVisible());
+        QCOMPARE(gone.count(), 0);
         QTest::mouseClick(action("delete"), Qt::LeftButton);
-        QTest::mouseClick(action("reallyDelete"), Qt::LeftButton);
+        QVERIFY(question());
+        answer(QStringLiteral("Delete"));
         QVERIFY(!data.eventById(ev));
         QVERIFY(!sheet.isVisible());
+        QCOMPARE(gone.count(), 1);
+        const Event reported = gone.first().at(0).value<Event>();
+        QCOMPARE(reported.id, ev);
+        QCOMPARE(reported.title, QStringLiteral("Chapter 4"));
 
         // A block that has only its text for a name cannot lose it.
         const QString adHoc =
@@ -6672,12 +6690,21 @@ private slots:
             said = said || l->text() == QStringLiteral("Delete this block?");
         QVERIFY(said);
 
+        // Deaf at first: the second of two quick taps answers nothing, and
+        // the question is still there to be read.
+        QTest::mouseClick(other, Qt::LeftButton);
+        QTest::mouseClick(safe, Qt::LeftButton);
+        QVERIFY(sheet && sheet->isVisible());
+        QCOMPARE(deleted, 0);
+
+        QTest::qWait(sheets::kDeafMs + 20);
         QTest::mouseClick(safe, Qt::LeftButton);
         QVERIFY(!sheet || !sheet->isVisible());
         QCOMPARE(deleted, 0);
 
         sheet = open();
         QVERIFY(QTest::qWaitForWindowExposed(sheet));
+        QTest::qWait(sheets::kDeafMs + 20);
         QTest::mouseClick(buttonWith(sheet, "sheetAnswer"), Qt::LeftButton);
         QVERIFY(!sheet || !sheet->isVisible());
         QCOMPARE(deleted, 1);
@@ -6797,6 +6824,7 @@ private slots:
             page.findChild<QDialog*>(QStringLiteral("messageSheet"));
         QVERIFY(question);
         // Keep keeps.
+        QTest::qWait(sheets::kDeafMs + 20);
         rowNamed(question, QStringLiteral("Keep"))->click();
         QVERIFY(data.eventById(ev));
 
@@ -6816,8 +6844,25 @@ private slots:
             if (d->isVisible())
                 question = d;
         QVERIFY(question);
+        // A second quick tap does not go through the question (C57).
+        rowNamed(question, QStringLiteral("Delete"))->click();
+        QVERIFY(data.eventById(ev));
+        QTest::qWait(sheets::kDeafMs + 20);
+        QSignalSpy bar(&page, &PlannerPage::undoBarRequested);
         rowNamed(question, QStringLiteral("Delete"))->click();
         QVERIFY(!data.eventById(ev));
+        // C70: the bar names it, and Undo brings the same block back.
+        QCOMPARE(bar.count(), 1);
+        QVERIFY(bar.first().at(0).toString().contains(
+            QStringLiteral("Study")));
+        const UndoAction undo = bar.first().at(1).value<UndoAction>();
+        QVERIFY(bool(undo));
+        undo();
+        QVERIFY(data.eventById(ev));
+        // Pressed when it cannot work, it says why and offers nothing.
+        undo();
+        QCOMPARE(bar.count(), 2);
+        QVERIFY(!bool(bar.last().at(1).value<UndoAction>()));
 
         // Open opens the Planned block's sheet (C61).
         const QString second =

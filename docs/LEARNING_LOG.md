@@ -772,3 +772,42 @@ Delete. `UI_SPEC.md` section 10, C56 to C58, C68, C69.
 phone: `QA_CHECKLIST.md` section 10, "The block's menu". The calendar
 sheet is tested and nothing opens it yet (step 4).
 
+## A delete that can be taken back (2026-12-16)
+
+**What was built.** On a phone, a block deleted on the planner gets the
+corner bar with Undo, and Undo returns the same block. The question "Delete
+this block?" ignores its answers for its first 0.6 seconds.
+`design-addendum-undo-delete.md`; `UI_SPEC.md` C57, C70.
+
+**What was wrong.** The question existed, its test passed, and a block could
+still be deleted without it being read. The menu's Delete and the question's
+Delete are drawn at the same height, and the second of two quick taps fell
+on the second one. The test pressed the right buttons in the right order; it
+never asked how soon.
+
+**What to look at.**
+
+- **A copy, and a pointer to what was copied.** `const Event before = *e;`
+  builds a whole new `Event`, with its own text and its own list of tracked
+  pieces. `e` points into the planner's container, and after the delete it
+  points at something that is no longer the block. `before` owns everything
+  it holds, so it stays good. (`BlockSheet::deleteBlock`)
+- **Who keeps the copy alive.** The lambda given to the bar captures
+  `before` by value, so the copy lives inside the lambda, the lambda inside
+  a `std::function`, and that inside the bar. When the next offer replaces
+  it, the `std::function` is destroyed and the block with it. Nobody writes
+  a `delete`. (`PlannerPage::offerDeletedUndo`)
+- **Order is the rule.** Stop the timer, copy, delete. Stopping is what
+  writes the last tracked piece onto the block, so a copy taken first would
+  be missing it.
+- **A signal argument must be a complete type.** `blockDeleted(const Event&)`
+  made `BlockSheet.h` include `Event.h`. moc writes code that stores and
+  copies the argument, so it needs to know its size and how to copy it; a
+  forward declaration says neither.
+- **The inverse ran the same function.** Deleting one week of a series
+  writes that date down as skipped. Undo does not "un-skip"; it puts the
+  block back and runs the same reconcile the delete ran, whose one rule is
+  "skipped means there is no block there". (`AppData::restoreEvent`)
+- **A small value captured by copy.** `QElapsedTimer` is only the moment it
+  was started. Each lambda keeps its own, so there is nothing to own or to
+  free. (`sheets::ask`)

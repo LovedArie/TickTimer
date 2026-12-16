@@ -16,6 +16,8 @@
 // A desktop never builds one (C67). EventDialog::makeFor() decides.
 // ---------------------------------------------------------------------------
 
+#include "Event.h" // a signal argument below: moc needs the whole type
+
 #include <QDialog>
 #include <QString>
 
@@ -40,10 +42,15 @@ public:
 
     // What the buttons do, public so a test can press them as a tap does.
     void rename(const QString& text); // the answer of the Rename sheet
-    void askDelete();                 // Delete: the row asks (C64)
-    void keep();                      // Keep: the three buttons return
-    void deleteBlock();               // the second Delete
+    void askDelete();                 // Delete: the message sheet (C64)
+    void deleteBlock();               // its Delete
     void openMore();                  // C65
+
+signals:
+    // The block was deleted here, and this is what it was. The sheet cannot
+    // offer Undo itself (C70): the bar belongs to the window, which is still
+    // there when this sheet is gone. So it reports, and the page offers.
+    void blockDeleted(const Event& before);
 
 private:
     void refresh();        // re-read the block and repaint everything
@@ -64,7 +71,6 @@ private:
     TimeRangeEdit*  m_time = nullptr;      // C63
     QLabel* m_why = nullptr;               // why the planner said no
     QWidget* m_actions = nullptr;          // Rename, Move, Delete
-    QWidget* m_confirm = nullptr;          // "Delete this block?"
     QPushButton* m_moveBtn = nullptr;
     QLabel* m_stateLine = nullptr;         // C66
     QPushButton* m_secondBtn = nullptr;

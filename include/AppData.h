@@ -646,6 +646,13 @@ public:
     // that a daily rule adds ~120 rows rather than thousands.
     static constexpr int kScheduleHorizonDays = 120;
     bool    removeEvent(const QString& id);
+    // The Undo bar's door (design-addendum-undo-delete.md): put a deleted
+    // block back as it was, with its id, note, links and tracked time. `before`
+    // is a copy of the row taken before the delete. The planner's rules are
+    // asked again, because the hours may have been filled since; the `why`
+    // is the sentence, and restoreEvent refuses exactly when it is not empty.
+    QString whyCannotRestoreEvent(const Event& before) const;
+    bool    restoreEvent(const Event& before);
     bool    appendSegment(const QString& eventId, const Segment& segment);
     // Honest tracking works both ways: appendSegment adds a fact the timer
     // missed (you studied, forgot to press focus); removeSegment retracts a
