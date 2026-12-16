@@ -1,0 +1,126 @@
+@startsalt ui_sheet_style
+' ---------------------------------------------------------------------------
+' ui_sheet_style - docs/UI_SPEC.md section 10 (AGREED 2026-12-16).
+' Every pop-up in the sheet style, on a phone. Left to right: the Planned
+' block as a bottom sheet (C61 to C66); a long-press menu as an action
+' sheet (C56); the colour sheet (C59); a full-screen pop-up with the look
+' only, Settings (C60).
+' ---------------------------------------------------------------------------
+{
+{^"Planned block (C61)"
+  {
+    <i>calendar, still visible</i>
+    07:00 | <i>the block that was tapped</i>
+  }
+  ==
+  {
+    . | <i>handle</i> | .
+  }
+  {
+    () <b>ENT201 - COURS</b> | . | [ x ]
+  }
+  {
+    Description
+    {+
+      Add a note for this block
+      .
+    }
+  }
+  {
+    {+
+      From
+      <size:28><b> 07:00 </b></size>
+    } | {+
+      To
+      <size:28><b> 08:00 </b></size>
+    }
+  }
+  {
+    1 h
+  }
+  {
+    [-1 h] | [-15] | [+15] | [+1 h]
+  }
+  {
+    [Rename] | [Move] | [<color:red>Delete</color>]
+  }
+  {
+    More | . | <i>repeats, tracked time, linked task</i>
+  }
+  {
+    [            Focus            ]
+  }
+} | {^"A long press (C56)"
+  {
+    <i>the page, dimmed</i>
+    .
+    .
+  }
+  ==
+  {
+    . | <i>handle</i> | .
+  }
+  {
+    <b>ENT201</b>
+  }
+  {
+    Rename
+    --
+    Duplicate
+    --
+    Change colour
+    --
+    Move to folder
+    --
+    <color:red>Delete</color>
+  }
+  {
+    [           Cancel            ]
+  }
+} | {^"A colour (C59)"
+  {
+    <i>the page, still visible</i>
+    .
+  }
+  ==
+  {
+    . | <i>handle</i> | .
+  }
+  {
+    <b>Life area colour</b> | . | [ x ]
+  }
+  {
+    (X) | () | () | () | ()
+    () | () | () | () | ()
+  }
+  {
+    () Calm green | . | <i>preview</i>
+  }
+  {
+    [        Save colour        ]
+  }
+} | {^"Full screen, the look only (C60)"
+  {
+    <b>Settings</b> | . | [ x ]
+  }
+  {+
+    Week starts on | <i>Monday</i>
+    --
+    Day starts at | <i>06:00</i>
+    --
+    Theme | <i>Light</i>
+  }
+  {+
+    Block alarms | <i>On</i>
+    --
+    Check-in | <i>Off</i>
+  }
+  {
+    <i>a row is 56 high, its value at the right</i>
+  }
+  {
+    [            Save             ]
+  }
+}
+}
+@endsalt

@@ -371,3 +371,126 @@ field no focus; the digits-to-time table; the desktop dialog still has Cancel an
 | C45 | The calendar a date row opens is a small dialog with OK and Cancel |
 | C41 | With nothing planned yet there is nothing to suggest, so the one chip is "All activities and tasks" |
 | C41 | A typed text still rides along as the label of a selected activity, as it always did. So the letters typed to find an activity become its block's label unless the field is cleared first |
+
+## 10. Every pop-up in the sheet style (added 2026-12-16)
+
+**Status: AGREED 2026-12-16, after the owner tried the chips build on the
+Galaxy ("now that is super clean. Can modernize all other pop up to this
+style") and then four prototypes ("perfect, document and code it"). Built
+so far: the Planned block (C61 to C67). The rest is built one pop-up at a
+time, in the order of the last table, and this line is edited with each.**
+Wireframe: `diagrams/ui_sheet_style.*`.
+
+*The style is two things, and a pop-up takes one or both.* The **form** is
+the bottom sheet of C33: it rises from the bottom edge, it is only as tall
+as its content, and the page stays visible above it. The **look** is what
+is inside: one header line, fixed spacing, large tiles, chips, one
+full-width button. A short pop-up over something the person is still
+reading takes both. A long one, which a person works inside, keeps the
+full screen and takes the look only. A long form in a sheet reaches the
+nine-tenths limit and scrolls, and a sheet that scrolls is what C41
+removed.
+
+*The rules for every pop-up.* Phone only, unless a rule says otherwise.
+
+| Id | Rule | Phase |
+|---|---|---|
+| **C51** | **Which form.** A pop-up that fits in nine tenths of the screen without scrolling is a bottom sheet (C33). A pop-up that does not stays full screen. The two lists below say which is which; a pop-up is moved from one list to the other only here | P1 |
+| **C52** | **The header is one line.** What the pop-up is about on the left (a colour dot and a name, or a title), the close mark on the right. No instruction sentences. A sheet also has a small grey handle mark, centred above the header. The handle is a mark and nothing else: a sheet is closed by the close mark, the Back key or the chevron, never by a drag | P1 |
+| **C53** | **Spacing is C34's** on every pop-up: 16 at the sides, 12 between groups, 8 inside a group. No row stretches | P1 |
+| **C54** | **One full-width button at the bottom**, 48 high, for the one thing most taps are for. No Cancel on a phone (C46). The other actions are quiet buttons in one row above it | P1 |
+| **C55** | **Choices are chips, hours are tiles.** A choice among five or fewer is a row of chips, not a drop-down. An hour is a tile with the pad (C37 to C39). A date is a row that opens the calendar sheet (C58) | P1 |
+| **C56** | **A menu is an action sheet.** A long press opens a sheet over a dimmed page: the item's name, then one full-width row per action, 56 high, then **Cancel**. A row that deletes is red and is the last action. A tap on the dimmed page cancels | P1 |
+| **C57** | **A question is a message sheet.** One sentence, the safe answer as the full-width button, the other answers quiet above it. It replaces the stock message box | P1 |
+| **C58** | **The calendar is one sheet**, used wherever a date is picked: the month, a quiet "No date" where no date is an answer, one full-width button | P1 |
+| **C59** | **A colour is picked from ten swatches**, in two rows of five. The selected one has a ring. Under them, one preview row with the colour's name; then **Save colour**. The stock colour dialog is not used on a phone | P1 |
+| **C60** | **A full-screen pop-up** has the header of C52 without the handle. Its rows are grouped in white cards with rounded corners; a row is 56 high, with its value at the right. One full-width button at the bottom saves | P1 |
+
+*Bottom sheets.* The Planned block; Due date; the Date and Until calendar
+of the reserve form; "When does this happen?"; Edit special day; New
+folder and Rename folder; Sync; Quick capture; the Unsaved changes
+question and the activity warning; the long-press menus on a block, a
+task, an activity and a life area; the two colour pickers.
+
+*Full screen, with the look.* Task details and Piece details; Activity
+details; Settings; Share and compare; Plan with (Compare); What the
+assistant can see; Login; the rest of a Planned block (C65).
+
+*Not changed.* Plan a block, Reserve time, Reserved, and All activities and
+tasks are section 9 and already in the style; they gain the handle (C52).
+The avatar's menu hangs from the avatar, and a sheet would open far from
+the tap. The debug panel is a developer's tool. The "planner could not be
+loaded" box appears before any shell exists. The task drawer, the Undo bar
+and the toast are not pop-ups.
+
+*The Planned block* (the pop-up a tap on a block opens).
+
+| Id | Rule | Phase |
+|---|---|---|
+| **C61** | **It is a bottom sheet.** Top to bottom: the handle; a colour dot, the block's name and the close mark; **Description** (C62); the From and To tiles with their step buttons (C63); one row of three quiet buttons, **Rename**, **Move**, **Delete** (C64); the **More** row (C65); the big button (C66) | P1 |
+| **C62** | **Description.** A small label "Description" and under it a text field **two lines tall**, with the placeholder "Add a note for this block". It is the note the block already saves: a note written before this sheet existed appears in it, and nothing new is stored. It is saved as it is typed. **The field stays two lines tall; a longer note scrolls inside it** (the owner, 2026-12-16) | P1 |
+| **C63** | **The hours** are the tiles of C37, the step buttons and the pad of C38. A change is applied at once. When the day has no room for the new hours, the tiles go back to what the block is and one red line under them says why, in the planner's own words. When the block is inside reserved time, one grey line says so (C28) | P1 |
+| **C64** | **Three quiet buttons in one row**, each 48 high. **Rename** opens a sheet with one field and changes the text shown on this block; it does not rename the activity. **Move** closes the sheet and starts the planner's move mode, where the next tap on a slot or a block moves or swaps; it is shown only where the page behind has that mode. **Delete** is red. It asks in place: the row becomes "Delete this block?" with **Keep** and **Delete** | P1 |
+| **C65** | **More** is one quiet row with "More" on the left. It opens the rest full screen: Repeats, the planned-against-actual bar, Break and Distracted, the tracked-time editor, and the linked task. What is in the sheet is not shown again there | P1 |
+| **C66** | **The big button follows the block.** Not being tracked, and its time is now: **Focus**. Being tracked: **Stop**, with one quiet button beside it, **Break** while focusing and **Focus** otherwise. Its time is not now: the button is greyed, and one line above it says when tracking opens or that the block has passed | P1 |
+| **C67** | **A desktop is unchanged**: the dialog it has, with every control in it | P1 |
+
+*Why Description is the saved note and not a new text* (the owner chose
+this on 2026-12-16). A block already carries a free text that is never
+painted on the calendar. A second one would be the same thing twice, and
+a new saved field raises the file format, after which every older
+installed copy refuses the planner until it is replaced
+(`design-addendum-format-floor.md`). Rejected: a separate Description.
+
+*Why the field does not grow.* The owner's decision. The cost is known: a
+finger scrolls the note inside a sheet whose own middle can scroll, and
+the outer scroller is offered the gesture first (the trap in `CLAUDE.md`,
+"A child widget cannot take a gesture back from `QScroller`"). So the
+field is given a scroller of its own, and the phone pass
+(`QA_CHECKLIST.md` section 10) has a line for it. Rejected by the owner:
+a field that grows to five lines.
+
+*Why More, and not everything in the sheet.* The pop-up of 31.3.0 holds a
+label box, a note, four reschedule buttons, a repeat choice, a bar, four
+tracking buttons, an editor of tracked time and a delete: taller than the
+screen. In a sheet that is the scrolling this section exists to remove.
+The sheet keeps what a tap on a block is usually for (read it, note it,
+shift its hours, start it) and one row leads to the rest. Rejected:
+removing the rest from the phone, which would make repeating a block and
+correcting tracked time desktop only.
+
+*Why Delete asks in place, and what is still owed.* Delete used to sit at
+the bottom of a long screen; it is now one of three buttons in a row, so
+a slip is more likely. The planner has no way yet to put a deleted block
+back as it was, with its note, its link and its tracked time, so there is
+no Undo to offer. Until there is, the button asks. A question does not
+replace Undo: Undo for a deleted block is on the backlog (F24), and this
+paragraph is edited when it ships.
+
+*Why "Move" and not "Move day".* The prototype said "Move day". The mode
+it starts moves a block to any free slot, on the same day too, and swaps
+it with another block. The button names what it does.
+
+*What this asks of the code, in words.*
+
+| Need | Where |
+|---|---|
+| the handle, drawn once for every sheet | `BottomSheetPainter` |
+| the Planned block's sheet, as a surface of its own; the dialog a desktop has stays what it is and becomes the "More" screen on a phone | `BlockSheet`, `EventDialog` |
+| one place that decides which of the two a tap opens | `EventDialog::openFor` |
+| a sheet that asks for one line of text | `Sheets.h` |
+| the sentence that says why a block cannot be tracked now, said once for both surfaces | `EventDialog::trackingClosedReason` |
+
+*Order to build.* One commit each, tried on the phone between them.
+
+| Step | What |
+|---|---|
+| 1 | this section and its wireframe |
+| 2 | the Planned block (C61 to C67), the handle (C52), the one-line text sheet |
+| 3 | the three shared sheets: calendar (C58), message (C57), action (C56) |
+| 4 | Due date; the reserve form's calendar; the long-press menus; the two questions |
+| 5 | "When does this happen?"; Edit special day; New and Rename folder; Sync |
+| 6 | the colour sheet (C59) |
+| 7 | the full-screen look (C60): Settings first, then Task details, Activity details, Share and compare, Compare, the assistant's view, Login |
+
+Quick capture is slice 5's (backlog F24) and takes the form there.

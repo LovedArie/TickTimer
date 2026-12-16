@@ -188,3 +188,13 @@ replaces the look in I17 and I18.
 | **I23** | When the keyboard comes, the sheet is placed against the visible part of the page, not the whole page (the `visualViewport` rule) | P1 |
 | **I25** | An hour is typed on the pad in the sheet (C38). The iPhone keyboard does not open for it, so the visible page does not shrink | P1 |
 | **I24** | The history entry is pushed in the tap that opens the sheet (I21). Flipping the switch pushes nothing | P1 |
+
+## 12. Every pop-up in the sheet style (added 2026-12-16)
+
+**AGREED 2026-12-16; built so far: the Planned block.** Shared rules:
+`UI_SPEC.md` section 10 (C51 to C67).
+
+| Id | Requirement | Phase |
+|---|---|---|
+| **I26** | A sheet has no title bar, so the web build draws no close mark of its own (I22). The chevron closes the top surface only | P1 |
+| **I27** | Typing a Description raises the iPhone keyboard; the sheet is placed against the visible part of the page (I23) | P1 |

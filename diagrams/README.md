@@ -78,6 +78,7 @@ not the vibe.
 | `ui_desktop_today` | wireframe (salt) | PROPOSED: the desktop Today view, three panes and the tray menu (`UI_SPEC_DESKTOP.md`) |
 | `ui_android_today` | wireframe (salt) | PROPOSED: the Android Today screen, Plan beside Actual, idle and tracking (`UI_SPEC_ANDROID.md`) |
 | `ui_reserve_popup` | wireframe (salt) | BUILT 2026-12-14: the plan pop-up as one bottom sheet: its Block side with the suggestion chips, its Reserved side, the number pad a tapped tile opens, and the full list on its own screen (`UI_SPEC.md` section 9) |
+| `ui_sheet_style` | wireframe (salt) | AGREED 2026-12-16: every pop-up in the sheet style: the Planned block as a bottom sheet, a long-press menu as an action sheet, the colour sheet, and a full-screen pop-up with the look only (`UI_SPEC.md` section 10) |
 | `ui_android_focus_button` | state | PROPOSED: the one Focus button and its four faces (`UI_SPEC_ANDROID.md`) |
 | `ui_ios_today` | wireframe (salt) | PROPOSED: the iPhone Today screen and a block sheet (`UI_SPEC_IOS.md`) |
 | `ui_ios_options` | component | PROPOSED: four ways to build the iPhone shell over the same core (`UI_SPEC_IOS.md`) |

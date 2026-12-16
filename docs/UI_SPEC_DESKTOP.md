@@ -97,3 +97,11 @@ the picker and a dialog.
 |---|---|---|---|
 | **D24** | The pop-up stays a dialog of its natural size, about 380 wide, with Cancel and Save. It gets the joined switch, the hours tiles, the repeat chips and the date line. The full list of activities and tasks stays | P1 | no |
 | **D25** | In a hours tile: type the time directly; Up and Down step 15 minutes; the mouse wheel does nothing unless the tile has focus. No number pad: a desktop has a keyboard | P1 | yes |
+
+## 10. Every pop-up in the sheet style (added 2026-12-16)
+
+Shared rules: `UI_SPEC.md` section 10 (C51 to C67).
+
+| Id | Requirement | Phase | Exists today? |
+|---|---|---|---|
+| **D26** | Nothing in section 10 changes a desktop pop-up. The Planned block stays the dialog it is, with every control in it (C67) | P1 | yes |

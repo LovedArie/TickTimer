@@ -149,3 +149,14 @@ replaces the look in A23.
 | **A29** | The Back key closes the sheet. An hour is typed on the pad in the sheet (C38), so there is no keyboard for Back to close first | P1 |
 | **A30** | Every tile, chip, day button and row is a 48 dp target (A15). The hours digits are 28 sp | P1 |
 | **A31** | The sheet is checked on the device before it is called done, in both fonts (the width gate runs with DejaVu Sans) | P1 |
+
+## 10. Every pop-up in the sheet style (added 2026-12-16)
+
+**AGREED 2026-12-16; built so far: the Planned block.** Shared rules:
+`UI_SPEC.md` section 10 (C51 to C67).
+
+| Id | Requirement | Phase |
+|---|---|---|
+| **A32** | The Back key closes the top surface only: the action sheet, then the sheet under it. On the Planned block, Back from "More" returns to the sheet, which stays open under it | P1 |
+| **A33** | Every row, chip and quiet button in a sheet is a 48 dp target (A15); an action row is 56 | P1 |
+| **A34** | The Description field scrolls under a finger while the sheet stays still (C62). Checked on the device | P1 |
